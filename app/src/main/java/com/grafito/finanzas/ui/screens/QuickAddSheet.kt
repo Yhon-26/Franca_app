@@ -34,14 +34,19 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.grafito.finanzas.data.AccountEntity
 import com.grafito.finanzas.data.CategoryEntity
 import com.grafito.finanzas.data.EntryType
@@ -327,7 +332,8 @@ private fun MovementTypes(type: String, enabled: Boolean, onSelect: (String) -> 
 @Composable
 private fun RegisterAmount(amount: String, onChange: (String) -> Unit, focus: FocusRequester, invalid: Boolean, enabled: Boolean,
                            editable: Boolean, onEdit: () -> Unit) {
-    val textStyle = MaterialTheme.typography.displayMedium.copy(color = HomePalette.Ink)
+    val amountStyle = MaterialTheme.typography.displayMedium.copy(color = HomePalette.Ink)
+    val currencyStyle = MaterialTheme.typography.titleLarge
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 3.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -340,24 +346,37 @@ private fun RegisterAmount(amount: String, onChange: (String) -> Unit, focus: Fo
                 }
             }
         }
-        BasicTextField(
-            value = amount, onValueChange = onChange,
-            modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
-                .semantics { contentDescription = "Monto" },
-            enabled = enabled, readOnly = !editable, singleLine = true, textStyle = textStyle,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            cursorBrush = SolidColor(HomePalette.Blue),
-            decorationBox = { field ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 53.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("S/", color = HomePalette.Navy, style = MaterialTheme.typography.titleLarge)
-                    Box(Modifier.weight(1f)) {
-                        if (amount.isEmpty()) Text("0.00", style = textStyle, color = HomePalette.Muted)
-                        field()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val measurer = rememberTextMeasurer()
+            val displayAmount = amount.ifEmpty { "0.00" }
+            val prefixWidth = with(LocalDensity.current) { 8.dp.roundToPx() } +
+                measurer.measure("S/", currencyStyle, softWrap = false).size.width
+            val availableWidth = constraints.maxWidth - prefixWidth
+            val textStyle = remember(measurer, displayAmount, amountStyle, availableWidth) {
+                sequenceOf(amountStyle, amountStyle.copy(fontSize = 32.sp, lineHeight = TextUnit.Unspecified),
+                    amountStyle.copy(fontSize = 24.sp, lineHeight = TextUnit.Unspecified))
+                    .firstOrNull { measurer.measure(displayAmount, it, softWrap = false).size.width <= availableWidth }
+                    ?: amountStyle.copy(fontSize = 20.sp, lineHeight = TextUnit.Unspecified)
+            }
+            BasicTextField(
+                value = amount, onValueChange = onChange,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
+                    .semantics { contentDescription = "Monto" },
+                enabled = enabled, readOnly = !editable, singleLine = true, textStyle = textStyle,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                cursorBrush = SolidColor(HomePalette.Blue),
+                decorationBox = { field ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 53.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("S/", color = HomePalette.Navy, style = currencyStyle)
+                        Box(Modifier.weight(1f)) {
+                            if (amount.isEmpty()) Text(displayAmount, style = textStyle, color = HomePalette.Muted)
+                            field()
+                        }
                     }
                 }
-            }
-        )
+            )
+        }
         val dividerColor = when {
             invalid -> HomePalette.Expense
             focused && editable -> HomePalette.Blue
@@ -437,7 +456,8 @@ private fun RegisterRow(
     Surface(
         onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().semantics {
             if (expanded != null) stateDescription = if (expanded) "Expandido" else "Contraído"
-            if (actionLabel != null) contentDescription = actionLabel
+            role = Role.Button
+            if (actionLabel != null) onClick(label = actionLabel, action = null)
         },
         shape = MaterialTheme.shapes.small, color = HomePalette.Paper,
         border = if (framed) BorderStroke(1.dp, HomePalette.Line) else null

@@ -1,0 +1,163 @@
+package com.grafito.finanzas
+
+import android.view.inspector.WindowInspector
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.filters.SdkSuppress
+import androidx.test.platform.app.InstrumentationRegistry
+import com.grafito.finanzas.data.AccountEntity
+import com.grafito.finanzas.data.CategoryEntity
+import com.grafito.finanzas.data.EntryType
+import com.grafito.finanzas.data.TransactionEntity
+import com.grafito.finanzas.model.FinanceState
+import com.grafito.finanzas.model.Money
+import com.grafito.finanzas.ui.components.FloatingNavigationBar
+import com.grafito.finanzas.ui.components.MovementRow
+import com.grafito.finanzas.ui.components.NavigationDestination
+import com.grafito.finanzas.ui.screens.HistoryFilterControls
+import com.grafito.finanzas.ui.screens.QuickAddSheet
+import com.grafito.finanzas.ui.screens.ReportsScreen
+import com.grafito.finanzas.ui.theme.GrafitoTheme
+import com.grafito.finanzas.ui.theme.HomePalette
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class ReadableFinanceUiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val account = AccountEntity(1, "Ahorros para gastos familiares y emergencias")
+    private val amount = Money.MAX_CENTS
+
+    @Test fun compactWidthAndLargeTextKeepFiltersAndMovementDetailsReadable() {
+        val entry = TransactionEntity(1, EntryType.EXPENSE, amount, account.id, note = "Compra", occurredAt = 1)
+        val tabs = listOf("Inicio", "Movimientos", "Cuentas", "Reportes", "Ajustes")
+        var cleared = false
+        compose.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 640.dp)) then
+                    DeviceConfigurationOverride.FontScale(2f)
+            ) {
+                GrafitoTheme(colorScheme = HomePalette.scheme) {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.padding(horizontal = 20.dp)) {
+                            HistoryFilterControls(account, "Mes pasado", true, {}, {}, { cleared = true })
+                            MovementRow(entry, null, mapOf(account.id to account), "Hoy", onClick = {})
+                        }
+                        FloatingNavigationBar(tabs.map { NavigationDestination(it, Icons.Outlined.AccountBalanceWallet) },
+                            selectedIndex = 1, onSelect = {})
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithText("Cuenta · " + account.name).assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithContentDescription("Limpiar filtros").assertHasClickAction().performClick()
+        compose.runOnIdle { assertTrue(cleared) }
+
+        val money = compose.onNodeWithText("−" + Money.format(amount), useUnmergedTree = true)
+        val accountDetail = compose.onNodeWithText(account.name + " · Hoy", useUnmergedTree = true)
+        val moneyBounds = money.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val accountBounds = accountDetail.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(moneyBounds.top >= accountBounds.bottom)
+        money.assertTextFits()
+
+        tabs.forEach { label ->
+            compose.onNodeWithContentDescription(label).assertIsDisplayed().assertHasClickAction()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        }
+        compose.onNodeWithContentDescription("Movimientos").assertIsSelected()
+    }
+
+    @Test fun compactReportWithLargeTextShowsTotalsAndOpensExpenses() {
+        val category = CategoryEntity(1, "Alimentación y compras para el hogar", "", EntryType.EXPENSE)
+        val entry = TransactionEntity(1, EntryType.EXPENSE, amount, account.id, categoryId = category.id,
+            note = "Gasto de prueba", occurredAt = System.currentTimeMillis())
+        val data = FinanceState(accounts = listOf(account), categories = listOf(category), transactions = listOf(entry))
+        compose.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 640.dp)) then
+                    DeviceConfigurationOverride.FontScale(2f)
+            ) {
+                GrafitoTheme(colorScheme = HomePalette.scheme) {
+                    ReportsScreen(data, onSelect = {}, onQuickAdd = {})
+                }
+            }
+        }
+
+        val balance = compose.onNodeWithText(Money.format(-amount))
+        compose.waitUntil(10_000) { balance.isDisplayed() }
+        balance.assertTextFits()
+        val report = compose.onNode(hasScrollToIndexAction())
+        report.performScrollToNode(hasText(category.name))
+        val row = compose.onNodeWithText(category.name).assertIsDisplayed().assertHasClickAction()
+        assertEquals("Ver movimientos de " + category.name,
+            row.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        row.performClick()
+        val expense = compose.onNodeWithText("Gasto de prueba")
+        compose.waitUntil(10_000) { expense.isDisplayed() }
+        expense.assertIsDisplayed()
+    }
+
+    @SdkSuppress(minSdkVersion = 29)
+    @Test fun savingStaysAboveKeyboardAndUsesSelectedAccount() {
+        var saved: Pair<Long, Long>? = null
+        compose.setContent {
+            GrafitoTheme(colorScheme = HomePalette.scheme) {
+                QuickAddSheet(
+                    FinanceState(accounts = listOf(account), defaultAccountId = account.id),
+                    editing = null, onDismiss = {},
+                    onSave = { _, _, cents, id, _, _, _ -> saved = cents to id },
+                    onDelete = {}
+                )
+            }
+        }
+
+        val field = compose.onNodeWithContentDescription("Monto")
+        field.performTextInput("999999999.99")
+        compose.waitUntil(10_000) { keyboardTop() != null }
+        field.assertIsDisplayed().assertTextContains("999999999.99")
+        val save = compose.onNodeWithText("Guardar gasto").assertIsDisplayed().assertIsEnabled()
+        assertTrue(save.fetchSemanticsNode().boundsInWindow.bottom <= checkNotNull(keyboardTop()))
+        val selected = compose.onNodeWithText("Desde " + account.name).assertHasClickAction()
+        selected.performScrollTo().assertIsDisplayed()
+        assertTrue(save.fetchSemanticsNode().boundsInWindow.bottom <= checkNotNull(keyboardTop()))
+        save.performClick()
+        compose.runOnIdle { assertEquals(amount to account.id, saved) }
+    }
+
+    private fun SemanticsNodeInteraction.assertTextFits() {
+        val results = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertFalse(results.single().hasVisualOverflow)
+    }
+
+    private fun keyboardTop(): Int? {
+        var top: Int? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val view = WindowInspector.getGlobalWindowViews().lastOrNull { it.hasWindowFocus() }
+                ?: return@runOnMainSync
+            val insets = ViewCompat.getRootWindowInsets(view) ?: return@runOnMainSync
+            if (insets.isVisible(WindowInsetsCompat.Type.ime())) {
+                top = view.height - insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            }
+        }
+        return top
+    }
+}

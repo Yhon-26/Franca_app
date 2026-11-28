@@ -20,9 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.grafito.finanzas.data.AccountEntity
@@ -32,6 +32,7 @@ import com.grafito.finanzas.data.TransactionEntity
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.ui.theme.HomePalette
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MovementRow(
     entry: TransactionEntity,
@@ -74,13 +75,21 @@ internal fun MovementRow(
             Icon(category?.takeUnless { isTransfer }?.let(::categoryIcon) ?: defaultIcon, contentDescription = null,
                 tint = HomePalette.Muted, modifier = Modifier.size(20.dp))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = HomePalette.Ink, style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(detail, color = HomePalette.Muted, style = MaterialTheme.typography.bodySmall,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val largeText = LocalDensity.current.fontScale >= 1.3f
+        FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            maxItemsInEachRow = if (largeText) 1 else 2
+        ) {
+            Column(Modifier.widthIn(min = 96.dp).weight(1f).align(Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = HomePalette.Ink, style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(detail, color = HomePalette.Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(sign + amount, Modifier.align(Alignment.CenterVertically), color = amountColor,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
         }
-        Text(sign + amount, Modifier.widthIn(max = 132.dp), color = amountColor, textAlign = TextAlign.End,
-            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
     }
 }

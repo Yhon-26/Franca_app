@@ -9,13 +9,13 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.FilterAltOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.grafito.finanzas.data.AccountEntity
 import com.grafito.finanzas.model.MovementDateFilter
@@ -47,15 +47,18 @@ internal fun HistoryFilterControls(
     onAccount: () -> Unit,
     onClear: (() -> Unit)?
 ) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (showDateFilter) {
-            HistoryFilterChip(periodLabel?.let { "Fecha · $it" } ?: "Fecha", Icons.Outlined.DateRange, periodLabel != null, onDate)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showDateFilter) {
+                HistoryFilterChip(periodLabel?.let { "Fecha · $it" } ?: "Fecha", Icons.Outlined.DateRange, periodLabel != null, onDate)
+            }
+            val label = account?.let { "Cuenta · ${it.name}" } ?: "Cuenta"
+            HistoryFilterChip(label, Icons.Outlined.AccountBalanceWallet, account != null, onAccount)
         }
-        val label = account?.let { "Cuenta · ${it.name}" } ?: "Cuenta"
-        HistoryFilterChip(label, Icons.Outlined.AccountBalanceWallet, account != null, onAccount)
         if (onClear != null) {
-            TextButton(onClick = onClear, modifier = Modifier.align(Alignment.CenterVertically)) {
-                Text("Limpiar filtros")
+            IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.FilterAltOff, contentDescription = "Limpiar filtros",
+                    tint = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -65,7 +68,7 @@ internal fun HistoryFilterControls(
 private fun HistoryFilterChip(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     FilterChip(
         selected = selected, onClick = onClick,
-        label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        label = { Text(label) },
         leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
         shape = MaterialTheme.shapes.small,
         colors = FilterChipDefaults.filterChipColors(
