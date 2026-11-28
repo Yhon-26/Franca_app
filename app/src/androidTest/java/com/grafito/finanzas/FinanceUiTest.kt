@@ -422,9 +422,10 @@ class FinanceUiTest {
     }
 
     @Test fun historyOpensFromHomeAndFindsMovementsByAmountAccountAndCategory() {
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Ver todos").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Ver todos").performScrollTo().performClick()
-        compose.onNode(hasText("Movimientos") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-            .assertIsDisplayed()
+        val heading = compose.onNode(hasText("Movimientos") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        compose.waitUntil(10_000) { heading.isDisplayed() }
         compose.onNodeWithContentDescription("Movimientos").assertIsSelected()
         compose.onNodeWithText("Aún no tienes movimientos").assertIsDisplayed()
         compose.onNodeWithText("Registrar movimiento").performClick()
