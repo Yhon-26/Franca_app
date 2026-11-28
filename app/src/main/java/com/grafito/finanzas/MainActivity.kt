@@ -50,7 +50,7 @@ import androidx.lifecycle.lifecycleScope
 
 private enum class Tab(val label: String) {
     HOME("Inicio"),
-    HISTORY("Historial"),
+    HISTORY("Movimientos"),
     ACCOUNTS("Cuentas"),
     REPORTS("Reportes"),
     SETTINGS("Ajustes")

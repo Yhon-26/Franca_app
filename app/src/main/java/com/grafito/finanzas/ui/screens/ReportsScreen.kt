@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -125,10 +126,16 @@ internal fun ReportsScreen(
                 MonthlyBalance(report.totals, Modifier.padding(top = 14.dp))
             }
             item(key = "categories-heading") {
-                Text(
-                    "Gastos por categoría", Modifier.padding(top = 26.dp, bottom = 8.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium, color = HomePalette.Navy
-                )
+                Column(Modifier.padding(top = 26.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Gastos por categoría", Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium, color = HomePalette.Navy
+                    )
+                    if (report.expensesByCategory.isNotEmpty()) {
+                        Text("Selecciona una categoría para ver sus movimientos.",
+                            style = MaterialTheme.typography.bodySmall, color = HomePalette.Muted)
+                    }
+                }
             }
             if (report.expensesByCategory.isEmpty()) {
                 item(key = "empty-expenses") { EmptySpending() }
@@ -252,11 +259,24 @@ private fun MonthlyBalance(totals: MonthlyTotals, modifier: Modifier = Modifier)
                     color = if (balance < 0) HomePalette.Expense else HomePalette.Navy)
             }
             HorizontalDivider(color = HomePalette.Line)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MonthlyAmount("Ingresos", totals.income, Icons.Outlined.SouthWest, HomePalette.Income, Modifier.weight(1f))
-                MonthlyAmount("Gastos", totals.expenses, Icons.Outlined.NorthEast, HomePalette.Expense, Modifier.weight(1f))
-            }
+            MonthlyAmounts(totals)
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MonthlyAmounts(totals: MonthlyTotals) {
+    val largeText = LocalDensity.current.fontScale >= 1.3f
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        maxItemsInEachRow = if (largeText) 1 else 2
+    ) {
+        val column = Modifier.widthIn(min = 126.dp).weight(1f)
+        MonthlyAmount("Ingresos", totals.income, Icons.Outlined.SouthWest, HomePalette.Income, column)
+        MonthlyAmount("Gastos", totals.expenses, Icons.Outlined.NorthEast, HomePalette.Expense, column)
     }
 }
 
@@ -271,6 +291,7 @@ private fun MonthlyAmount(label: String, cents: Long, icon: ImageVector, color: 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CategoryReportRow(name: String, cents: Long, share: Double, icon: ImageVector, onClick: () -> Unit) {
     val shareLabel = remember(share) {
@@ -289,10 +310,18 @@ private fun CategoryReportRow(name: String, cents: Long, share: Double, icon: Im
             Icon(icon, contentDescription = null, tint = HomePalette.Navy, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = HomePalette.Navy)
-                Text(Money.format(cents), Modifier.widthIn(max = 124.dp), textAlign = TextAlign.End,
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = HomePalette.Ink)
+            val largeText = LocalDensity.current.fontScale >= 1.3f
+            val amount = remember(cents) { Money.format(cents) }
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                maxItemsInEachRow = if (largeText) 1 else 2
+            ) {
+                Text(name, Modifier.widthIn(min = 76.dp).weight(1f),
+                    style = MaterialTheme.typography.titleSmall, color = HomePalette.Navy)
+                Text(amount, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = HomePalette.Ink)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(HomePalette.Line)) {
@@ -301,8 +330,11 @@ private fun CategoryReportRow(name: String, cents: Long, share: Double, icon: Im
                 Text(shareLabel, style = MaterialTheme.typography.labelSmall, color = HomePalette.Muted)
             }
         }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null,
-            tint = HomePalette.Blue, modifier = Modifier.size(20.dp))
+        Box(Modifier.size(28.dp).background(HomePalette.NavSelection, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null,
+                tint = HomePalette.Blue, modifier = Modifier.size(20.dp))
+        }
     }
 }
 

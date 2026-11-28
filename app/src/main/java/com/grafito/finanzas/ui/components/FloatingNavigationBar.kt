@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -51,20 +52,28 @@ fun FloatingNavigationBar(
         animationSpec = tween(180),
         label = "Indicador de pestaña"
     )
-    Box(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
+        val barPadding = if (maxWidth < 360.dp) 12.dp else 20.dp
+        val slotPadding = if (maxWidth < 360.dp) 6.dp else 12.dp
+        val barWidth = (maxWidth - barPadding * 2).coerceIn(0.dp, 440.dp)
+        val fontScale = LocalDensity.current.fontScale
+        val expandedTabs = fontScale < 1.3f &&
+            barWidth - slotPadding * 2 >= 48.dp * (destinations.size - 1 + SELECTED_TAB_WEIGHT)
+        val selectedWeight = if (expandedTabs) SELECTED_TAB_WEIGHT else 1f
+        val showIconWithLabel = barWidth >= 350.dp && fontScale <= 1.05f
         Surface(
-            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+            modifier = Modifier.width(barWidth),
             shape = CircleShape,
             color = HomePalette.Navy
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                Modifier.fillMaxWidth().padding(horizontal = slotPadding, vertical = 6.dp)
                     .drawBehind {
-                        val tabWidth = size.width / (destinations.size - 1 + SELECTED_TAB_WEIGHT)
-                        val indicatorWidth = tabWidth * SELECTED_TAB_WEIGHT
+                        val tabWidth = size.width / (destinations.size - 1 + selectedWeight)
+                        val indicatorWidth = tabWidth * selectedWeight
                         val start = indicatorPosition.value * tabWidth
                         val left = if (layoutDirection == LayoutDirection.Ltr) start
                         else size.width - start - indicatorWidth
@@ -80,15 +89,15 @@ fun FloatingNavigationBar(
             ) {
                 destinations.forEachIndexed { index, destination ->
                     val selected = index == selectedIndex
-                    val indicatorBehindIcon by remember(index, selectedIndex) {
+                    val indicatorBehindIcon by remember(index, selectedIndex, selectedWeight) {
                         derivedStateOf {
                             val start = indicatorPosition.value
-                            val slotStart = index + if (index > selectedIndex) SELECTED_TAB_WEIGHT - 1f else 0f
-                            slotStart + 0.5f in start..(start + SELECTED_TAB_WEIGHT)
+                            val slotStart = index + if (index > selectedIndex) selectedWeight - 1f else 0f
+                            slotStart + 0.5f in start..(start + selectedWeight)
                         }
                     }
                     Row(
-                        Modifier.weight(if (selected) SELECTED_TAB_WEIGHT else 1f).heightIn(min = 48.dp).clip(CircleShape)
+                        Modifier.weight(if (selected) selectedWeight else 1f).heightIn(min = 48.dp).clip(CircleShape)
                             .selectable(selected = selected, role = Role.Tab, onClick = {
                                 if (!selected) {
                                     playSound(FrancaCue.TAP)
@@ -99,11 +108,13 @@ fun FloatingNavigationBar(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(destination.icon, contentDescription = null,
-                            tint = if (indicatorBehindIcon) HomePalette.Navy else HomePalette.NavIcon,
-                            modifier = Modifier.size(22.dp))
-                        if (selected) {
-                            Spacer(Modifier.width(6.dp))
+                        if (!selected || !expandedTabs || showIconWithLabel) {
+                            Icon(destination.icon, contentDescription = null,
+                                tint = if (indicatorBehindIcon) HomePalette.Navy else HomePalette.NavIcon,
+                                modifier = Modifier.size(22.dp))
+                        }
+                        if (selected && expandedTabs) {
+                            if (showIconWithLabel) Spacer(Modifier.width(6.dp))
                             Text(destination.label, color = HomePalette.Navy, style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp),

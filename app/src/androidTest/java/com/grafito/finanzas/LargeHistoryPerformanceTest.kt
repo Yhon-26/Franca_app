@@ -91,7 +91,7 @@ class LargeHistoryPerformanceTest {
                 check(FinanceMath.monthlyReport(all, previousRange).totals.expenses == 2040L)
             }
             ActivityScenario.launch(MainActivity::class.java).use {
-                val history = compose.onNodeWithContentDescription("Historial")
+                val history = compose.onNodeWithContentDescription("Movimientos")
                 val reports = compose.onNodeWithContentDescription("Reportes")
                 val home = compose.onNodeWithContentDescription("Inicio")
                 val search = compose.onNode(hasSetTextAction() and hasText("Buscar movimiento"))

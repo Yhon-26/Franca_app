@@ -10,6 +10,7 @@ import android.net.Uri
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -132,7 +133,7 @@ class FinanceUiTest {
         compose.onNodeWithContentDescription("Registrar movimiento").performClick()
         compose.onNodeWithText("Ingreso").performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Monto").performTextInput("12.50")
-        compose.onNodeWithContentDescription("Elegir cuenta").performClick()
+        compose.onNodeWithText("A Yape").assertHasClickAction().performClick()
         compose.onNodeWithText("Yape").assertIsSelected()
         compose.onNodeWithText("Efectivo").performClick()
         compose.onNodeWithText("A Efectivo").assertIsDisplayed()
@@ -290,7 +291,7 @@ class FinanceUiTest {
     }
 
     @Test fun navigationAndAmountDraftSurviveRecreation() {
-        for (tab in listOf("Historial", "Reportes", "Ajustes", "Inicio", "Cuentas")) {
+        for (tab in listOf("Movimientos", "Reportes", "Ajustes", "Inicio", "Cuentas")) {
             val destination = compose.onNodeWithContentDescription(tab)
             destination.performClick().assertIsSelected()
             compose.onNode(hasText(tab) and hasAnyAncestor(hasContentDescription(tab)), useUnmergedTree = true)
@@ -369,7 +370,11 @@ class FinanceUiTest {
             screenshot.recycle()
         }
 
-        compose.onNodeWithText("Transporte").performScrollTo().performClick()
+        compose.onNodeWithText("Selecciona una categoría para ver sus movimientos.").assertIsDisplayed()
+        val categoryRow = compose.onNodeWithText("Transporte")
+        categoryRow.assertHasClickAction()
+        assertEquals("Ver movimientos de Transporte", categoryRow.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        categoryRow.performScrollTo().performClick()
         val pasaje = compose.onNodeWithText("Pasaje en bus")
         compose.waitUntil(10_000) { pasaje.isDisplayed() }
         compose.onNodeWithText("Movilidad al trabajo").assertIsDisplayed()
@@ -418,7 +423,9 @@ class FinanceUiTest {
 
     @Test fun historyOpensFromHomeAndFindsMovementsByAmountAccountAndCategory() {
         compose.onNodeWithText("Ver todos").performScrollTo().performClick()
-        compose.onNodeWithText("Movimientos").assertIsDisplayed()
+        compose.onNode(hasText("Movimientos") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription("Movimientos").assertIsSelected()
         compose.onNodeWithText("Aún no tienes movimientos").assertIsDisplayed()
         compose.onNodeWithText("Registrar movimiento").performClick()
         compose.onNodeWithText("Registrar").assertIsDisplayed()
@@ -498,7 +505,7 @@ class FinanceUiTest {
                 TransactionEntity(4, EntryType.TRANSFER, 5000, 1, toAccountId = 2, occurredAt = time(previous, 10))
             )))
         }
-        compose.onNodeWithContentDescription("Historial").performClick()
+        compose.onNodeWithContentDescription("Movimientos").performClick().assertIsSelected()
         val taxi = compose.onNodeWithText("Taxi con Yape")
         val cash = compose.onNodeWithText("Compra en efectivo")
         val cafe = compose.onNodeWithText("Café de este mes")
@@ -541,7 +548,7 @@ class FinanceUiTest {
         compose.onNodeWithText("Aplicar fechas").assertIsEnabled().performClick()
         compose.waitUntil(10_000) { cafe.isDisplayed() }
         taxi.assertDoesNotExist()
-        compose.onNodeWithText("Limpiar filtros").performClick()
+        compose.onNodeWithContentDescription("Limpiar filtros").assertIsDisplayed().performClick()
         compose.onNodeWithText("Fecha").assertIsNotSelected()
         compose.onNodeWithText("Cuenta").assertIsNotSelected()
         compose.onNodeWithText("Todos").assertIsSelected()
