@@ -106,6 +106,10 @@ private fun BcpScreenPanel() {
         }, style = MaterialTheme.typography.labelLarge,
             color = if (connected && report.status in setOf(BcpScreenStatus.DETECTED, BcpScreenStatus.DUPLICATE))
                 MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!connected) Text(
+            "Android concede acceso al contenido de pantalla. Franca filtra las ventanas de BCP y omite campos de contraseña.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         if (!connected) OutlinedButton(onClick = {
             try { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             catch (_: Exception) { error = "Abre Accesibilidad desde los Ajustes de Android." }

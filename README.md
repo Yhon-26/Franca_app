@@ -11,6 +11,29 @@ Cuando llega un aviso compatible de Yape o Franca encuentra un correo compatible
 
 Para los yapeos enviados, Franca analiza en el teléfono el texto que Android expone al servicio de accesibilidad, cuando cada usuario ha activado el servicio. El lector busca una confirmación de envío con monto en soles y número de operación y permite guardar como gasto o transferencia al tocar el aviso. El usuario confirmó la detección de tres envíos reales. BCP tiene un lector separado que consulta primero el origen accesible del evento y después las ventanas de la app, exige importe, fecha y hora, número de operación y confirmación saliente y prepara una propuesta pendiente. El diagnóstico diferencia el servicio activo del acceso efectivo al comprobante. Quedan pendientes la lectura real BCP en esta versión e identificar una fuente para BCP recibido.
 
+## Entrega firmada
+
+Para firmar un APK de distribución, configura en la sesión local de PowerShell
+`FRANCA_RELEASE_KEYSTORE`, `FRANCA_RELEASE_ALIAS`, `FRANCA_RELEASE_STORE_PASSWORD`
+y `FRANCA_RELEASE_KEY_PASSWORD`. Usa un almacén externo al repositorio y guarda
+una copia de recuperación de la clave. Ejecuta `.\scripts\validar-entrega.ps1 -Release`.
+El script verifica la firma, el paquete, la versión y la alineación de 16 KB, y guarda
+el APK y su SHA-256 en `build/entregas`. La opción `-ReleaseCheck` junto con
+`-Release` genera un APK de verificación con un paquete separado de la instalación
+principal. Usa un certificado de prueba para esa comprobación.
+
+Las instalaciones piloto firmadas con otro certificado requieren trasladar el
+historial con una copia cifrada de Franca. Exporta y comprueba la vista previa de
+la copia antes de cambiar de instalación. Conserva el archivo fuera del almacenamiento
+privado de la app. Tras instalar la versión firmada, restaura la copia, revisa los
+saldos y vuelve a configurar los avisos. Si usas Gmail, registra la huella del
+certificado nuevo en el cliente OAuth de Android.
+
+Franca cifra la base local de Room con SQLCipher. La primera apertura convierte
+la base anterior y valida la copia cifrada antes de retirar los archivos antiguos.
+Android Keystore protege la clave local. La copia exportada con contraseña sirve
+para mover el historial a otra instalación.
+
 ## Probar pagos BCP por Gmail
 
 1. En [Google Cloud](https://console.cloud.google.com/), crea o abre un proyecto para Franca y habilita la [API de Gmail](https://console.cloud.google.com/apis/library/gmail.googleapis.com).

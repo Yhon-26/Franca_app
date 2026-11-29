@@ -10,6 +10,7 @@ import android.net.Uri
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -56,6 +57,12 @@ class FinanceUiTest {
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
 
+    private fun openRegisterWhenReady() {
+        val register = compose.onNodeWithContentDescription("Registrar movimiento")
+        compose.waitUntil(10_000) { register.isDisplayed() }
+        register.performClick()
+    }
+
     @Test fun interfaceSoundSettingSurvivesRecreation() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val prefs = UserPreferences(app)
@@ -78,7 +85,7 @@ class FinanceUiTest {
     @Test fun savedMovementShowsDismissibleFeedbackAndCanBeUndone() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         fun saveExpense() {
-            compose.onNodeWithContentDescription("Registrar movimiento").performClick()
+            openRegisterWhenReady()
             compose.onNodeWithContentDescription("Monto").performTextInput("1.50")
             compose.onNodeWithText("Guardar gasto").performClick()
         }
@@ -112,7 +119,7 @@ class FinanceUiTest {
     @Test fun amountOnlyUsesDefaultAccountAndUndoRestoresBalance() {
         compose.onNodeWithText("Aún no tienes movimientos").assertIsDisplayed()
         compose.onNodeWithText("Activa Yape en Ajustes para registrar tus pagos automáticamente.").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Registrar movimiento").performClick()
+        openRegisterWhenReady()
         compose.onNodeWithText("Desde Yape").assertIsDisplayed()
         compose.onNodeWithText("Nota (opcional)").assertDoesNotExist()
         compose.onNodeWithContentDescription("Monto").performTextInput("1.50")
@@ -130,7 +137,7 @@ class FinanceUiTest {
     }
 
     @Test fun incomeCanChooseAnotherAccountAndCategoryAndSaveANote() {
-        compose.onNodeWithContentDescription("Registrar movimiento").performClick()
+        openRegisterWhenReady()
         compose.onNodeWithText("Ingreso").performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Monto").performTextInput("12.50")
         compose.onNodeWithText("A Yape").assertHasClickAction().performClick()
@@ -232,7 +239,9 @@ class FinanceUiTest {
             Intents.intending(hasAction(Intent.ACTION_CREATE_DOCUMENT)).respondWith(ActivityResult(Activity.RESULT_OK, Intent().setData(uri)))
             Intents.intending(hasAction(Intent.ACTION_OPEN_DOCUMENT)).respondWith(ActivityResult(Activity.RESULT_OK, Intent().setData(uri)))
             compose.onNodeWithContentDescription("Ajustes").performClick()
-            compose.onNodeWithText("Copias de seguridad").performScrollTo().performClick()
+            val backups = compose.onNodeWithText("Copias de seguridad")
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Copias de seguridad").fetchSemanticsNodes().isNotEmpty() }
+            backups.performScrollTo().performClick()
             compose.onNodeWithText("Crear copia cifrada").performScrollTo().performClick()
             compose.onNodeWithText("Contraseña de la copia").performTextInput(secret)
             compose.onNodeWithText("Repetir contraseña").performTextInput(secret)
@@ -246,6 +255,7 @@ class FinanceUiTest {
             compose.onNodeWithText("Revisar copia").performClick()
             compose.waitUntil(60_000) { compose.onAllNodesWithText("Revisar restauración").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(3, runBlocking { repository.snapshot().accounts.size })
+            compose.onNodeWithText("Se descartarán los avisos pendientes de Yape y BCP.").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Reemplazar y restaurar").performClick()
             compose.waitUntil(10_000) { runBlocking { repository.snapshot().accounts.size == 2 } }
             assertEquals(2L, runBlocking { repository.snapshot().defaultAccountId })
@@ -566,9 +576,13 @@ class FinanceUiTest {
         val bcp = before.accounts.single { it.name == "BCP" }
         compose.onNodeWithContentDescription("Opciones de BCP").performScrollTo().performClick()
         compose.onNodeWithText("Transferir").performClick()
-        compose.onAllNodes(hasText("BCP") and hasAnyAncestor(isDialog())).onFirst().assertIsSelected()
+        compose.onNode(hasText("Cuenta de origen") and hasText("BCP")).assertIsDisplayed()
+        compose.onNodeWithText("Cuenta de destino").performClick()
+        compose.onNodeWithText("Elegir cuenta de destino").assertIsDisplayed()
+        compose.onNode(hasText("Efectivo") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsSelected().performClick()
         compose.onNodeWithText("Monto S/").performScrollTo().performTextInput("12.50")
-        compose.onNodeWithText("Transferir").performClick()
+        compose.onNodeWithText("Guardar transferencia").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { runBlocking { repository.snapshot().transactions.size == 1 } }
         val after = runBlocking { repository.snapshot() }
         val transfer = after.transactions.single()

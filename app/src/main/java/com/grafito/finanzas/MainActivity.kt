@@ -263,14 +263,12 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, window: W
                                             }
                                         },
                                         onTransfer = { cents, from, to, note ->
-                                            scope.launch {
-                                                val entry = vm.transfer(cents, from, to, note)
-                                                if (entry == null) snackbars.showSnackbar("No se pudo registrar la transferencia")
-                                                else {
-                                                    playSound(FrancaCue.SAVED)
-                                                    feedbackWithUndo(entry, "Transferencia registrada")
-                                                }
+                                            val entry = vm.transfer(cents, from, to, note)
+                                            if (entry != null) {
+                                                playSound(FrancaCue.SAVED)
+                                                scope.launch { feedbackWithUndo(entry, "Transferencia registrada") }
                                             }
+                                            entry != null
                                         },
                                         onDeleteAccount = { account ->
                                             scope.launch {

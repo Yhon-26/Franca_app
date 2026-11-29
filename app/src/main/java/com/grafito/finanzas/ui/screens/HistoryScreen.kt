@@ -30,7 +30,7 @@ import com.grafito.finanzas.model.FinanceState
 import com.grafito.finanzas.model.FinanceMath
 import com.grafito.finanzas.model.ReportExpenseSelection
 import com.grafito.finanzas.model.MovementDateFilter
-import com.grafito.finanzas.model.filterMovements
+import com.grafito.finanzas.model.MovementSearch
 import com.grafito.finanzas.ui.components.MovementRow
 import com.grafito.finanzas.ui.components.ScreenTitle
 import com.grafito.finanzas.ui.theme.HomePalette
@@ -40,6 +40,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 private val historyLocale = Locale.forLanguageTag("es-PE")
@@ -92,13 +94,18 @@ internal fun HistoryScreen(
         startDay = null
         endDay = null
     }
-    val grouped = key(data.transactions, accounts, categories, zone, reportSelection) {
-        produceState<Map<LocalDate, List<TransactionEntity>>?>(null, query, type, selectedAccount?.id, period) {
+    val search = remember(data.transactions, accounts, categories) { MovementSearch(data.transactions, accounts, categories) }
+    val settledQuery by produceState(query, query) {
+        if (query.isNotBlank()) delay(120)
+        value = query
+    }
+    val grouped = key(search, zone, reportSelection) {
+        produceState<Map<LocalDate, List<TransactionEntity>>?>(null, settledQuery, type, selectedAccount?.id, period) {
             value = withContext(Dispatchers.Default) {
                 val entries = if (reportSelection == null) data.transactions else FinanceMath.reportExpenses(
                     data.transactions, FinanceMath.monthRange(reportSelection.month, zone), reportSelection.categoryId
                 )
-                filterMovements(entries, accounts, categories, query, type, selectedAccount?.id, period).groupBy { entry ->
+                search.filter(settledQuery, type, selectedAccount?.id, period, entries) { ensureActive() }.groupBy { entry ->
                     Instant.ofEpochMilli(entry.occurredAt).atZone(zone).toLocalDate()
                 }
             }

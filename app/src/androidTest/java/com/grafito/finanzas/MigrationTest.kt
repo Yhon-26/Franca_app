@@ -7,7 +7,11 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.grafito.finanzas.data.EncryptedFinanceOpenHelper
 import com.grafito.finanzas.data.FinanceDatabase
+import java.io.File
+import java.security.KeyStore
+import java.util.UUID
 import org.json.JSONObject
 import org.junit.Test
 import org.junit.Assert.*
@@ -23,10 +27,11 @@ class MigrationTest {
     @Test fun versionFourPreservesExistingMovementsAndAddsBcpMailInbox() = validateMigration(4)
     @Test fun versionFivePreservesLegacyReceiptAndPendingMail() = validateMigration(5)
     @Test fun versionSixPreservesYapeIncomeSuggestions() = validateMigration(6)
+    @Test fun versionSevenPlaintextIsEncryptedAndCanBeReopened() = validateMigration(7)
 
     private fun validateMigration(source: Int) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val name = "grafito-migration-test-$source"
+        val name = "grafito-migration-test-$source-" + UUID.randomUUID()
         context.deleteDatabase(name)
         val schema = InstrumentationRegistry.getInstrumentation().context.assets.open("com.grafito.finanzas.data.FinanceDatabase/$source.json").use {
             JSONObject(it.bufferedReader().readText()).getJSONObject("database")
@@ -58,46 +63,83 @@ class MigrationTest {
                 execSQL("UPDATE transactions SET receiptFingerprint = ? WHERE id = 8", arrayOf("a".repeat(64)))
                 execSQL("INSERT INTO bcp_mail_suggestions VALUES (?,150,2,1)", arrayOf("b".repeat(64)))
             }
-            if (source == 6) {
+            if (source >= 6) {
                 execSQL("INSERT INTO yape_suggestions (id,amountCents,receivedAt,pending) VALUES ('legacy-yape',1250,2,1)")
             }
         }
         helper.close()
-        val migrated = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
+        fun openRoom() = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
+            .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
             .addMigrations(FinanceDatabase.MIGRATION_1_2, FinanceDatabase.MIGRATION_2_3, FinanceDatabase.MIGRATION_3_4,
                 FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7).build()
-        try { migrated.openHelper.writableDatabase.apply {
-            query("SELECT amountCents, accountId, receiptFingerprint, bcpOperationFingerprint FROM transactions WHERE id=8").use {
-                assertTrue(it.moveToFirst())
-                assertEquals(150, it.getLong(0))
-                assertEquals(7, it.getLong(1))
-                if (source == 5) assertEquals("a".repeat(64), it.getString(2)) else assertTrue(it.isNull(2))
-                assertTrue(it.isNull(3))
-            }
-            query("SELECT title, accountId FROM favorites WHERE id=9").use {
-                assertTrue(it.moveToFirst())
-                assertEquals("Pasaje", it.getString(0))
-                if (source == 1) assertTrue(it.isNull(1)) else assertEquals(7, it.getLong(1))
-            }
-            query("SELECT id, amountCents, outgoing, pending FROM yape_suggestions").use {
-                if (source == 6) {
-                    assertTrue(it.moveToNext())
-                    assertEquals("legacy-yape", it.getString(0))
-                    assertEquals(1250L, it.getLong(1))
-                    assertEquals(0, it.getInt(2))
-                    assertEquals(1, it.getInt(3))
+        val migrated = openRoom()
+        try {
+            migrated.openHelper.writableDatabase.apply {
+                query("SELECT amountCents, accountId, receiptFingerprint, bcpOperationFingerprint FROM transactions WHERE id=8").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(150, it.getLong(0))
+                    assertEquals(7, it.getLong(1))
+                    if (source == 5) assertEquals("a".repeat(64), it.getString(2)) else assertTrue(it.isNull(2))
+                    assertTrue(it.isNull(3))
                 }
-                assertFalse(it.moveToNext())
-            }
-            query("SELECT id, amountCents, pending FROM bcp_mail_suggestions").use {
-                if (source == 5) {
-                    assertTrue(it.moveToNext())
-                    assertEquals("b".repeat(64), it.getString(0))
-                    assertEquals(150L, it.getLong(1))
-                    assertEquals(1, it.getInt(2))
+                query("SELECT title, accountId FROM favorites WHERE id=9").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals("Pasaje", it.getString(0))
+                    if (source == 1) assertTrue(it.isNull(1)) else assertEquals(7, it.getLong(1))
                 }
-                assertFalse(it.moveToNext())
+                query("SELECT id, amountCents, outgoing, pending FROM yape_suggestions").use {
+                    if (source >= 6) {
+                        assertTrue(it.moveToNext())
+                        assertEquals("legacy-yape", it.getString(0))
+                        assertEquals(1250L, it.getLong(1))
+                        assertEquals(0, it.getInt(2))
+                        assertEquals(1, it.getInt(3))
+                    }
+                    assertFalse(it.moveToNext())
+                }
+                query("SELECT id, amountCents, pending FROM bcp_mail_suggestions").use {
+                    if (source == 5) {
+                        assertTrue(it.moveToNext())
+                        assertEquals("b".repeat(64), it.getString(0))
+                        assertEquals(150L, it.getLong(1))
+                        assertEquals(1, it.getInt(2))
+                    }
+                    assertFalse(it.moveToNext())
+                }
             }
-        } } finally { migrated.close(); context.deleteDatabase(name) }
+            val encrypted = context.getDatabasePath(EncryptedFinanceOpenHelper.encryptedName(name))
+            assertTrue(encrypted.isFile)
+            assertFalse(context.getDatabasePath(name).exists())
+            assertNotEquals("SQLite format 3", encrypted.inputStream().use { ByteArray(15).also { header -> it.read(header) } }.decodeToString())
+            migrated.close()
+            val reopened = openRoom()
+            try {
+                reopened.openHelper.writableDatabase.query("SELECT amountCents FROM transactions WHERE id=8").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(150L, it.getLong(0))
+                }
+            } finally {
+                reopened.close()
+            }
+            if (source == 7) {
+                val wrappedKey = File(context.noBackupFilesDir, name + ".wrapped-key")
+                val encryptedBefore = encrypted.readBytes()
+                assertTrue(wrappedKey.delete())
+                val missingKey = openRoom()
+                try {
+                    assertThrows(IllegalStateException::class.java) { missingKey.openHelper.writableDatabase }
+                    assertArrayEquals(encryptedBefore, encrypted.readBytes())
+                    assertFalse(wrappedKey.exists())
+                } finally {
+                    missingKey.close()
+                }
+            }
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+            context.deleteDatabase(EncryptedFinanceOpenHelper.encryptedName(name))
+            File(context.noBackupFilesDir, name + ".wrapped-key").delete()
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("franca.room." + name) }
+        }
     }
 }

@@ -18,8 +18,10 @@ class MovementSearchTest {
         TransactionEntity(3, EntryType.TRANSFER, 123450, 1, toAccountId = 2, note = "Ahorro")
     )
 
+    private val search = MovementSearch(entries, accounts, categories)
+
     private fun find(query: String, type: String? = null) =
-        filterMovements(entries, accounts, categories, query, type).map { it.id }
+        search.filter(query, type).map { it.id }
 
     @Test fun amountsMatchWithEitherDecimalSeparator() {
         assertEquals(listOf(1L), find("12,50"))
@@ -37,11 +39,12 @@ class MovementSearchTest {
 
     @Test fun filteringByAccountIncludesBothSidesOfTransfersAndCombinesWithTypeAndDate() {
         val dated = entries.mapIndexed { index, entry -> entry.copy(occurredAt = 10L + index) }
-        assertEquals(listOf(1L, 3L), filterMovements(dated, accounts, categories, "", null, accountId = 1).map { it.id })
-        assertEquals(listOf(2L, 3L), filterMovements(dated, accounts, categories, "", null, accountId = 2).map { it.id })
-        assertEquals(listOf(3L), filterMovements(dated, accounts, categories, "Ahorro", EntryType.TRANSFER,
+        val dateSearch = MovementSearch(dated, accounts, categories)
+        assertEquals(listOf(1L, 3L), dateSearch.filter("", null, accountId = 1).map { it.id })
+        assertEquals(listOf(2L, 3L), dateSearch.filter("", null, accountId = 2).map { it.id })
+        assertEquals(listOf(3L), dateSearch.filter("Ahorro", EntryType.TRANSFER,
             accountId = 2, period = 11L..12L).map { it.id })
-        assertEquals(emptyList<TransactionEntity>(), filterMovements(dated, accounts, categories, "Ahorro", EntryType.TRANSFER,
+        assertEquals(emptyList<TransactionEntity>(), dateSearch.filter("Ahorro", EntryType.TRANSFER,
             accountId = 2, period = 10L..11L))
     }
 

@@ -2,6 +2,7 @@ package com.grafito.finanzas
 
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +34,8 @@ import com.grafito.finanzas.ui.components.NavigationDestination
 import com.grafito.finanzas.ui.screens.HistoryFilterControls
 import com.grafito.finanzas.ui.screens.QuickAddSheet
 import com.grafito.finanzas.ui.screens.ReportsScreen
+import com.grafito.finanzas.ui.screens.TransferSheet
+import kotlinx.coroutines.CompletableDeferred
 import com.grafito.finanzas.ui.theme.GrafitoTheme
 import com.grafito.finanzas.ui.theme.HomePalette
 import org.junit.Assert.*
@@ -140,6 +143,43 @@ class ReadableFinanceUiTest {
         assertTrue(save.fetchSemanticsNode().boundsInWindow.bottom <= checkNotNull(keyboardTop()))
         save.performClick()
         compose.runOnIdle { assertEquals(amount to account.id, saved) }
+    }
+
+    @Test fun failedTransferKeepsItsDraftAndCanRetry() {
+        val firstAttempt = CompletableDeferred<Boolean>()
+        val destination = AccountEntity(2, "Destino de prueba")
+        val closed = mutableStateOf(false)
+        val saved = mutableListOf<List<Any>>()
+        compose.setContent {
+            GrafitoTheme(colorScheme = HomePalette.scheme) {
+                if (!closed.value) TransferSheet(listOf(account, destination), account.id,
+                    onSave = { cents, from, to, note ->
+                        saved.add(listOf(cents, from, to, note))
+                        if (saved.size == 1) firstAttempt.await() else true
+                    }, onDismiss = { closed.value = true })
+            }
+        }
+
+        compose.onNodeWithText("Cuenta de destino").performClick()
+        val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        compose.onNode(hasText(account.name) and radio).assertDoesNotExist()
+        compose.onNode(hasText(destination.name) and radio).assertIsSelected().performClick()
+        val amountField = compose.onNodeWithText("Monto S/")
+        val noteField = compose.onNodeWithText("Nota (opcional)")
+        amountField.performScrollTo().performTextInput("38.50")
+        noteField.performScrollTo().performTextInput("Ahorro familiar")
+        val save = compose.onNodeWithText("Guardar transferencia")
+        save.performClick()
+        compose.onNodeWithText("Guardando…").assertIsNotEnabled()
+        firstAttempt.complete(false)
+        compose.onNodeWithText("No se pudo guardar. Revisa las cuentas e inténtalo de nuevo.").assertIsDisplayed()
+        amountField.performScrollTo().assertTextContains("38.50")
+        noteField.performScrollTo().assertTextContains("Ahorro familiar")
+        save.assertIsEnabled().performClick()
+        compose.waitUntil(5_000) { closed.value }
+        compose.runOnIdle {
+            assertEquals(List(2) { listOf(3850L, account.id, destination.id, "Ahorro familiar") }, saved)
+        }
     }
 
     private fun SemanticsNodeInteraction.assertTextFits() {

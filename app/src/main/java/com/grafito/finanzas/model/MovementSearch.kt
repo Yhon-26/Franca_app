@@ -8,52 +8,69 @@ import com.grafito.finanzas.data.categoryNameKey
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 
 private val decimalAmount = Regex("(?:[0-9]{1,9}|[0-9]{1,3}(?:[.,][0-9]{3})+)[.,][0-9]{1,2}")
 
 private data class MovementSearchTerm(val text: String, val cents: Long?, val isWholeNumber: Boolean)
 
-internal fun filterMovements(
-    transactions: List<TransactionEntity>,
+internal class MovementSearch(
+    private val transactions: List<TransactionEntity>,
     accounts: Map<Long, AccountEntity>,
-    categories: Map<Long, CategoryEntity>,
-    query: String,
-    type: String?,
-    accountId: Long? = null,
-    period: LongRange? = null
-): List<TransactionEntity> {
-    val terms = categoryNameKey(query).replace("s/", " ").split(' ').filter(String::isNotEmpty).map { text ->
-        val amount = text.trimStart('+', '-', '−')
-        val cents = if (decimalAmount.matches(amount)) {
-            val separator = maxOf(amount.lastIndexOf('.'), amount.lastIndexOf(','))
-            Money.parse(amount.substring(0, separator).filter(Char::isDigit) + "." + amount.substring(separator + 1))
-        } else null
-        MovementSearchTerm(text, cents, text.all { it in '0'..'9' })
-    }
-    if (terms.isEmpty() && type == null && accountId == null && period == null) return transactions
+    categories: Map<Long, CategoryEntity>
+) {
+    private val fields = ConcurrentHashMap<Long, String>()
+    private val accountNames = accounts.mapValues { categoryNameKey(it.value.name) }
+    private val categoryNames = categories.mapValues { categoryNameKey(it.value.name) }
 
-    return transactions.filter { entry ->
-        if (type != null && entry.type != type) return@filter false
-        if (period != null && entry.occurredAt !in period) return@filter false
-        if (accountId != null && accountId != entry.accountId && accountId != entry.toAccountId) return@filter false
-        if (terms.isEmpty()) return@filter true
-        val typeName = when (entry.type) {
-            EntryType.INCOME -> "Ingreso"
-            EntryType.TRANSFER -> "Transferencia"
-            else -> "Gasto"
+    fun filter(
+        query: String,
+        type: String?,
+        accountId: Long? = null,
+        period: LongRange? = null,
+        candidates: List<TransactionEntity> = transactions,
+        checkCancellation: () -> Unit = {}
+    ): List<TransactionEntity> {
+        val terms = categoryNameKey(query).replace("s/", " ").split(' ').filter(String::isNotEmpty).map { text ->
+            val amount = text.trimStart('+', '-', '−')
+            val cents = if (decimalAmount.matches(amount)) {
+                val separator = maxOf(amount.lastIndexOf('.'), amount.lastIndexOf(','))
+                Money.parse(amount.substring(0, separator).filter(Char::isDigit) + "." + amount.substring(separator + 1))
+            } else null
+            MovementSearchTerm(text, cents, text.all { it in '0'..'9' })
         }
-        val fields = categoryNameKey(
-            listOfNotNull(
-                typeName,
-                entry.note,
-                accounts[entry.accountId]?.name,
-                entry.toAccountId?.let { accounts[it]?.name },
-                categories[entry.categoryId]?.name
-            ).joinToString(" ")
-        )
-        val wholeAmount = (entry.amountCents / 100).toString()
-        terms.all { term ->
-            term.text in fields || term.cents == entry.amountCents ||
+        if (terms.isEmpty() && type == null && accountId == null && period == null) return candidates
+
+        return buildList {
+            candidates.forEachIndexed { index, entry ->
+                if (index % 128 == 0) checkCancellation()
+                if (type != null && entry.type != type) return@forEachIndexed
+                if (period != null && entry.occurredAt !in period) return@forEachIndexed
+                if (accountId != null && accountId != entry.accountId && accountId != entry.toAccountId) return@forEachIndexed
+                if (terms.isEmpty() || matches(entry, terms)) add(entry)
+            }
+        }
+    }
+
+    private fun matches(entry: TransactionEntity, terms: List<MovementSearchTerm>): Boolean {
+        val text = fields.getOrPut(entry.id) {
+            val typeName = when (entry.type) {
+                EntryType.INCOME -> "ingreso"
+                EntryType.TRANSFER -> "transferencia"
+                else -> "gasto"
+            }
+            buildString {
+                append(typeName)
+                append(' ')
+                append(categoryNameKey(entry.note))
+                accountNames[entry.accountId]?.let { append(' '); append(it) }
+                entry.toAccountId?.let(accountNames::get)?.let { append(' '); append(it) }
+                categoryNames[entry.categoryId]?.let { append(' '); append(it) }
+            }
+        }
+        val wholeAmount = if (terms.any(MovementSearchTerm::isWholeNumber)) (entry.amountCents / 100).toString() else ""
+        return terms.all { term ->
+            term.text in text || term.cents == entry.amountCents ||
                 (term.isWholeNumber && term.text in wholeAmount)
         }
     }

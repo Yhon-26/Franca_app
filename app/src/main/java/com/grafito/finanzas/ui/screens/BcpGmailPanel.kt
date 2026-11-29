@@ -122,7 +122,7 @@ internal fun BcpGmailPanel() {
         }
         if (expanded) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Busca pagos BCP de los últimos 7 días, incluidos pagos a celular y QR. Google solicita acceso de lectura a Gmail. Tú confirmas cada gasto.",
+                Text("Google concede a Franca permiso para leer el buzón de Gmail. Franca lo usa para buscar correos de BCP de los últimos 7 días, incluidos pagos a celular y QR. Tú confirmas cada gasto.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val needsAuthorization = connection.email == null || connection.status == "authorization"
                 Text("Respaldo opcional. Desactivarlo detiene las revisiones de Gmail y mantiene disponible el lector de pantalla de BCP.",

@@ -41,7 +41,7 @@ fun AccountsScreen(
     data: FinanceState, modifier: Modifier = Modifier,
     onQuickAdd: (Long) -> Unit,
     onAddAccount: (String, Long) -> Unit,
-    onTransfer: (Long, Long, Long, String) -> Unit,
+    onTransfer: suspend (Long, Long, Long, String) -> Boolean,
     onDeleteAccount: (AccountEntity) -> Unit
 ) {
     var createDialog by rememberSaveable { mutableStateOf(false) }
@@ -104,30 +104,7 @@ fun AccountsScreen(
     }
     val transferSource = data.accounts.find { it.id == transferSourceId }
     if (transferSource != null && data.accounts.size >= 2) {
-        var submitted by remember { mutableStateOf(false) }
-        var from by rememberSaveable(transferSource.id) { mutableLongStateOf(transferSource.id) }
-        var to by rememberSaveable(transferSource.id) { mutableLongStateOf(data.accounts.first { it.id != transferSource.id }.id) }
-        var amount by rememberSaveable { mutableStateOf("") }
-        var note by rememberSaveable { mutableStateOf("") }
-        val cents = Money.parse(amount)
-        AlertDialog(
-            onDismissRequest = { transferSourceId = null },
-            title = { Text("Transferir dinero") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Origen", color = HomePalette.Muted)
-                    AccountChips(data.accounts, from) { from = it }
-                    Text("Destino", color = HomePalette.Muted)
-                    AccountChips(data.accounts, to) { to = it }
-                    OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Monto S/") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    OutlinedTextField(value = note, onValueChange = { note = it.take(160) }, label = { Text("Nota (opcional)") }, singleLine = true)
-                    Text("La transferencia se refleja en ambas cuentas.", style = MaterialTheme.typography.bodySmall, color = HomePalette.Muted)
-                }
-            },
-            confirmButton = { TextButton(enabled = !submitted && cents != null && from != to, onClick = { if (!submitted && cents != null) { submitted = true; onTransfer(cents, from, to, note); transferSourceId = null } }) { Text("Transferir") } },
-            dismissButton = { TextButton(onClick = { transferSourceId = null }) { Text("Cancelar") } }
-        )
+        TransferSheet(data.accounts, transferSource.id, onTransfer, onDismiss = { transferSourceId = null })
     }
     data.accounts.find { it.id == deleteAccountId }?.let { account ->
         AlertDialog(
@@ -224,15 +201,6 @@ private fun Modifier.walletDecoration(style: WalletStyle) = drawWithCache {
                 drawPath(bankPanel, HomePalette.Blue)
                 drawPath(bankFold, Color(0xFF193EC6))
             }
-        }
-    }
-}
-
-@Composable
-private fun AccountChips(accounts: List<AccountEntity>, selected: Long, onChange: (Long) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        accounts.forEach { account ->
-            FilterChip(selected = selected == account.id, onClick = { onChange(account.id) }, label = { Text(account.name) })
         }
     }
 }

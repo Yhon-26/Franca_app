@@ -104,7 +104,9 @@ class YapePilotTest {
             runBlocking { withTimeout(15_000) { YapeNotificationListener.connected.first { it } } }
 
             compose.onNodeWithContentDescription("Ajustes").performClick()
-            compose.onNodeWithText("Pagos recibidos y enviados").performClick()
+            val yapeSettings = compose.onNodeWithText("Pagos recibidos y enviados")
+            compose.waitUntil(10_000) { yapeSettings.isDisplayed() }
+            yapeSettings.performClick()
             val ready = compose.onNodeWithText("Yape está listo")
             compose.onNodeWithText("Activo").assertIsDisplayed()
             compose.onNodeWithText("Activar en Accesibilidad").assertIsDisplayed()
@@ -118,7 +120,8 @@ class YapePilotTest {
             compose.waitUntil(6_000) { !ready.isDisplayed() }
 
             compose.onNodeWithContentDescription("Volver a Ajustes").performClick()
-            compose.onNodeWithText("Pagos recibidos y enviados").performClick()
+            compose.waitUntil(10_000) { yapeSettings.isDisplayed() }
+            yapeSettings.performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Activo").fetchSemanticsNodes().size == 2 }
             ready.assertDoesNotExist()
         } finally {

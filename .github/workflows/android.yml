@@ -33,4 +33,4 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0'
           fi
       - name: Validar Franca
-        run: bash ./gradlew --no-daemon --console=plain :app:testValidationUnitTest :app:lintValidation :app:assembleDebug
+        run: bash ./gradlew --no-daemon --console=plain :app:testValidationUnitTest :app:lintValidation :app:lintRelease :app:assembleDebug :app:assembleRelease

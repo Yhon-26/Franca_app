@@ -4,8 +4,9 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val baseVersion = "0.2.24"
+val baseVersion = "0.2.25"
 val deliveryBuildId = providers.gradleProperty("franca.buildId").orNull
+val releaseCheck = providers.gradleProperty("franca.releaseCheck").orNull == "true"
 require(deliveryBuildId == null || deliveryBuildId.matches(Regex("[a-f0-9]{12}"))) {
     "franca.buildId must have 12 lowercase hexadecimal characters"
 }
@@ -16,14 +17,18 @@ android {
     defaultConfig {
         applicationId = "com.grafito.finanzas"
         minSdk = 26
-        // Raise after validating Android 16/17 behavior changes (see VALIDACION_MVP.md).
-        targetSdk = 35
-        versionCode = 26
+        targetSdk = 36
+        versionCode = 27
         versionName = deliveryBuildId?.let { "$baseVersion+$it" } ?: baseVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            if (releaseCheck) applicationIdSuffix = ".releasecheck"
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
         create("validation") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".validation"
@@ -58,6 +63,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")
+    implementation("net.zetetic:sqlcipher-android:4.20.0")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.datastore:datastore-preferences:1.3.0")
     implementation("androidx.graphics:graphics-path:1.1.0")

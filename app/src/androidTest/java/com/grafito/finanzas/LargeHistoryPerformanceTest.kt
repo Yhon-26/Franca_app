@@ -23,7 +23,7 @@ import com.grafito.finanzas.data.FinanceRepository
 import com.grafito.finanzas.data.TransactionEntity
 import com.grafito.finanzas.data.UserPreferences
 import com.grafito.finanzas.model.FinanceMath
-import com.grafito.finanzas.model.filterMovements
+import com.grafito.finanzas.model.MovementSearch
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Locale
@@ -84,8 +84,12 @@ class LargeHistoryPerformanceTest {
             val accountMap = accounts.associateBy { it.id }
             val categoryMap = categories.associateBy { it.id }
             measure("room_read_all", 15) { check(runBlocking { dao.allTransactions() }.size == all.size) }
+            val searchIndex = MovementSearch(all, accountMap, categoryMap)
+            measure("search_first", 1, warmup = 0) {
+                check(searchIndex.filter("focolima", null).single().id == 24_999L)
+            }
             measure("search_logic", 15) {
-                check(filterMovements(all, accountMap, categoryMap, "focolima", null).single().id == 24_999L)
+                check(searchIndex.filter("focolima", null).single().id == 24_999L)
             }
             measure("report_logic", 15) {
                 check(FinanceMath.monthlyReport(all, previousRange).totals.expenses == 2040L)
@@ -130,8 +134,8 @@ class LargeHistoryPerformanceTest {
         }
     }
 
-    private fun measure(name: String, samples: Int, before: () -> Unit = {}, action: () -> Unit) {
-        repeat(2) { before(); action() }
+    private fun measure(name: String, samples: Int, warmup: Int = 2, before: () -> Unit = {}, action: () -> Unit) {
+        repeat(warmup) { before(); action() }
         val millis = List(samples) {
             before()
             val start = SystemClock.elapsedRealtimeNanos()

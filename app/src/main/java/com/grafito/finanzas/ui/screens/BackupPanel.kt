@@ -112,7 +112,8 @@ internal fun BackupPanel(onBeforeRestore: () -> Unit, vm: BackupViewModel = view
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Copia del ${DateFormat.getDateTimeInstance().format(Date(snapshot.createdAt))}")
                     Text("${snapshot.accounts.size} cuentas · ${snapshot.transactions.size} movimientos · ${snapshot.favorites.size} atajos\nSaldo total: ${Money.format(total)}")
-                    Text("Restaurar reemplaza todos los datos financieros actuales. No combina historiales. Crea primero una copia de tus datos actuales si quieres conservarlos.")
+                    Text("Restaurar reemplaza tus cuentas, movimientos, categorías y atajos. Crea primero una copia si quieres conservarlos.")
+                    Text("Se descartarán los avisos pendientes de Yape y BCP.")
                     state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },

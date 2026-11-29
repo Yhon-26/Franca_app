@@ -1,6 +1,9 @@
 [CmdletBinding()]
 param(
     [switch]$Offline,
+    [switch]$Release,
+    [switch]$ReleaseCheck,
+    [string]$OutputDirectory,
 
     [ValidatePattern('^emulator-[0-9]+$')]
     [string]$EmulatorSerial
@@ -8,7 +11,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-$appId = 'com.grafito.finanzas'
+if ($ReleaseCheck -and -not $Release) { throw 'Usa -ReleaseCheck junto con -Release.' }
+$appId = if ($ReleaseCheck) { 'com.grafito.finanzas.releasecheck' } else { 'com.grafito.finanzas' }
 $buildId = [Guid]::NewGuid().ToString('N').Substring(0, 12)
 $apk = Join-Path $project "build/franca-$buildId.pending.apk"
 
@@ -41,17 +45,42 @@ try {
         Where-Object { $_.Source -notlike '*\Microsoft\WindowsApps\*' } | Select-Object -First 1
     if (-not $python) { throw 'Se requiere Python 3 en PATH para comprobar la alineación de las bibliotecas.' }
 
-    $gradleArgs = @('--console=plain', "-Pfranca.buildId=$buildId",
-        ':app:testValidationUnitTest', ':app:lintValidation', ':app:assembleDebug')
+    if ($Release) {
+        foreach ($name in 'FRANCA_RELEASE_KEYSTORE', 'FRANCA_RELEASE_ALIAS', 'FRANCA_RELEASE_STORE_PASSWORD', 'FRANCA_RELEASE_KEY_PASSWORD') {
+            if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Configura la variable $name en este proceso." }
+        }
+        if (-not (Test-Path -LiteralPath $env:FRANCA_RELEASE_KEYSTORE -PathType Leaf)) {
+            throw 'No se encontró el almacén de firma release.'
+        }
+    }
+    $gradleArgs = @('--console=plain', "-Pfranca.buildId=$buildId", ':app:testValidationUnitTest', ':app:lintValidation')
+    if ($Release) {
+        $gradleArgs += ':app:lintRelease', ':app:assembleRelease'
+        if ($ReleaseCheck) { $gradleArgs += '-Pfranca.releaseCheck=true' }
+    } else {
+        $gradleArgs += ':app:assembleDebug'
+    }
     if ($Offline) { $gradleArgs += '--offline' }
     if ($EmulatorSerial) { $gradleArgs += ':app:assembleValidation', ':app:assembleValidationAndroidTest' }
 
     & .\gradlew.bat @gradleArgs
     Assert-CommandSucceeded 'Compilación, pruebas unitarias y Lint'
 
-    Copy-Item -LiteralPath 'app/build/outputs/apk/debug/app-debug.apk' -Destination $apk
-    & (Join-Path $buildTools.FullName 'apksigner.bat') verify $apk
+    $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
+    if ($Release) {
+        $signingArgs = @('sign', '--ks', $env:FRANCA_RELEASE_KEYSTORE, '--ks-key-alias', $env:FRANCA_RELEASE_ALIAS,
+            '--ks-pass', 'env:FRANCA_RELEASE_STORE_PASSWORD', '--key-pass', 'env:FRANCA_RELEASE_KEY_PASSWORD',
+            '--out', $apk, 'app/build/outputs/apk/release/app-release-unsigned.apk')
+        & $apksigner @signingArgs
+        Assert-CommandSucceeded 'Firma del APK release'
+    } else {
+        Copy-Item -LiteralPath 'app/build/outputs/apk/debug/app-debug.apk' -Destination $apk
+    }
+    $certificates = & $apksigner verify --print-certs $apk
     Assert-CommandSucceeded 'Verificación de la firma'
+    if ($Release -and $certificates -match 'certificate DN:.*CN=Android Debug') {
+        throw 'Una entrega release requiere un certificado de distribución.'
+    }
     & (Join-Path $buildTools.FullName 'zipalign.exe') -c -P 16 4 $apk
     Assert-CommandSucceeded 'Alineación ZIP de 16 KB'
     & $python.Source (Join-Path $PSScriptRoot 'verify_apk_16kb.py') $apk
@@ -63,10 +92,11 @@ try {
     $versionPattern = "^package: name='$escapedAppId' versionCode='\d+' versionName='(\d+\.\d+\.\d+\+$buildId)'"
     $version = [regex]::Match(($metadata -join "`n"), "(?m)$versionPattern").Groups[1].Value
     if (-not $version) { throw 'El APK no tiene el paquete y el identificador de compilación esperados.' }
+    if ($Release -and $metadata -match '^application-debuggable$') { throw 'El APK release permite depuración.' }
 
     if ($EmulatorSerial) {
         $adb = Join-Path $sdk 'platform-tools/adb.exe'
-        $validationApp = "$appId.validation"
+        $validationApp = "com.grafito.finanzas.validation"
         if ((& $adb -s $EmulatorSerial get-state) -ne 'device') { throw "El emulador $EmulatorSerial no está disponible." }
         & $adb -s $EmulatorSerial install --no-streaming -r 'app/build/outputs/apk/validation/app-validation.apk'
         Assert-CommandSucceeded 'Instalación de la variante de validación'
@@ -79,9 +109,11 @@ try {
         if (-not ($result -match '^OK \([1-9]\d* tests?\)$')) { throw 'Fallaron las pruebas instrumentadas.' }
     }
 
-    $deliveryDirectory = Join-Path $project 'build/entregas'
+    $deliveryDirectory = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $project 'build/entregas' }
     $null = New-Item -Path $deliveryDirectory -ItemType Directory -Force
-    $fileName = "Franca-$version.apk"
+    $fileName = if ($ReleaseCheck) { "Franca-Verificacion-$version.apk" }
+        elseif ($Release) { "Franca-Release-$version.apk" }
+        else { "Franca-$version.apk" }
     $delivery = Join-Path $deliveryDirectory $fileName
     $hash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
     Move-Item -LiteralPath $apk -Destination $delivery
@@ -90,5 +122,6 @@ try {
     Write-Output "SHA-256: $hash"
 } finally {
     if (Test-Path -LiteralPath $apk) { Remove-Item -LiteralPath $apk }
+    if (Test-Path -LiteralPath "$apk.idsig") { Remove-Item -LiteralPath "$apk.idsig" }
     Pop-Location
 }
