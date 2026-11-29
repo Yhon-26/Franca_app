@@ -4,6 +4,12 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Validation uses a separate application ID and must never register production devices.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+    tasks.matching { it.name == "processValidationGoogleServices" }.configureEach { enabled = false }
+}
+
 val baseVersion = "0.2.24"
 val deliveryBuildId = providers.gradleProperty("franca.buildId").orNull
 require(deliveryBuildId == null || deliveryBuildId.matches(Regex("[a-f0-9]{12}"))) {
@@ -46,6 +52,13 @@ android {
 }
 
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-functions")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

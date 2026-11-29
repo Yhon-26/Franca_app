@@ -8,7 +8,10 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import androidx.datastore.preferences.core.edit
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -20,6 +23,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.grafito.finanzas.data.*
 import com.grafito.finanzas.model.FinanceMath
 import com.grafito.finanzas.model.Money
+import com.grafito.finanzas.ui.screens.reportMonthLabel
+import com.grafito.finanzas.ui.theme.HomePalette
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.*
@@ -27,6 +32,13 @@ import org.junit.Assert.*
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import java.io.File
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.TextStyle
+import java.util.Locale
 
 /** Runs only in the separate .validation application; never clears the user's debug installation. */
 class FinanceUiTest {
@@ -143,7 +155,7 @@ class FinanceUiTest {
         compose.onNodeWithText("Categoría").performClick()
         compose.onNodeWithText("Registrar · Ingreso").assertIsDisplayed()
         compose.onNodeWithText("Sin categoría").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Volver a Registrar").performClick()
+        compose.onNodeWithContentDescription("Volver al formulario").performClick()
         compose.onNodeWithContentDescription("Monto").assertTextContains("12.50")
         compose.onNodeWithText("Categoría").performClick()
         compose.onNodeWithContentDescription("Buscar categoría").performTextInput("VÉNT")
@@ -313,13 +325,10 @@ class FinanceUiTest {
         assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
     }
 
-    @Test fun sameDeskScenePlaysInMovementsAndReportsAndPausesInBackground() {
-        compose.onNodeWithContentDescription("Historial").performClick()
-        compose.onNodeWithText("Movimientos").assertIsDisplayed()
-        assertDeskSceneAdvances()
-
+    @Test fun reportDeskScenePlaysAndPausesInBackground() {
         compose.onNodeWithContentDescription("Reportes").performClick()
         val bounds = assertDeskSceneAdvances()
+        compose.onNodeWithText("Sin gastos en este mes").assertIsDisplayed()
         compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
         compose.waitForIdle()
         // Wait for the display to present the last frame that was queued before the pause.
@@ -332,9 +341,223 @@ class FinanceUiTest {
         compose.waitUntil(10_000) { !pausedAt.contentEquals(deskPixels(bounds)) }
     }
 
+    @Test fun reportsSelectMonthAndShowOnlyExpensesInTheSelectedCategory() {
+        val zone = ZoneId.systemDefault()
+        val current = YearMonth.now(zone)
+        val previous = current.minusMonths(1)
+        val thisMonth = current.atDay(1).atTime(10, 30).atZone(zone).toInstant().toEpochMilli()
+        val lastMonth = previous.atDay(1).atTime(10, 30).atZone(zone).toInstant().toEpochMilli()
+        runBlocking {
+            val original = repository.snapshot()
+            repository.restore(original.copy(transactions = listOf(
+                TransactionEntity(1, EntryType.EXPENSE, 1250, 1, categoryId = 1, note = "Pasaje en bus", occurredAt = thisMonth),
+                TransactionEntity(2, EntryType.EXPENSE, 3750, 1, categoryId = 1, note = "Movilidad al trabajo", occurredAt = thisMonth),
+                TransactionEntity(3, EntryType.EXPENSE, 3000, 1, note = "Panadería", occurredAt = thisMonth),
+                TransactionEntity(4, EntryType.INCOME, 100000, 2, categoryId = 2, note = "Venta del mes", occurredAt = thisMonth),
+                TransactionEntity(5, EntryType.TRANSFER, 50000, 2, toAccountId = 1, occurredAt = thisMonth),
+                TransactionEntity(6, EntryType.EXPENSE, 9000, 1, categoryId = 1, note = "Taxi del mes pasado", occurredAt = lastMonth),
+                TransactionEntity(7, EntryType.INCOME, 20000, 2, categoryId = 2, occurredAt = lastMonth)
+            )))
+        }
+        compose.onNodeWithContentDescription("Reportes").performClick()
+        val balance = compose.onNodeWithText(Money.format(92000))
+        compose.waitUntil(10_000) { balance.isDisplayed() }
+        compose.onNodeWithText(reportMonthLabel(current)).assertIsDisplayed()
+        compose.onNodeWithText(Money.format(100000)).assertIsDisplayed()
+        compose.onNodeWithText(Money.format(8000)).assertIsDisplayed()
+        val percent = NumberFormat.getPercentInstance(Locale.forLanguageTag("es-PE")).apply { maximumFractionDigits = 1 }
+        compose.onNodeWithText(percent.format(0.625)).assertIsDisplayed()
+        compose.onNodeWithText(percent.format(0.375)).assertIsDisplayed()
+        val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        try {
+            File(compose.activity.getExternalFilesDir(null), "franca-reportes.png").outputStream().use {
+                screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        } finally {
+            screenshot.recycle()
+        }
+
+        compose.onNodeWithText("Transporte").performScrollTo().performClick()
+        val pasaje = compose.onNodeWithText("Pasaje en bus")
+        compose.waitUntil(10_000) { pasaje.isDisplayed() }
+        compose.onNodeWithText("Movilidad al trabajo").assertIsDisplayed()
+        compose.onNodeWithText("Panadería").assertDoesNotExist()
+        compose.onNodeWithText("Taxi del mes pasado").assertDoesNotExist()
+        compose.onNodeWithText("Transferencia").assertDoesNotExist()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Transporte · ${reportMonthLabel(current)}").assertIsDisplayed()
+        compose.waitUntil(10_000) { pasaje.isDisplayed() }
+        compose.onNodeWithText("Cuenta").performClick()
+        compose.onNodeWithText("Yape").performClick()
+        compose.waitUntil(10_000) { compose.onNodeWithText("Sin resultados").isDisplayed() }
+        compose.onNodeWithText("Transporte · ${reportMonthLabel(current)}").assertIsDisplayed()
+        compose.onNodeWithText("Limpiar filtros").performClick()
+        compose.waitUntil(10_000) { pasaje.isDisplayed() }
+        compose.onNodeWithText("Taxi del mes pasado").assertDoesNotExist()
+        val drillDown = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        try {
+            File(compose.activity.getExternalFilesDir(null), "franca-reportes-movimientos.png").outputStream().use {
+                drillDown.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        } finally {
+            drillDown.recycle()
+        }
+        compose.onNodeWithContentDescription("Volver a Reportes").performClick()
+        compose.onNodeWithContentDescription("Mes anterior").performClick()
+        compose.onNodeWithText(reportMonthLabel(previous)).assertIsDisplayed()
+        val previousBalance = compose.onNodeWithText(Money.format(11000))
+        compose.waitUntil(10_000) { previousBalance.isDisplayed() }
+        compose.onNodeWithText("Transporte").performScrollTo().performClick()
+        val taxi = compose.onNodeWithText("Taxi del mes pasado")
+        compose.waitUntil(10_000) { taxi.isDisplayed() }
+        pasaje.assertDoesNotExist()
+        compose.onNodeWithContentDescription("Volver a Reportes").performClick()
+
+        compose.onNodeWithText(reportMonthLabel(previous)).performClick()
+        compose.onNodeWithText("Elegir mes").assertIsDisplayed()
+        if (previous.year != current.year) compose.onNodeWithContentDescription("Año siguiente").performClick()
+        val currentName = current.month.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("es-PE"))
+        compose.onNodeWithContentDescription("$currentName ${current.year}").performClick()
+        compose.waitUntil(10_000) { balance.isDisplayed() }
+        compose.onNodeWithText("Sin categoría").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onNodeWithText("Panadería").isDisplayed() }
+        pasaje.assertDoesNotExist()
+    }
+
+    @Test fun historyOpensFromHomeAndFindsMovementsByAmountAccountAndCategory() {
+        compose.onNodeWithText("Ver todos").performScrollTo().performClick()
+        compose.onNodeWithText("Movimientos").assertIsDisplayed()
+        compose.onNodeWithText("Aún no tienes movimientos").assertIsDisplayed()
+        compose.onNodeWithText("Registrar movimiento").performClick()
+        compose.onNodeWithText("Registrar").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cerrar registro").performClick()
+
+        val zone = ZoneId.systemDefault()
+        val today = System.currentTimeMillis()
+        val yesterday = LocalDate.now(zone).minusDays(1).atTime(16, 30).atZone(zone).toInstant().toEpochMilli()
+        runBlocking {
+            val original = repository.snapshot()
+            repository.restore(original.copy(transactions = listOf(
+                TransactionEntity(1, EntryType.EXPENSE, 1250, 1, categoryId = 1, note = "Pasaje al trabajo", occurredAt = today),
+                TransactionEntity(2, EntryType.INCOME, 11250, 2, categoryId = 2, note = "Yape recibido", occurredAt = today - 60_000),
+                TransactionEntity(3, EntryType.TRANSFER, 3000, 2, toAccountId = 1, note = "Para gastos", occurredAt = yesterday),
+                TransactionEntity(4, EntryType.EXPENSE, 4760, 1, note = "Mercado", occurredAt = yesterday - 60_000)
+            )))
+        }
+        val expense = compose.onNodeWithText("Pasaje al trabajo")
+        val income = compose.onNodeWithText("Yape recibido")
+        val transfer = compose.onNodeWithText("Transferencia")
+        compose.waitUntil(10_000) { expense.isDisplayed() && transfer.isDisplayed() }
+        compose.onNodeWithText("Hoy ·", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Ayer ·", substring = true).assertIsDisplayed()
+        val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        try {
+            File(compose.activity.getExternalFilesDir(null), "franca-movimientos.png").outputStream().use {
+                screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        } finally {
+            screenshot.recycle()
+        }
+
+        val search = compose.onNodeWithText("Buscar movimiento")
+        search.performTextInput("12,50")
+        search.performImeAction()
+        compose.waitUntil(10_000) { expense.isDisplayed() && !income.isDisplayed() }
+        expense.performClick()
+        compose.onNodeWithText("Editar movimiento").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cerrar registro").performClick()
+
+        search.performTextReplacement("Transporte")
+        search.performImeAction()
+        compose.waitUntil(10_000) { expense.isDisplayed() && !transfer.isDisplayed() }
+        search.performTextReplacement("Yape")
+        search.performImeAction()
+        compose.waitUntil(10_000) { income.isDisplayed() && transfer.isDisplayed() && !expense.isDisplayed() }
+        compose.onNodeWithText("Transferencias").performClick().assertIsSelected()
+        compose.waitUntil(10_000) { transfer.isDisplayed() && !income.isDisplayed() }
+        compose.activityRule.scenario.recreate()
+        search.assertTextContains("Yape")
+        compose.onNodeWithText("Transferencias").assertIsSelected()
+        compose.waitUntil(10_000) { transfer.isDisplayed() }
+        transfer.performClick()
+        compose.onNodeWithText("Desde").assertIsDisplayed()
+        compose.onNodeWithText("Cerrar").performClick()
+
+        search.performTextReplacement("sin coincidencias")
+        search.performImeAction()
+        compose.waitUntil(10_000) { compose.onNodeWithText("Sin resultados").isDisplayed() }
+        compose.onNodeWithText("Limpiar búsqueda y filtros").performClick()
+        compose.onNodeWithText("Todos").assertIsSelected()
+        compose.waitUntil(10_000) { expense.isDisplayed() && income.isDisplayed() }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun historyCombinesAccountTypeAndPeriodAndRestoresThemAfterRecreation() {
+        val zone = ZoneId.systemDefault()
+        val thisMonth = YearMonth.now(zone)
+        val previous = thisMonth.minusMonths(1)
+        fun time(month: YearMonth, day: Int) = month.atDay(day).atTime(22, 30).atZone(zone).toInstant().toEpochMilli()
+        runBlocking {
+            val original = repository.snapshot()
+            repository.restore(original.copy(transactions = listOf(
+                TransactionEntity(1, EntryType.EXPENSE, 1250, 2, categoryId = 1, note = "Taxi con Yape", occurredAt = time(previous, 12)),
+                TransactionEntity(2, EntryType.EXPENSE, 3500, 1, note = "Compra en efectivo", occurredAt = time(previous, 12)),
+                TransactionEntity(3, EntryType.EXPENSE, 1850, 2, note = "Café de este mes", occurredAt = time(thisMonth, 8)),
+                TransactionEntity(4, EntryType.TRANSFER, 5000, 1, toAccountId = 2, occurredAt = time(previous, 10))
+            )))
+        }
+        compose.onNodeWithContentDescription("Historial").performClick()
+        val taxi = compose.onNodeWithText("Taxi con Yape")
+        val cash = compose.onNodeWithText("Compra en efectivo")
+        val cafe = compose.onNodeWithText("Café de este mes")
+        val transfer = compose.onNodeWithText("Transferencia")
+        compose.waitUntil(10_000) { cafe.isDisplayed() }
+
+        compose.onNodeWithText("Fecha").performClick()
+        compose.onNodeWithText("Mes pasado").performClick()
+        compose.onNodeWithText("Cuenta").performClick()
+        compose.onNodeWithText("Yape").performClick()
+        compose.waitUntil(10_000) { taxi.isDisplayed() && transfer.isDisplayed() }
+        cash.assertDoesNotExist()
+        cafe.assertDoesNotExist()
+        compose.onNodeWithText("Gastos").performClick()
+        compose.waitUntil(10_000) { !transfer.isDisplayed() }
+
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Fecha · Mes pasado").assertIsSelected()
+        compose.onNodeWithText("Cuenta · Yape").assertIsSelected()
+        compose.onNodeWithText("Gastos").assertIsSelected()
+        compose.waitUntil(10_000) { taxi.isDisplayed() }
+        val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        try {
+            File(compose.activity.getExternalFilesDir(null), "franca-filtros-movimientos.png").outputStream().use {
+                screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        } finally {
+            screenshot.recycle()
+        }
+
+        compose.onNodeWithText("Fecha · Mes pasado").performClick()
+        compose.onNodeWithText("Rango personalizado").performScrollTo().performClick()
+        compose.onNodeWithText("Aplicar fechas").assertIsNotEnabled()
+        val dateFormatter = DatePickerDefaults.dateFormatter()
+        for (day in listOf(2, 8)) {
+            val millis = thisMonth.atDay(day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            val label = requireNotNull(dateFormatter.formatDate(millis, Locale.getDefault(), forContentDescription = true))
+            compose.onNode(hasText(label, substring = true) and hasClickAction()).performClick()
+        }
+        compose.onNodeWithText("Aplicar fechas").assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { cafe.isDisplayed() }
+        taxi.assertDoesNotExist()
+        compose.onNodeWithText("Limpiar filtros").performClick()
+        compose.onNodeWithText("Fecha").assertIsNotSelected()
+        compose.onNodeWithText("Cuenta").assertIsNotSelected()
+        compose.onNodeWithText("Todos").assertIsSelected()
+    }
+
     private fun assertDeskSceneAdvances(): Rect {
         val scene = compose.onNodeWithContentDescription("Capibara de Franca trabajando frente a su laptop")
-        scene.assertIsDisplayed()
+        compose.waitUntil(10_000) { scene.isDisplayed() }
         val bounds = scene.fetchSemanticsNode().boundsInWindow
         compose.waitUntil(5_000) {
             deskPixels(bounds).any { pixel ->
@@ -382,6 +605,34 @@ class FinanceUiTest {
         assertEquals(1250L, transfer.amountCents)
         assertEquals(before.accounts.sumOf { it.openingBalanceCents },
             FinanceMath.accountBalances(after.accounts, after.transactions).values.sum())
+
+        compose.onNodeWithContentDescription("Inicio").performClick()
+        compose.waitUntil(6_000) { !compose.onNodeWithText("Transferencia registrada").isDisplayed() }
+        compose.onNodeWithText("Transferencia").performClick()
+        compose.onNodeWithText("Desde").assertIsDisplayed()
+        compose.onNodeWithText("Hacia").assertIsDisplayed()
+        compose.onNodeWithText("BCP").assertIsDisplayed()
+        compose.onNodeWithText("Efectivo").assertIsDisplayed()
+        val close = compose.onNodeWithText("Cerrar")
+        val closePixels = close.captureToImage().toPixelMap()
+        assertEquals(HomePalette.Blue, closePixels[closePixels.width / 5, closePixels.height / 2])
+        val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        try {
+            File(compose.activity.getExternalFilesDir(null), "franca-detalle-transferencia.png").outputStream().use {
+                screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        } finally {
+            screenshot.recycle()
+        }
+        close.performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.onNodeWithText("Transferencia").performClick()
+        compose.onNodeWithContentDescription("Eliminar transferencia").performClick()
+        compose.waitUntil(10_000) { runBlocking { repository.snapshot().transactions.isEmpty() } }
+        compose.onNodeWithText("Deshacer").performClick()
+        compose.waitUntil(10_000) { runBlocking { repository.snapshot().transactions.size == 1 } }
+        compose.onNodeWithContentDescription("Cuentas").performClick()
+
         compose.onNodeWithContentDescription("Opciones de Yape").performScrollTo().performClick()
         compose.onNodeWithText("Eliminar cuenta").performClick()
         compose.onNodeWithText("Eliminar Yape").assertIsDisplayed()

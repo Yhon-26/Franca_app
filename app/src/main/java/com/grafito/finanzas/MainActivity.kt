@@ -29,7 +29,6 @@ import com.grafito.finanzas.model.*
 import com.grafito.finanzas.notifications.YapeNotificationListener
 import com.grafito.finanzas.notifications.YapeListenerRecovery
 import com.grafito.finanzas.ui.screens.*
-import com.grafito.finanzas.ui.components.DeskMascotScene
 import com.grafito.finanzas.ui.components.FloatingNavigationBar
 import com.grafito.finanzas.ui.components.FrancaCue
 import com.grafito.finanzas.ui.components.NavigationDestination
@@ -38,8 +37,8 @@ import com.grafito.finanzas.ui.components.FirstMovementFeedback
 import com.grafito.finanzas.ui.components.MovementFeedbackHost
 import com.grafito.finanzas.ui.components.LocalFrancaSounds
 import com.grafito.finanzas.ui.components.ProvideFrancaSounds
+import com.grafito.finanzas.ui.components.TransferDetailDialog
 import com.grafito.finanzas.ui.components.movementSavedMessage
-import com.grafito.finanzas.ui.components.rememberDeskMascotScene
 import com.grafito.finanzas.ui.theme.GrafitoTheme
 import com.grafito.finanzas.ui.theme.HomePalette
 import kotlinx.coroutines.launch
@@ -49,11 +48,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.catch
 import androidx.lifecycle.lifecycleScope
 
-private enum class Tab(val label: String, val development: DevelopmentSection? = null) {
+private enum class Tab(val label: String) {
     HOME("Inicio"),
-    HISTORY("Historial", DevelopmentSection.HISTORY),
+    HISTORY("Historial"),
     ACCOUNTS("Cuentas"),
-    REPORTS("Reportes", DevelopmentSection.REPORTS),
+    REPORTS("Reportes"),
     SETTINGS("Ajustes")
 }
 
@@ -74,9 +73,8 @@ class MainActivity : ComponentActivity() {
             ProvideFrancaSounds {
                 GrafitoTheme {
                     val vm: FinanceViewModel = viewModel()
-                    val deskScene = rememberDeskMascotScene()
                     var splashFinished by rememberSaveable { mutableStateOf(false) }
-                    if (splashFinished) MainApp(vm, window, deskScene) else FrancaSplash { splashFinished = true }
+                    if (splashFinished) MainApp(vm, window) else FrancaSplash { splashFinished = true }
                 }
             }
         }
@@ -84,7 +82,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MainApp(vm: FinanceViewModel, window: Window, deskScene: DeskMascotScene?) {
+private fun MainApp(vm: FinanceViewModel, window: Window) {
     val data by vm.state.collectAsStateWithLifecycle()
     val openQuickOnLaunch by vm.openQuickOnLaunch.collectAsStateWithLifecycle()
     val loadError by vm.loadError.collectAsStateWithLifecycle()
@@ -98,6 +96,7 @@ private fun MainApp(vm: FinanceViewModel, window: Window, deskScene: DeskMascotS
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var transferId by rememberSaveable { mutableStateOf<Long?>(null) }
     var yapeReviewId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showYapeInbox by rememberSaveable { mutableStateOf(false) }
     var highlightedEntryId by remember { mutableStateOf<Long?>(null) }
     val editing = data.transactions.find { it.id == editingId }
     val sourceShortcut = data.favorites.find { it.id == sourceShortcutId }
@@ -197,10 +196,7 @@ private fun MainApp(vm: FinanceViewModel, window: Window, deskScene: DeskMascotS
         }
     }
 
-    val pageColors = when (currentTab) {
-        Tab.HOME, Tab.HISTORY, Tab.REPORTS -> HomePalette.scheme
-        Tab.ACCOUNTS, Tab.SETTINGS -> HomePalette.panelScheme
-    }
+    val pageColors = if (isHome) HomePalette.scheme else HomePalette.panelScheme
     MaterialTheme(colorScheme = HomePalette.scheme) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
             Scaffold(
@@ -208,7 +204,7 @@ private fun MainApp(vm: FinanceViewModel, window: Window, deskScene: DeskMascotS
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                 snackbarHost = { SnackbarHost(snackbars) },
                 floatingActionButton = {
-                    if (isHome && !loadError && data.isLoaded && data.accounts.isNotEmpty()) {
+                    if (isHome && !showYapeInbox && !loadError && data.isLoaded && data.accounts.isNotEmpty()) {
                         HomeRegisterButton(onClick = { openCreate() })
                     }
                 },
@@ -220,9 +216,7 @@ private fun MainApp(vm: FinanceViewModel, window: Window, deskScene: DeskMascotS
                     MaterialTheme(colorScheme = pageColors) {
                         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
                             val page = Modifier.widthIn(max = 620.dp)
-                            val development = currentTab.development
                             when {
-                                development != null -> DevelopmentScreen(development, deskScene, page)
                                 loadError -> Column(page.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("No se pudieron cargar tus datos.")
@@ -239,14 +233,19 @@ private fun MainApp(vm: FinanceViewModel, window: Window, deskScene: DeskMascotS
                                             pendingYape = pending,
                                             highlightedEntryId = highlightedEntryId,
                                             modifier = page,
+                                            showYapeInbox = showYapeInbox,
+                                            reviewingYape = yapeReviewId != null,
+                                            onOpenYapeInbox = { playSound(FrancaCue.TAP); showYapeInbox = true },
+                                            onCloseYapeInbox = { showYapeInbox = false },
                                             onReviewYape = { playSound(FrancaCue.TAP); yapeReviewId = it },
                                             onNewFavorite = { openCreate(asShortcut = true) },
-                                            onSeeAll = if (Tab.HISTORY.development == null) { { currentTab = Tab.HISTORY } } else null,
+                                            onSeeAll = { currentTab = Tab.HISTORY },
                                             onSelect = { openEdit(it) },
                                             onFavorite = { openCreate(fromShortcut = it) }
                                         )
                                     }
-                                    Tab.HISTORY -> HistoryScreen(data, page, onSelect = { openEdit(it) }, onQuickAdd = { openCreate() })
+                                    Tab.HISTORY -> HistoryScreen(data, page, highlightedEntryId = highlightedEntryId,
+                                        onSelect = { openEdit(it) }, onQuickAdd = { openCreate() })
                                     Tab.ACCOUNTS -> AccountsScreen(
                                         data = data,
                                         modifier = page,
@@ -272,7 +271,8 @@ private fun MainApp(vm: FinanceViewModel, window: Window, deskScene: DeskMascotS
                                             }
                                         }
                                     )
-                                    Tab.REPORTS -> ReportsScreen(data, page, onQuickAdd = { openCreate() })
+                                    Tab.REPORTS -> ReportsScreen(data, page, highlightedEntryId = highlightedEntryId,
+                                        onSelect = { openEdit(it) }, onQuickAdd = { openCreate() })
                                     Tab.SETTINGS -> SettingsScreen(
                                         data = data,
                                         openQuickOnLaunch = openQuickOnLaunch ?: true,
@@ -313,26 +313,21 @@ private fun MainApp(vm: FinanceViewModel, window: Window, deskScene: DeskMascotS
     }
 
     transferSelected?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { transferId = null },
-            title = { Text("Transferencia") },
-            text = {
-                val from = data.accounts.find { it.id == entry.accountId }?.name ?: "Cuenta de origen"
-                val to = data.accounts.find { it.id == entry.toAccountId }?.name ?: "Cuenta de destino"
-                Text("$from → $to\n${Money.format(entry.amountCents)}\n${entry.note}")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    transferId = null
-                    scope.launch {
-                        if (!vm.deleteEntry(entry)) return@launch
-                        val generation = vm.dataGeneration.value
-                        val result = snackbars.showSnackbar("Transferencia eliminada", actionLabel = "Deshacer")
-                        if (result == SnackbarResult.ActionPerformed && generation == vm.dataGeneration.value) vm.restoreEntry(entry)
-                    }
-                }) { Text("Eliminar transferencia", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { transferId = null }) { Text("Cerrar") } }
+        TransferDetailDialog(
+            amountCents = entry.amountCents,
+            from = data.accounts.find { it.id == entry.accountId }?.name ?: "Cuenta de origen",
+            to = data.accounts.find { it.id == entry.toAccountId }?.name ?: "Cuenta de destino",
+            note = entry.note,
+            onClose = { transferId = null },
+            onDelete = {
+                transferId = null
+                scope.launch {
+                    if (!vm.deleteEntry(entry)) return@launch
+                    val generation = vm.dataGeneration.value
+                    val result = snackbars.showSnackbar("Transferencia eliminada", actionLabel = "Deshacer")
+                    if (result == SnackbarResult.ActionPerformed && generation == vm.dataGeneration.value) vm.restoreEntry(entry)
+                }
+            }
         )
     }
 

@@ -29,7 +29,13 @@ internal class GmailHttpError(val status: Int) : IOException()
 internal class BcpGmailClient(private val token: String) {
     suspend fun email(): String = withContext(Dispatchers.IO) { get("profile").getString("emailAddress") }
 
-    suspend fun collectPayments(accept: suspend (BcpMailSuggestion) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun watch(project: String): Long = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("topicName", "projects/$project/topics/franca-gmail-events")
+            .put("labelIds", org.json.JSONArray().put("INBOX")).put("labelFilterBehavior", "include")
+        get("watch", body).getLong("expiration")
+    }
+
+    suspend fun collectPayments(accept: suspend (BcpMailSuggestion, Long?) -> Unit) = withContext(Dispatchers.IO) {
         val query = "${BcpMailParser.senderQuery} newer_than:7d"
         var page: String? = null
         do {
@@ -47,7 +53,9 @@ internal class BcpGmailClient(private val token: String) {
                 fun header(name: String): String = (0 until headers.length()).asSequence().map { headers.getJSONObject(it) }
                     .firstOrNull { it.optString("name").equals(name, ignoreCase = true) }?.optString("value").orEmpty()
                 if (!BcpMailParser.isBankMail(header("From"), header("Authentication-Results"))) continue
-                messageText(payload).firstNotNullOfOrNull(BcpMailParser::parse)?.let { accept(it) }
+                messageText(payload).firstNotNullOfOrNull(BcpMailParser::parse)?.let {
+                    accept(it, message.optString("internalDate").toLongOrNull()?.takeIf { time -> time > 0 })
+                }
             }
             page = response.optString("nextPageToken").ifBlank { null }
         } while (page != null)
@@ -66,7 +74,7 @@ internal class BcpGmailClient(private val token: String) {
         for (index in 0 until (children?.length() ?: 0)) yieldAll(messageText(children!!.getJSONObject(index)))
     }
 
-    private fun get(path: String): JSONObject {
+    private fun get(path: String, body: JSONObject? = null): JSONObject {
         val connection = URL("https://gmail.googleapis.com/gmail/v1/users/me/$path").openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
@@ -74,6 +82,12 @@ internal class BcpGmailClient(private val token: String) {
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Authorization", "Bearer $token")
             connection.setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
             val status = connection.responseCode
             if (status !in 200..299) throw GmailHttpError(status)
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->

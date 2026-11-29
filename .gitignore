@@ -19,6 +19,8 @@ local.properties
 .env
 .env.*
 google-services.json
+/cloud/functions/node_modules/
+/cloud/.firebase/
 
 # Prototipos exportados y documentación de validación interna.
 /branding/franca-reference/
