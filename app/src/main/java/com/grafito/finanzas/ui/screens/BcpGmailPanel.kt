@@ -143,6 +143,32 @@ internal fun BcpGmailPanel() {
                         "error" -> "No se pudo revisar Gmail. Puedes volver a buscar."
                         else -> "Primera revisión de Gmail pendiente"
                     }, style = MaterialTheme.typography.bodyMedium)
+                    val pushAvailable = remember { BcpGmailPush.configured(application) }
+                    if (pushAvailable) {
+                        Text(when {
+                            !connection.push -> "Recibe avisos de pagos al llegar el correo a Gmail."
+                            connection.expires > System.currentTimeMillis() -> "Detección rápida activa"
+                            else -> "Activación o renovación pendiente. La revisión periódica sigue disponible."
+                        }, style = MaterialTheme.typography.bodySmall)
+                        if (connection.push) {
+                            OutlinedButton(enabled = !busy, onClick = { runAction {
+                                val previous = connection
+                                settings.setPush(previous.since, false)
+                                BcpGmailPush.remove(application, previous)
+                            } }) { Text("Desactivar detección rápida") }
+                        } else {
+                            OutlinedButton(enabled = !busy && activity != null, onClick = { runAction {
+                                BcpGmailPush.enable(requireNotNull(activity), connection)
+                            } }) { Text("Activar detección rápida") }
+                        }
+                        connection.latencySeconds?.let {
+                            Text("Último pago detectado por push · $it s desde la llegada a Gmail",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else {
+                        Text("Detección rápida pendiente de configurar en Google Cloud.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     connection.lastSync?.let { time ->
                         Text("Última revisión · ${DateFormat.getDateTimeInstance().format(Date(time))}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
