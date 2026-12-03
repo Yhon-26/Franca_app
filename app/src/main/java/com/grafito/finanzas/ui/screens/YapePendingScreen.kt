@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import com.grafito.finanzas.data.YapeSuggestion
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.model.PendingYapeState
-import com.grafito.finanzas.ui.theme.HomePalette
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -57,13 +58,13 @@ internal fun YapePendingScreen(
                 FilledTonalIconButton(
                     onClick = onBack, shape = MaterialTheme.shapes.small,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = HomePalette.NavSelection, contentColor = HomePalette.Navy
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Volver a Inicio")
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.yape_volver_a_inicio))
                 }
-                Text("Yapeos por revisar", Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall, color = HomePalette.Navy)
+                Text(stringResource(R.string.yape_yapeos_por_revisar), Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
         if (pending == PendingYapeState.Loading) item(key = "loading") {
@@ -75,9 +76,9 @@ internal fun YapePendingScreen(
         if (pending is PendingYapeState.Available && notices.isEmpty()) {
             item(key = "empty") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Estás al día", style = MaterialTheme.typography.titleMedium, color = HomePalette.Navy)
-                    Text("Los próximos avisos de Yape aparecerán en Inicio.",
-                        style = MaterialTheme.typography.bodyMedium, color = HomePalette.Muted)
+                    Text(stringResource(R.string.yape_estas_al_dia), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(stringResource(R.string.yape_los_proximos_avisos_de_yape_apareceran_en_inicio),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -96,9 +97,9 @@ internal fun YapePendingScreen(
 @Composable
 internal fun YapePendingLoadError(onRetry: () -> Unit) {
     SettingsCard {
-        Text("No se pudieron cargar los avisos de Yape.", style = MaterialTheme.typography.bodyMedium,
+        Text(stringResource(R.string.yape_no_se_pudieron_cargar_los_avisos_de_yape), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error)
-        TextButton(onClick = onRetry) { Text("Reintentar") }
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
     }
 }
 
@@ -107,28 +108,28 @@ private fun PendingYapeRow(notice: YapeSuggestion, date: String, onReview: () ->
     val amount = remember(notice.amountCents) { Money.format(notice.amountCents) }
     Surface(
         onClick = onReview, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = HomePalette.Paper, border = BorderStroke(1.dp, HomePalette.Line)
+        color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             Modifier.heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(36.dp).background(HomePalette.IconBackground, CircleShape),
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
                 contentAlignment = Alignment.Center) {
                 Icon(if (notice.outgoing) Icons.Outlined.NorthEast else Icons.Outlined.SouthWest,
-                    contentDescription = null, tint = HomePalette.Blue, modifier = Modifier.size(19.dp))
+                    contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(if (notice.outgoing) "Yape enviado" else "Yape recibido", style = MaterialTheme.typography.titleSmall,
-                    color = HomePalette.Navy)
-                Text(date, style = MaterialTheme.typography.bodySmall, color = HomePalette.Muted)
+                    color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(amount, Modifier.widthIn(max = 122.dp), textAlign = TextAlign.End,
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = if (notice.outgoing) HomePalette.Ink else HomePalette.Income)
+                color = if (notice.outgoing) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.tertiary)
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null,
-                tint = HomePalette.Blue, modifier = Modifier.size(18.dp))
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
         }
     }
 }

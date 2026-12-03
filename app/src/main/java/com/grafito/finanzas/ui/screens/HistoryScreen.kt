@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,7 +35,6 @@ import com.grafito.finanzas.model.MovementDateFilter
 import com.grafito.finanzas.model.MovementSearch
 import com.grafito.finanzas.ui.components.MovementRow
 import com.grafito.finanzas.ui.components.ScreenTitle
-import com.grafito.finanzas.ui.theme.HomePalette
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -57,6 +58,11 @@ private val movementFilters = listOf(
     EntryType.TRANSFER to "Transferencias"
 )
 
+internal data class HistoryRequest(
+    val query: String, val type: String?, val accountId: Long?, val period: LongRange?,
+    val zone: ZoneId, val report: ReportExpenseSelection?
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HistoryScreen(
@@ -65,8 +71,8 @@ internal fun HistoryScreen(
     highlightedEntryId: Long? = null,
     reportSelection: ReportExpenseSelection? = null,
     onBackToReport: () -> Unit = {},
-    onSelect: (TransactionEntity) -> Unit,
-    onQuickAdd: () -> Unit
+    navigationCache: ScreenResultCache<HistoryRequest, Map<LocalDate, List<TransactionEntity>>>? = null,
+    onSelect: (TransactionEntity) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf<String?>(null) }
@@ -99,16 +105,21 @@ internal fun HistoryScreen(
         if (query.isNotBlank()) delay(120)
         value = query
     }
-    val grouped = key(search, zone, reportSelection) {
-        produceState<Map<LocalDate, List<TransactionEntity>>?>(null, settledQuery, type, selectedAccount?.id, period) {
-            value = withContext(Dispatchers.Default) {
+    val cache = navigationCache ?: remember(search) { ScreenResultCache() }
+    val request = HistoryRequest(settledQuery, type, selectedAccount?.id, period, zone, reportSelection)
+    val grouped = key(cache, zone, reportSelection) {
+        produceState(cache[request], request) {
+            value = cache[request] ?: withContext(Dispatchers.Default) {
                 val entries = if (reportSelection == null) data.transactions else FinanceMath.reportExpenses(
                     data.transactions, FinanceMath.monthRange(reportSelection.month, zone), reportSelection.categoryId
                 )
-                search.filter(settledQuery, type, selectedAccount?.id, period, entries) { ensureActive() }.groupBy { entry ->
+                val matches = search.filter(settledQuery, type, selectedAccount?.id, period, entries) { ensureActive() }
+                var index = 0
+                matches.groupBy { entry ->
+                    if (index++ % 128 == 0) ensureActive()
                     Instant.ofEpochMilli(entry.occurredAt).atZone(zone).toLocalDate()
                 }
-            }
+            }.also { cache.put(request, it) }
         }
     }.value
 
@@ -116,10 +127,10 @@ internal fun HistoryScreen(
         modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 24.dp)
     ) {
-        item(key = "controls") {
+        item(key = "controls", contentType = "controls") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (reportSelection == null) {
-                    ScreenTitle("Movimientos", onQuickAdd.takeIf { hasMovements })
+                    ScreenTitle(stringResource(R.string.nav_movements))
                 } else {
                     val category = categories[reportSelection.categoryId]?.name ?: "Sin categoría"
                     ReportHistoryHeading(category, reportMonthLabel(reportSelection.month), onBackToReport)
@@ -129,18 +140,18 @@ internal fun HistoryScreen(
                         value = query,
                         onValueChange = { query = it.take(120) },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Buscar movimiento") },
-                        placeholder = { Text("Importe, cuenta o categoría") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = HomePalette.Blue) },
+                        label = { Text(stringResource(R.string.history_buscar_movimiento)) },
+                        placeholder = { Text(stringResource(R.string.history_importe_cuenta_o_categoria)) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                         trailingIcon = if (query.isNotEmpty()) {
-                            { IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Limpiar búsqueda") } }
+                            { IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, stringResource(R.string.category_limpiar_busqueda)) } }
                         } else null,
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = HomePalette.Paper,
-                            unfocusedContainerColor = HomePalette.Paper,
-                            unfocusedBorderColor = HomePalette.Line
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                         ),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() })
@@ -162,15 +173,15 @@ internal fun HistoryScreen(
                                 label = { Text(label) },
                                 shape = MaterialTheme.shapes.small,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = HomePalette.Paper,
-                                    labelColor = HomePalette.Navy,
-                                    selectedContainerColor = HomePalette.Navy,
-                                    selectedLabelColor = HomePalette.Paper
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedContainerColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.surface
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = selected,
-                                    borderColor = HomePalette.Line
+                                    borderColor = MaterialTheme.colorScheme.outlineVariant
                                 )
                             )
                         }
@@ -180,19 +191,19 @@ internal fun HistoryScreen(
         }
 
         when {
-            !hasMovements && reportSelection == null -> item(key = "first-movement") {
+            !hasMovements && reportSelection == null -> item(key = "first-movement", contentType = "first-movement") {
                 HistoryMessage(
                     icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                     title = "Aún no tienes movimientos",
                     description = "Registra un gasto o ingreso para verlo aquí.",
-                    actionLabel = "Registrar movimiento",
-                    onAction = onQuickAdd
+                    actionLabel = null,
+                    onAction = null
                 )
             }
-            grouped == null -> item(key = "loading") {
+            grouped == null -> item(key = "loading", contentType = "loading") {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 16.dp))
             }
-            grouped.isEmpty() -> item(key = "no-results") {
+            grouped.isEmpty() -> item(key = "no-results", contentType = "no-results") {
                 val description = when {
                     hasExtraFilters -> "Prueba con otros filtros o quítalos para ampliar los resultados."
                     query.isNotBlank() -> "Prueba con otro importe, cuenta o concepto."
@@ -221,18 +232,20 @@ internal fun HistoryScreen(
                 )
             }
             else -> grouped.forEach { (day, entries) ->
-                item(key = "day-$day") {
+                item(key = "day-$day", contentType = "day") {
                     HistoryDayHeading(day, today)
                 }
-                itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
-                    val time = movementTime.format(Instant.ofEpochMilli(entry.occurredAt).atZone(zone))
+                itemsIndexed(entries, key = { _, entry -> entry.id }, contentType = { _, _ -> "movement" }) { index, entry ->
+                    val time = remember(entry.occurredAt, zone) {
+                        movementTime.format(Instant.ofEpochMilli(entry.occurredAt).atZone(zone))
+                    }
                     MovementRow(
                         entry, categories[entry.categoryId], accounts, time,
                         highlighted = highlightedEntryId == entry.id,
                         showCategory = true
                     ) { onSelect(entry) }
                     if (index != entries.lastIndex) {
-                        HorizontalDivider(Modifier.padding(start = 52.dp), color = HomePalette.Line)
+                        HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -264,11 +277,11 @@ internal fun HistoryScreen(
 private fun ReportHistoryHeading(category: String, monthLabel: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FilledTonalIconButton(onClick = onBack, shape = MaterialTheme.shapes.small) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Volver a Reportes")
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.history_volver_a_reportes))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Movimientos", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-            Text("$category · $monthLabel", style = MaterialTheme.typography.bodySmall, color = HomePalette.Muted)
+            Text(stringResource(R.string.nav_movements), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Text("$category · $monthLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -286,9 +299,9 @@ private fun HistoryDayHeading(day: LocalDate, today: LocalDate) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(6.dp).background(HomePalette.Blue, CircleShape))
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = HomePalette.Navy)
-        HorizontalDivider(Modifier.weight(1f), color = HomePalette.Line)
+        Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -297,20 +310,22 @@ private fun HistoryMessage(
     icon: ImageVector,
     title: String,
     description: String,
-    actionLabel: String,
-    onAction: () -> Unit
+    actionLabel: String?,
+    onAction: (() -> Unit)?
 ) {
     Row(
         Modifier.fillMaxWidth().padding(top = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(Modifier.size(44.dp).background(HomePalette.IconBackground, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = HomePalette.Navy, modifier = Modifier.size(22.dp))
+        Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = HomePalette.Navy)
-            Text(description, style = MaterialTheme.typography.bodyMedium, color = HomePalette.Muted)
-            TextButton(onClick = onAction, contentPadding = PaddingValues(end = 12.dp)) { Text(actionLabel) }
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (actionLabel != null && onAction != null) {
+                TextButton(onClick = onAction, contentPadding = PaddingValues(end = 12.dp)) { Text(actionLabel) }
+            }
         }
     }
 }

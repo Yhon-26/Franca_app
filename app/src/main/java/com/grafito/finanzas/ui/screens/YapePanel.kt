@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -73,8 +75,6 @@ import com.grafito.finanzas.ui.components.francaPageEnter
 import com.grafito.finanzas.ui.components.FrancaCue
 import com.grafito.finanzas.ui.components.LocalFrancaSounds
 import com.grafito.finanzas.ui.components.movementSavedMessage
-import com.grafito.finanzas.ui.theme.GrafitoTheme
-import com.grafito.finanzas.ui.theme.HomePalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
@@ -199,12 +199,12 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
             Column(Modifier.padding(start = 46.dp, end = 14.dp, bottom = 6.dp)) {
                 if (granted) {
                     TextButton(onClick = { YapeNotificationListener.requestConnection(application) }) {
-                        Text("Reconectar lector")
+                        Text(stringResource(R.string.yape_reconectar_lector))
                     }
                 } else {
-                    Text("Android da acceso a tus avisos. Franca solo lee los de Yape.",
+                    Text(stringResource(R.string.yape_android_da_acceso_a_tus_avisos_franca_solo),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = ::openNotificationAccess) { Text("Conceder acceso") }
+                    TextButton(onClick = ::openNotificationAccess) { Text(stringResource(R.string.yape_conceder_acceso)) }
                 }
             }
         }
@@ -229,15 +229,15 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
     AnimatedVisibility(visible = yapeReady && resumed && showYapeReady) {
         Surface(
             modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            color = HomePalette.IconBackground,
+            color = MaterialTheme.colorScheme.surfaceVariant,
             shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, HomePalette.Line)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.CheckCircleOutline, contentDescription = null,
-                    tint = HomePalette.Income, modifier = Modifier.size(24.dp))
-                Text("Yape está listo", Modifier.weight(1f), color = HomePalette.Navy,
+                    tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(24.dp))
+                Text(stringResource(R.string.yape_yape_esta_listo), Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer,
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             }
         }
@@ -246,23 +246,23 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
     if ((enabled || sentConnected) &&
         (!canPost || (enabled && !incomeChannelEnabled) || (sentConnected && !sentChannelEnabled))) {
         SettingsCard {
-            Text("Revisa los avisos de Franca", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.yape_revisa_los_avisos_de_franca), style = MaterialTheme.typography.titleSmall)
             val needsPermission = Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             if (needsPermission) {
                 TextButton(onClick = { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-                    Text("Permitir avisos")
+                    Text(stringResource(R.string.yape_permitir_avisos))
                 }
             }
             TextButton(onClick = {
                 openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, application.packageName),
                     "Busca «Notificaciones de Franca» en Ajustes de Android.")
-            }) { Text("Ajustes de avisos") }
+            }) { Text(stringResource(R.string.yape_ajustes_de_avisos)) }
         }
     }
     message?.let {
-        Text(it, color = if (failed) MaterialTheme.colorScheme.error else HomePalette.Income,
+        Text(it, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
     if (pendingState == PendingYapeState.Failed) {
@@ -270,17 +270,17 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
     }
     if (pending.isNotEmpty()) {
         SettingsCard {
-            Text("Yapeos por revisar", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.yape_yapeos_por_revisar), style = MaterialTheme.typography.titleSmall)
             pending.forEach { candidate ->
                 HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (candidate.outgoing) "Enviado" else "Recibido", style = MaterialTheme.typography.labelMedium)
-                        Text(Money.format(candidate.amountCents), color = if (candidate.outgoing) MaterialTheme.colorScheme.onSurface else HomePalette.Income)
+                        Text(Money.format(candidate.amountCents), color = if (candidate.outgoing) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.tertiary)
                         Text(DateFormat.getDateTimeInstance().format(Date(candidate.receivedAt)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(enabled = !busy, onClick = { reviewId = candidate.id; message = null }) { Text("Revisar") }
+                    TextButton(enabled = !busy, onClick = { reviewId = candidate.id; message = null }) { Text(stringResource(R.string.yape_revisar)) }
                 }
             }
         }
@@ -299,7 +299,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
         if (showHelp) {
             SettingsDivider()
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Franca lee avisos y comprobantes de Yape en este teléfono y conserva el monto y la hora para tu revisión.",
+                Text(stringResource(R.string.yape_franca_lee_avisos_y_comprobantes_de_yape_en),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (enabled) {
                     capture.lastTime?.let { time ->
@@ -324,18 +324,18 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
                         YapeSentStatus.ERROR -> "No se pudo leer la última pantalla de Yape."
                     }, style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = ::openNotificationAccess) { Text("Acceso a notificaciones") }
-                Text("Si un lector se desconecta al cerrar Franca, revisa sus restricciones de batería.",
+                TextButton(onClick = ::openNotificationAccess) { Text(stringResource(R.string.yape_acceso_a_notificaciones)) }
+                Text(stringResource(R.string.yape_si_un_lector_se_desconecta_al_cerrar_franca),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)) {
-                    Text("En HyperOS, también puedes revisar «Inicio automático en segundo plano».",
+                    Text(stringResource(R.string.yape_en_hyperos_tambien_puedes_revisar_inicio_automatico_en),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = {
                     openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.fromParts("package", application.packageName, null)),
                         "Abre Ajustes de Android → Aplicaciones → Franca → Batería.")
-                }) { Text("Ajustes de batería") }
+                }) { Text(stringResource(R.string.yape_ajustes_de_bateria)) }
             }
         }
     }
@@ -357,7 +357,7 @@ internal fun ReviewYape(
     id: String, payments: YapePaymentsViewModel, accounts: List<AccountEntity>, categories: List<CategoryEntity>,
     defaultAccountId: Long?, transactions: List<TransactionEntity>, loadError: Boolean = false,
     onSaved: ((YapeConfirmation) -> Unit)? = null, onFinish: (String?) -> Unit
-) = GrafitoTheme(colorScheme = HomePalette.panelScheme) {
+) {
     val haptic = LocalHapticFeedback.current
     val playSound = LocalFrancaSounds.current
     val review by payments.review.collectAsStateWithLifecycle()
@@ -391,24 +391,24 @@ internal fun ReviewYape(
         } else {
             AlertDialog(
                 onDismissRequest = ::close,
-                title = { Text("Aviso de Yape") },
+                title = { Text(stringResource(R.string.yape_aviso_de_yape)) },
                 text = {
                     when {
-                        loadError -> Text("No se pudieron cargar tus datos.")
+                        loadError -> Text(stringResource(R.string.main_no_se_pudieron_cargar_tus_datos))
                         state == YapeReviewState.Loading -> CircularProgressIndicator()
-                        state == YapeReviewState.LoadFailed -> Text("No se pudo abrir el aviso. Vuelve a intentarlo.")
-                        else -> Text("Este aviso ya no está pendiente.")
+                        state == YapeReviewState.LoadFailed -> Text(stringResource(R.string.yape_no_se_pudo_abrir_el_aviso_vuelve_a))
+                        else -> Text(stringResource(R.string.yape_este_aviso_ya_no_esta_pendiente))
                     }
                 },
                 confirmButton = {
                     if (!loadError && state == YapeReviewState.LoadFailed) {
-                        TextButton(onClick = { payments.retry(id) }) { Text("Reintentar") }
+                        TextButton(onClick = { payments.retry(id) }) { Text(stringResource(R.string.action_retry)) }
                     } else {
-                        TextButton(onClick = ::close) { Text("Cerrar") }
+                        TextButton(onClick = ::close) { Text(stringResource(R.string.transfer_cerrar)) }
                     }
                 },
                 dismissButton = if (!loadError && state == YapeReviewState.LoadFailed) {
-                    { TextButton(onClick = ::close) { Text("Cerrar") } }
+                    { TextButton(onClick = ::close) { Text(stringResource(R.string.transfer_cerrar)) } }
                 } else null
             )
         }
@@ -440,7 +440,7 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
     val otherAccount = accounts.find { it.id == otherAccountId && it.id != accountId }
     val mainField = if (candidate.outgoing) PaymentAccountField.ORIGIN else PaymentAccountField.DESTINATION
     val otherField = if (candidate.outgoing) PaymentAccountField.DESTINATION else PaymentAccountField.ORIGIN
-    val amountColor = if (candidate.outgoing) HomePalette.Ink else HomePalette.Income
+    val amountColor = if (candidate.outgoing) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.tertiary
     val entryLabel = if (candidate.outgoing) "Gasto" else "Ingreso"
     val entryType = if (candidate.outgoing) EntryType.EXPENSE else EntryType.INCOME
     val suggestion = remember(transactions, cents, entryType, categoryId, categories) {
@@ -457,7 +457,7 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
         onDismissRequest = { if (!busy) onClose() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !busy }),
         containerColor = MaterialTheme.colorScheme.surface,
-        scrimColor = HomePalette.Navy.copy(alpha = 0.28f),
+        scrimColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.28f),
         dragHandle = null
     ) {
         val focus = LocalFocusManager.current
@@ -467,11 +467,11 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(if (candidate.outgoing) "Revisar Yape enviado" else "Revisar ingreso de Yape",
                     Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                IconButton(onClick = onClose, enabled = !busy) { Icon(Icons.Outlined.Close, "Cerrar revisión") }
+                IconButton(onClick = onClose, enabled = !busy) { Icon(Icons.Outlined.Close, stringResource(R.string.yape_cerrar_revision)) }
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Comprueba el monto y elige cómo registrarlo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.yape_comprueba_el_monto_y_elige_como_registrarlo), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(value = amount, onValueChange = { amount = it.take(12) },
                     modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                     textStyle = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
@@ -479,8 +479,8 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
                         focusedTextColor = amountColor,
                         unfocusedTextColor = amountColor,
                         errorTextColor = amountColor),
-                    prefix = { Text("S/ ", color = amountColor) },
-                    label = { Text("Monto en soles") }, singleLine = true, enabled = !busy,
+                    prefix = { Text(stringResource(R.string.yape_s), color = amountColor) },
+                    label = { Text(stringResource(R.string.yape_monto_en_soles)) }, singleLine = true, enabled = !busy,
                     isError = cents == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done))
                 if (accounts.size > 1 || transfer) {
@@ -488,7 +488,7 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
                         FilterChip(selected = !transfer, onClick = { transfer = false }, enabled = !busy,
                             label = { Text(entryLabel) })
                         FilterChip(selected = transfer, onClick = { transfer = true }, enabled = !busy && accounts.size > 1,
-                            label = { Text("Entre mis cuentas") })
+                            label = { Text(stringResource(R.string.yape_entre_mis_cuentas)) })
                     }
                 }
                 fun openAccountPicker(field: PaymentAccountField) {
@@ -533,7 +533,7 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 TextButton(onClick = { focus.clearFocus(); keyboard?.hide(); confirmDiscard = true }, enabled = !busy) {
-                    Text("Descartar aviso")
+                    Text(stringResource(R.string.yape_descartar_aviso))
                 }
             }
         }
@@ -560,9 +560,9 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
         )
     }
     if (confirmDiscard) {
-        AlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text("¿Descartar aviso?") },
-            text = { Text("Se quitará de los avisos pendientes sin guardar un movimiento.") },
-            confirmButton = { TextButton(onClick = { confirmDiscard = false; onDiscard() }, enabled = !busy) { Text("Descartar") } },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancelar") } })
+        AlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text(stringResource(R.string.yape_descartar_aviso_2)) },
+            text = { Text(stringResource(R.string.yape_se_quitara_de_los_avisos_pendientes_sin_guardar)) },
+            confirmButton = { TextButton(onClick = { confirmDiscard = false; onDiscard() }, enabled = !busy) { Text(stringResource(R.string.yape_descartar)) } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.action_cancel)) } })
     }
 }

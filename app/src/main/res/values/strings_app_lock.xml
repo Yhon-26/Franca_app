@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock_title">Franca está bloqueada</string>
+    <string name="app_lock_description">Verifica tu identidad con los métodos de desbloqueo de Android.</string>
+    <string name="app_lock_unlock">Desbloquear Franca</string>
+    <string name="app_lock_retry">Reintentar</string>
+    <string name="app_lock_try_again">Intenta desbloquear Franca de nuevo.</string>
+    <string name="app_lock_missing_credential">Configura un PIN, patrón o contraseña en los ajustes de Android.</string>
+    <string name="app_lock_preferences_error">No se pudo consultar o guardar el bloqueo de Franca.</string>
+    <string name="app_lock_setting">Bloqueo de Franca</string>
+    <string name="app_lock_setting_description">Pide verificar tu identidad al volver a la app o abrir un aviso de pago. Funciona con el bloqueo de pantalla de Android.</string>
+</resources>

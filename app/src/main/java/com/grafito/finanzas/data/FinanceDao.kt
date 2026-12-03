@@ -16,6 +16,17 @@ interface FinanceDao {
     @Query("SELECT * FROM settings WHERE id = 1")
     fun settings(): Flow<SettingsEntity?>
 
+    @Query("SELECT amountCents FROM monthly_budgets WHERE month = :month")
+    fun monthlyBudget(month: String): Flow<Long?>
+    @Query("SELECT * FROM monthly_budgets ORDER BY month")
+    suspend fun allBudgets(): List<MonthlyBudgetEntity>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun setBudget(value: MonthlyBudgetEntity)
+    @Query("DELETE FROM monthly_budgets WHERE month = :month")
+    suspend fun deleteBudget(month: String)
+    @Query("DELETE FROM monthly_budgets")
+    suspend fun clearBudgets()
+
     @Query("SELECT * FROM accounts ORDER BY id") suspend fun allAccounts(): List<AccountEntity>
     @Query("SELECT * FROM categories ORDER BY id") suspend fun allCategories(): List<CategoryEntity>
     @Query("SELECT * FROM transactions ORDER BY occurredAt DESC, id DESC") suspend fun allTransactions(): List<TransactionEntity>

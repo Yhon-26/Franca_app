@@ -1,144 +1,268 @@
 package com.grafito.finanzas.ui.components
 
-import android.os.Build
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PathMeasure
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.*
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorNode
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.PathParser
-import com.grafito.finanzas.ui.theme.Graphite
+import com.grafito.finanzas.R
 
-private val SplashBackground = Color(0xFF1A1A1D)
-private const val TotalDuration = 3550
+private const val SplashDurationMillis = 3_550f
+private const val SymbolViewport = 120f
+private val CopyEasing = CubicBezierEasing(.22f, 1f, .36f, 1f)
+private val KnotEasing = CubicBezierEasing(.22f, 1.52f, .45f, 1f)
+
+private data class StrokeReveal(
+    val name: String,
+    val startsAt: Int,
+    val horizontal: Boolean,
+    val fromEdge: Float,
+    val toEdge: Float
+)
+
+private val strokeReveals = listOf(
+    StrokeReveal("arch", 260, false, 8f, 116f),
+    StrokeReveal("firstCord", 820, true, 34f, 92f),
+    StrokeReveal("stem", 860, false, 34f, 101f),
+    StrokeReveal("secondCord", 1020, true, 34f, 80f)
+)
+
+private data class KnotPop(val name: String, val x: Float, val y: Float, val startsAt: Int)
+
+private val knotPops = listOf(
+    KnotPop("topKnot", 60f, 17f, 120),
+    KnotPop("knot1", 54f, 41f, 1020),
+    KnotPop("knot2", 66f, 41f, 1110),
+    KnotPop("knot3", 78f, 41f, 1200),
+    KnotPop("knot4", 54f, 65f, 1220),
+    KnotPop("knot5", 66f, 65f, 1310),
+    KnotPop("knot6", 40f, 83f, 1260)
+)
 
 @Composable
-fun FrancaSplash(onFinished: () -> Unit) {
-    val time = remember { Animatable(0f) }
-    val done by rememberUpdatedState(onFinished)
-    val draw = remember { SplashSpring(90f, 18f) }
-    val pop = remember { SplashSpring(320f, 14f) }
-    val rise = remember { SplashSpring(140f, 13f) }
-    val easing = remember { CubicBezierEasing(.22f, 1f, .36f, 1f) }
+internal fun FrancaSplash(modifier: Modifier, onFinished: () -> Unit) {
+    val elapsed = remember { mutableFloatStateOf(0f) }
+    val finish by rememberUpdatedState(onFinished)
     LaunchedEffect(Unit) {
-        // Compose applies Android's animator duration scale, including immediate completion at zero.
-        time.animateTo(TotalDuration.toFloat(), tween(TotalDuration, easing = LinearEasing))
-        done()
+        val scale = (coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f).coerceIn(0f, 1f)
+        if (scale > 0f) {
+            val start = withFrameNanos { it }
+            while (elapsed.floatValue < SplashDurationMillis) {
+                elapsed.floatValue = withFrameNanos { frame ->
+                    ((frame - start) / 1_000_000f / scale).coerceAtMost(SplashDurationMillis)
+                }
+            }
+        }
+        finish()
     }
-    val elapsed = time.value
-    val exit = ((elapsed - 3350) / 200).coerceIn(0f, 1f)
+
+    val identity = MaterialTheme.francaIdentity
+    val tint = remember(identity.ink) { ColorFilter.tint(identity.ink) }
+    val appName = stringResource(R.string.app_name)
+    val tagline = stringResource(R.string.brand_tagline)
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(lerp(SplashBackground, Graphite.Background, exit))
-            .semantics { contentDescription = "Franca. Iniciando" },
+        modifier
+            .drawBehind { drawRect(identity.background, alpha = splashOpacity(elapsed.floatValue)) }
+            .semantics { contentDescription = "$appName. $tagline" }
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                onClickLabel = stringResource(R.string.splash_skip),
+                onClick = { finish() }
+            ),
         contentAlignment = Alignment.Center
     ) {
         val width = minOf(maxWidth * .46f, maxHeight * .52f, 340.dp)
-        Box(Modifier.width(width).aspectRatio(600f / 660f).graphicsLayer { alpha = 1 - exit }) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawIntoCanvas { canvas ->
-                    val native = canvas.nativeCanvas
-                    val scale = size.width / 600
-                    native.save(); native.scale(scale, scale)
-                    native.save(); native.translate(150f, -2.5f); native.scale(2.5f, 2.5f)
-                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = android.graphics.Color.rgb(242, 242, 245)
-                        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-                    }
-                    fun trimmed(data: String, delay: Int, thickness: Float) {
-                        val progress = draw.value(elapsed - delay).coerceIn(0f, 1f)
-                        if (progress <= 0) return
-                        val path = PathParser.createPathFromPathData(data)!!
-                        val measure = PathMeasure(path, false)
-                        val segment = Path()
-                        measure.getSegment(0f, measure.length * progress, segment, true)
-                        paint.strokeWidth = thickness
-                        native.drawPath(segment, paint)
-                    }
-                    trimmed("M60 18 A38 38 0 0 0 22 56 V108", 260, 9f)
-                    trimmed("M60 18 A38 38 0 0 1 98 56 V108", 260, 9f)
-                    trimmed("M40 42 L84 42", 820, 6f)
-                    trimmed("M40 42 L40 94", 860, 6f)
-                    trimmed("M40 66 L72 66", 1020, 6f)
-                    fun knot(x: Float, y: Float, radius: Float, delay: Int, border: Float = 2.5f) {
-                        val factor = pop.value(elapsed - delay).coerceAtLeast(0f)
-                        if (factor == 0f) return
-                        native.save(); native.scale(factor, factor, x, y)
-                        paint.style = Paint.Style.FILL; paint.color = android.graphics.Color.rgb(137, 217, 177)
-                        native.drawCircle(x, y, radius, paint)
-                        paint.style = Paint.Style.STROKE; paint.strokeWidth = border
-                        paint.color = android.graphics.Color.rgb(26, 26, 29)
-                        native.drawCircle(x, y, radius, paint)
-                        native.restore()
-                    }
-                    knot(54f, 42f, 5.5f, 1020); knot(66f, 42f, 5.5f, 1110); knot(78f, 42f, 5.5f, 1200)
-                    knot(54f, 66f, 5.5f, 1220); knot(66f, 66f, 5.5f, 1310); knot(40f, 84f, 5.5f, 1260)
-                    knot(60f, 18f, 9.5f, 120, 3f)
-                    native.restore(); native.restore()
-                }
-            }
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                SplashArtwork.glyphs.forEachIndexed { index, data ->
-                    val progress = rise.value(elapsed - 1500 - index * 75)
-                    val fade = easing.transform(((elapsed - 1500 - index * 75) / 520).coerceIn(0f, 1f))
-                    VectorSplashPath(data, SplashArtwork.wordmarkBounds, Color(0xFFF2F2F5),
-                        Modifier.offset(x = maxWidth * .1f, y = maxHeight * (380f / 660f))
-                            .width(maxWidth * .8f).height(maxHeight * (141.26f / 660f))
-                            .graphicsLayer {
-                                alpha = fade
-                                transformOrigin = TransformOrigin(.5f, 1f)
-                                rotationX = -78 * (1 - progress)
-                                translationY = size.height * .42f * (1 - progress)
-                                cameraDistance = 900 * density
-                                if (Build.VERSION.SDK_INT >= 31) {
-                                    val radius = 6 * density * (1 - fade)
-                                    renderEffect = if (radius > .01f) RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL).asComposeRenderEffect() else null
-                                }
-                            })
-                }
-                val tagline = easing.transform(((elapsed - 2300) / 900).coerceIn(0f, 1f))
-                VectorSplashPath(SplashArtwork.tagline, floatArrayOf(0f, 0f, 600f, 660f), Color(0xFFA9A9A6),
-                    Modifier.fillMaxSize().graphicsLayer { alpha = tagline; translationY = 6 * density * (1 - tagline) },
-                    translateX = 123.095995f, translateY = 600f)
-            }
+        Box(
+            Modifier.width(width).aspectRatio(600f / 660f)
+                .graphicsLayer { alpha = splashOpacity(elapsed.floatValue) }
+                .clearAndSetSemantics { }
+        ) {
+            SplashSymbol(
+                Modifier.offset(x = width * .25f).size(width * .50f),
+                elapsed,
+                tint
+            )
+            SplashWordmark(
+                Modifier.offset(x = width * .10f, y = width * (380f / 600f))
+                    .width(width * .80f)
+                    .aspectRatio(3.398f),
+                elapsed,
+                tint
+            )
+            Image(
+                painter = painterResource(R.drawable.franca_tagline),
+                contentDescription = null,
+                modifier = Modifier.matchParentSize().graphicsLayer {
+                    val fade = phase(elapsed.floatValue, 2300, 900, CopyEasing)
+                    alpha = fade
+                    translationY = 6.dp.toPx() * (1f - fade)
+                },
+                colorFilter = ColorFilter.tint(identity.tagline)
+            )
         }
     }
 }
 
 @Composable
-private fun VectorSplashPath(data: String, bounds: FloatArray, color: Color, modifier: Modifier,
-                             translateX: Float = 0f, translateY: Float = 0f) {
-    val path = remember(data) { PathParser.createPathFromPathData(data)!! }
-    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
-    Canvas(modifier) {
-        paint.color = android.graphics.Color.argb((color.alpha * 255).toInt(), (color.red * 255).toInt(),
-            (color.green * 255).toInt(), (color.blue * 255).toInt())
-        drawIntoCanvas { canvas ->
-            val native = canvas.nativeCanvas
-            val scale = minOf(size.width / bounds[2], size.height / bounds[3])
-            native.save()
-            native.translate((size.width - bounds[2] * scale) / 2, (size.height - bounds[3] * scale) / 2)
-            native.scale(scale, scale); native.translate(-bounds[0] + translateX, -bounds[1] + translateY)
-            native.drawPath(path, paint); native.restore()
+private fun SplashSymbol(modifier: Modifier, elapsed: FloatState, tint: ColorFilter) {
+    val strokeVector = ImageVector.vectorResource(R.drawable.franca_symbol_strokes)
+    val knotVector = ImageVector.vectorResource(R.drawable.franca_symbol_knots)
+    val strokes = remember(strokeVector) { strokeVector.splitLayers().associateBy { it.name } }
+    val knots = remember(knotVector) { knotVector.splitLayers().associateBy { it.name } }
+
+    Box(modifier) {
+        for (motion in strokeReveals) {
+            Image(
+                painter = rememberVectorPainter(strokes.getValue(motion.name)),
+                contentDescription = null,
+                colorFilter = tint,
+                modifier = Modifier.matchParentSize().drawWithContent {
+                    val reveal = phase(elapsed.floatValue, motion.startsAt, 590, FastOutSlowInEasing)
+                    if (reveal > 0f) {
+                        val edge = (motion.fromEdge + (motion.toEdge - motion.fromEdge) * reveal) / SymbolViewport
+                        if (motion.horizontal) {
+                            clipRect(right = size.width * edge) { this@drawWithContent.drawContent() }
+                        } else {
+                            clipRect(bottom = size.height * edge) { this@drawWithContent.drawContent() }
+                        }
+                    }
+                }
+            )
+        }
+        for (motion in knotPops) {
+            Image(
+                painter = rememberVectorPainter(knots.getValue(motion.name)),
+                contentDescription = null,
+                modifier = Modifier.matchParentSize().graphicsLayer {
+                    val pop = phase(elapsed.floatValue, motion.startsAt, 420, KnotEasing)
+                    alpha = if (pop > 0f) 1f else 0f
+                    scaleX = pop
+                    scaleY = pop
+                    transformOrigin = TransformOrigin(motion.x / SymbolViewport, motion.y / SymbolViewport)
+                }
+            )
         }
     }
+}
+
+@Composable
+private fun SplashWordmark(modifier: Modifier, elapsed: FloatState, tint: ColorFilter) {
+    val vector = ImageVector.vectorResource(R.drawable.franca_wordmark)
+    val letters = remember(vector) { vector.splitLayers() }
+    Box(modifier) {
+        letters.forEachIndexed { index, letter ->
+            Image(
+                painter = rememberVectorPainter(letter),
+                contentDescription = null,
+                colorFilter = tint,
+                modifier = Modifier.matchParentSize().graphicsLayer {
+                    val rise = phase(elapsed.floatValue, 1500 + index * 75, 520, CopyEasing)
+                    alpha = rise
+                    rotationX = -78f * (1f - rise)
+                    translationY = size.height * .42f * (1f - rise)
+                    transformOrigin = TransformOrigin(.5f, 1f)
+                    cameraDistance = 900f * density
+                }
+            )
+        }
+    }
+}
+
+private fun splashOpacity(elapsed: Float): Float =
+    1f - ((elapsed - 3350f) / 200f).coerceIn(0f, 1f)
+
+private fun phase(elapsed: Float, start: Int, duration: Int, easing: Easing): Float =
+    easing.transform(((elapsed - start) / duration).coerceIn(0f, 1f))
+
+// Keep the exported viewport, transforms, clipping paths and fill rule for each animated layer.
+private fun ImageVector.splitLayers(): List<ImageVector> {
+    val container = root.singleOrNull() as? VectorGroup
+    return (container ?: root).map { node ->
+        val name = when (node) {
+            is VectorGroup -> node.name
+            is VectorPath -> node.name
+        }
+        ImageVector.Builder(name, defaultWidth, defaultHeight, viewportWidth, viewportHeight).apply {
+            if (container != null) addGroupFrom(container)
+            addNodeFrom(node)
+            if (container != null) clearGroup()
+        }.build()
+    }
+}
+
+private fun ImageVector.Builder.addNodeFrom(node: VectorNode) {
+    when (node) {
+        is VectorGroup -> {
+            addGroupFrom(node)
+            node.forEach { addNodeFrom(it) }
+            clearGroup()
+        }
+        is VectorPath -> addPath(
+            pathData = node.pathData,
+            pathFillType = node.pathFillType,
+            name = node.name,
+            fill = node.fill,
+            fillAlpha = node.fillAlpha,
+            stroke = node.stroke,
+            strokeAlpha = node.strokeAlpha,
+            strokeLineWidth = node.strokeLineWidth,
+            strokeLineCap = node.strokeLineCap,
+            strokeLineJoin = node.strokeLineJoin,
+            strokeLineMiter = node.strokeLineMiter,
+            trimPathStart = node.trimPathStart,
+            trimPathEnd = node.trimPathEnd,
+            trimPathOffset = node.trimPathOffset
+        )
+    }
+}
+
+private fun ImageVector.Builder.addGroupFrom(group: VectorGroup) {
+    addGroup(
+        name = group.name,
+        rotate = group.rotation,
+        pivotX = group.pivotX,
+        pivotY = group.pivotY,
+        scaleX = group.scaleX,
+        scaleY = group.scaleY,
+        translationX = group.translationX,
+        translationY = group.translationY,
+        clipPathData = group.clipPathData
+    )
 }

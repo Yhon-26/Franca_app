@@ -3,6 +3,7 @@ param(
     [switch]$Offline,
     [switch]$Release,
     [switch]$ReleaseCheck,
+    [switch]$FreshInstall,
     [string]$OutputDirectory,
 
     [ValidatePattern('^emulator-[0-9]+$')]
@@ -12,7 +13,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($ReleaseCheck -and -not $Release) { throw 'Usa -ReleaseCheck junto con -Release.' }
-$appId = if ($ReleaseCheck) { 'com.grafito.finanzas.releasecheck' } else { 'com.grafito.finanzas' }
+if ($FreshInstall -and ($Release -or $ReleaseCheck)) { throw 'Usa -FreshInstall como modo de entrega independiente.' }
+$appId = if ($FreshInstall) { 'com.grafito.finanzas.nueva' }
+    elseif ($ReleaseCheck) { 'com.grafito.finanzas.releasecheck' }
+    else { 'com.grafito.finanzas' }
 $buildId = [Guid]::NewGuid().ToString('N').Substring(0, 12)
 $apk = Join-Path $project "build/franca-$buildId.pending.apk"
 
@@ -54,8 +58,9 @@ try {
         }
     }
     $gradleArgs = @('--console=plain', "-Pfranca.buildId=$buildId", ':app:testValidationUnitTest', ':app:lintValidation')
-    if ($Release) {
+    if ($Release -or $FreshInstall) {
         $gradleArgs += ':app:lintRelease', ':app:assembleRelease'
+        if ($FreshInstall) { $gradleArgs += '-Pfranca.freshInstall=true' }
         if ($ReleaseCheck) { $gradleArgs += '-Pfranca.releaseCheck=true' }
     } else {
         $gradleArgs += ':app:assembleDebug'
@@ -73,6 +78,8 @@ try {
             '--out', $apk, 'app/build/outputs/apk/release/app-release-unsigned.apk')
         & $apksigner @signingArgs
         Assert-CommandSucceeded 'Firma del APK release'
+    } elseif ($FreshInstall) {
+        Copy-Item -LiteralPath 'app/build/outputs/apk/release/app-release.apk' -Destination $apk
     } else {
         Copy-Item -LiteralPath 'app/build/outputs/apk/debug/app-debug.apk' -Destination $apk
     }
@@ -92,7 +99,7 @@ try {
     $versionPattern = "^package: name='$escapedAppId' versionCode='\d+' versionName='(\d+\.\d+\.\d+\+$buildId)'"
     $version = [regex]::Match(($metadata -join "`n"), "(?m)$versionPattern").Groups[1].Value
     if (-not $version) { throw 'El APK no tiene el paquete y el identificador de compilación esperados.' }
-    if ($Release -and $metadata -match '^application-debuggable$') { throw 'El APK release permite depuración.' }
+    if (($Release -or $FreshInstall) -and $metadata -match '^application-debuggable$') { throw 'El APK optimizado permite depuración.' }
 
     if ($EmulatorSerial) {
         $adb = Join-Path $sdk 'platform-tools/adb.exe'
@@ -111,7 +118,8 @@ try {
 
     $deliveryDirectory = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $project 'build/entregas' }
     $null = New-Item -Path $deliveryDirectory -ItemType Directory -Force
-    $fileName = if ($ReleaseCheck) { "Franca-Verificacion-$version.apk" }
+    $fileName = if ($FreshInstall) { "Franca-Nueva-$version.apk" }
+        elseif ($ReleaseCheck) { "Franca-Verificacion-$version.apk" }
         elseif ($Release) { "Franca-Release-$version.apk" }
         else { "Franca-$version.apk" }
     $delivery = Join-Path $deliveryDirectory $fileName

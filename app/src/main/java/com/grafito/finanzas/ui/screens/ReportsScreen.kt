@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -11,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -27,6 +30,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -34,42 +40,52 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.grafito.finanzas.data.TransactionEntity
+import com.grafito.finanzas.data.FinanceDatabase
 import com.grafito.finanzas.model.FinanceMath
 import com.grafito.finanzas.model.FinanceState
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.model.MonthlyReport
 import com.grafito.finanzas.model.MonthlyTotals
 import com.grafito.finanzas.model.ReportExpenseSelection
+import com.grafito.finanzas.model.SpendingTrend
 import com.grafito.finanzas.ui.components.ScreenTitle
 import com.grafito.finanzas.ui.components.categoryIcon
 import com.grafito.finanzas.ui.components.francaPageEnter
-import com.grafito.finanzas.ui.theme.HomePalette
 import java.text.NumberFormat
 import java.time.Instant
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val reportLocale = Locale.forLanguageTag("es-PE")
+private val reportPercentFormat = ThreadLocal.withInitial {
+    NumberFormat.getPercentInstance(reportLocale).apply { maximumFractionDigits = 1 }
+}
 private val reportMonthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", reportLocale)
 
 internal fun reportMonthLabel(month: YearMonth): String =
     month.format(reportMonthFormat).replaceFirstChar { it.titlecase(reportLocale) }
+
+internal data class ReportRequest(val month: YearMonth, val zone: ZoneId, val today: LocalDate)
+internal data class ReportOverview(val report: MonthlyReport, val trend: SpendingTrend)
 
 @Composable
 internal fun ReportsScreen(
     data: FinanceState,
     modifier: Modifier = Modifier,
     highlightedEntryId: Long? = null,
-    onSelect: (TransactionEntity) -> Unit,
-    onQuickAdd: () -> Unit
+    navigationCache: ScreenResultCache<ReportRequest, ReportOverview>? = null,
+    onSelect: (TransactionEntity) -> Unit
 ) {
     val zone = ZoneId.systemDefault()
-    val currentMonth = YearMonth.now(zone)
+    val today = LocalDate.now(zone)
+    val currentMonth = YearMonth.from(today)
     val latestEntryMonth = remember(data.transactions, zone) {
         data.transactions.maxOfOrNull { it.occurredAt }?.let { YearMonth.from(Instant.ofEpochMilli(it).atZone(zone)) }
     }
@@ -90,17 +106,24 @@ internal fun ReportsScreen(
             highlightedEntryId = highlightedEntryId,
             reportSelection = ReportExpenseSelection(month, categoryId),
             onBackToReport = { showMovements = false },
-            onSelect = onSelect,
-            onQuickAdd = onQuickAdd
+            onSelect = onSelect
         )
         return
     }
 
     val categories = remember(data.categories) { data.categories.associateBy { it.id } }
-    val range = remember(month, zone) { FinanceMath.monthRange(month, zone) }
-    val report = key(data.transactions, range) {
-        produceState<MonthlyReport?>(null) {
-            value = withContext(Dispatchers.Default) { FinanceMath.monthlyReport(data.transactions, range) }
+    val cache = navigationCache ?: remember(data.transactions) { ScreenResultCache() }
+    val request = ReportRequest(month, zone, today)
+    val overview = key(cache, request) {
+        produceState(cache[request]) {
+            if (value == null) {
+                value = withContext(Dispatchers.Default) {
+                    ReportOverview(
+                        FinanceMath.monthlyReport(data.transactions, FinanceMath.monthRange(month, zone)),
+                        FinanceMath.spendingTrend(data.transactions, month, zone, today)
+                    )
+                }.also { cache.put(request, it) }
+            }
         }.value
     }
     LazyColumn(
@@ -110,7 +133,7 @@ internal fun ReportsScreen(
     ) {
         item(key = "period") {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ScreenTitle("Reportes", onQuickAdd)
+                ScreenTitle(stringResource(R.string.nav_reports))
                 MonthControl(
                     month, canAdvance = month < latestMonth,
                     onPrevious = { savedMonth = month.minusMonths(1).toString() },
@@ -119,28 +142,29 @@ internal fun ReportsScreen(
                 )
             }
         }
-        if (report == null) {
+        if (overview == null) {
             item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 18.dp)) }
         } else {
+            val (report, trend) = overview
             item(key = "summary") {
                 MonthlyBalance(report.totals, Modifier.padding(top = 14.dp))
             }
             item(key = "categories-heading") {
                 Column(Modifier.padding(top = 26.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "Gastos por categoría", Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium, color = HomePalette.Navy
+                        stringResource(R.string.reports_gastos_por_categoria), Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     if (report.expensesByCategory.isNotEmpty()) {
-                        Text("Selecciona una categoría para ver sus movimientos.",
-                            style = MaterialTheme.typography.bodySmall, color = HomePalette.Muted)
+                        Text(stringResource(R.string.reports_selecciona_una_categoria_para_ver_sus_movimientos),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             if (report.expensesByCategory.isEmpty()) {
                 item(key = "empty-expenses") { EmptySpending() }
             }
-            items(report.expensesByCategory, key = { it.categoryId ?: "uncategorized" }) { spending ->
+            items(report.expensesByCategory, key = { it.categoryId ?: "uncategorized" }, contentType = { "category" }) { spending ->
                 val category = categories[spending.categoryId]
                 CategoryReportRow(
                     name = category?.name ?: "Sin categoría",
@@ -151,8 +175,10 @@ internal fun ReportsScreen(
                     categoryId = spending.categoryId
                     showMovements = true
                 }
-                HorizontalDivider(Modifier.padding(start = 50.dp), color = HomePalette.Line)
+                HorizontalDivider(Modifier.padding(start = 50.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
+            item(key = "trend") { SpendingTrendCard(trend, Modifier.padding(top = 22.dp)) }
+            item(key = "budget") { MonthlyBudget(month, report.totals.expenses, Modifier.padding(top = 18.dp)) }
         }
     }
 
@@ -176,15 +202,15 @@ private fun MonthControl(
     Surface(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = HomePalette.Paper,
-        border = BorderStroke(1.dp, HomePalette.Line)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onPrevious) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Mes anterior", tint = HomePalette.Blue)
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.reports_mes_anterior), tint = MaterialTheme.colorScheme.primary)
             }
             TextButton(onClick = onChoose, modifier = Modifier.weight(1f)) {
                 Text(reportMonthLabel(month), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
@@ -193,9 +219,9 @@ private fun MonthControl(
             }
             IconButton(
                 onClick = onNext, enabled = canAdvance,
-                colors = IconButtonDefaults.iconButtonColors(contentColor = HomePalette.Blue)
+                colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary)
             ) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Mes siguiente")
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.reports_mes_siguiente))
             }
         }
     }
@@ -206,18 +232,18 @@ private fun MonthPicker(month: YearMonth, latestMonth: YearMonth, onChoose: (Yea
     var year by rememberSaveable { mutableIntStateOf(month.year) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Elegir mes") },
-        containerColor = HomePalette.Paper,
+        title = { Text(stringResource(R.string.reports_elegir_mes)) },
+        containerColor = MaterialTheme.colorScheme.surface,
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { year-- }) {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Año anterior")
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.reports_ano_anterior))
                     }
                     Text(year.toString(), Modifier.weight(1f), textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.titleMedium, color = HomePalette.Navy)
+                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     IconButton(onClick = { year++ }, enabled = year < latestMonth.year) {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Año siguiente")
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.reports_ano_siguiente))
                     }
                 }
                 (1..12).chunked(3).forEach { months ->
@@ -239,7 +265,7 @@ private fun MonthPicker(month: YearMonth, latestMonth: YearMonth, onChoose: (Yea
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Cancelar") } }
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.action_cancel)) } }
     )
 }
 
@@ -249,16 +275,20 @@ private fun MonthlyBalance(totals: MonthlyTotals, modifier: Modifier = Modifier)
     Surface(
         modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = HomePalette.Paper,
-        border = BorderStroke(1.dp, HomePalette.Line)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Balance del mes", style = MaterialTheme.typography.labelLarge, color = HomePalette.Muted)
+                Text(stringResource(R.string.reports_balance_del_mes), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(Money.format(balance), style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
-                    color = if (balance < 0) HomePalette.Expense else HomePalette.Navy)
+                    color = when {
+                        balance < 0 -> MaterialTheme.colorScheme.error
+                        balance > 0 -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.onSurface
+                    })
             }
-            HorizontalDivider(color = HomePalette.Line)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             MonthlyAmounts(totals)
         }
     }
@@ -275,8 +305,8 @@ private fun MonthlyAmounts(totals: MonthlyTotals) {
         maxItemsInEachRow = if (largeText) 1 else 2
     ) {
         val column = Modifier.widthIn(min = 126.dp).weight(1f)
-        MonthlyAmount("Ingresos", totals.income, Icons.Outlined.SouthWest, HomePalette.Income, column)
-        MonthlyAmount("Gastos", totals.expenses, Icons.Outlined.NorthEast, HomePalette.Expense, column)
+        MonthlyAmount("Ingresos", totals.income, Icons.Outlined.SouthWest, MaterialTheme.colorScheme.tertiary, column)
+        MonthlyAmount("Gastos", totals.expenses, Icons.Outlined.NorthEast, MaterialTheme.colorScheme.error, column)
     }
 }
 
@@ -285,7 +315,7 @@ private fun MonthlyAmount(label: String, cents: Long, icon: ImageVector, color: 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-            Text(label, style = MaterialTheme.typography.bodySmall, color = HomePalette.Muted)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(Money.format(cents), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = color)
     }
@@ -295,9 +325,8 @@ private fun MonthlyAmount(label: String, cents: Long, icon: ImageVector, color: 
 @Composable
 private fun CategoryReportRow(name: String, cents: Long, share: Double, icon: ImageVector, onClick: () -> Unit) {
     val shareLabel = remember(share) {
-        NumberFormat.getPercentInstance(reportLocale).apply { maximumFractionDigits = 1 }.let { format ->
-            if (share < 0.001) "< ${format.format(0.001)}" else format.format(share)
-        }
+        val format = checkNotNull(reportPercentFormat.get())
+        if (share < 0.001) "< ${format.format(0.001)}" else format.format(share)
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(MaterialTheme.shapes.small)
@@ -306,8 +335,8 @@ private fun CategoryReportRow(name: String, cents: Long, share: Double, icon: Im
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Box(Modifier.size(40.dp).background(HomePalette.IconBackground, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = HomePalette.Navy, modifier = Modifier.size(20.dp))
+        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val largeText = LocalDensity.current.fontScale >= 1.3f
@@ -319,21 +348,21 @@ private fun CategoryReportRow(name: String, cents: Long, share: Double, icon: Im
                 maxItemsInEachRow = if (largeText) 1 else 2
             ) {
                 Text(name, Modifier.widthIn(min = 76.dp).weight(1f),
-                    style = MaterialTheme.typography.titleSmall, color = HomePalette.Navy)
+                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(amount, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    color = HomePalette.Ink)
+                    color = MaterialTheme.colorScheme.onSurface)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(HomePalette.Line)) {
-                    Box(Modifier.fillMaxWidth(share.coerceIn(0.0, 1.0).toFloat()).fillMaxHeight().background(HomePalette.Blue))
+                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant)) {
+                    Box(Modifier.fillMaxWidth(share.coerceIn(0.0, 1.0).toFloat()).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
                 }
-                Text(shareLabel, style = MaterialTheme.typography.labelSmall, color = HomePalette.Muted)
+                Text(shareLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Box(Modifier.size(28.dp).background(HomePalette.NavSelection, CircleShape),
+        Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
             contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null,
-                tint = HomePalette.Blue, modifier = Modifier.size(20.dp))
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -343,21 +372,129 @@ private fun EmptySpending() {
     Surface(
         Modifier.fillMaxWidth().padding(top = 12.dp),
         shape = MaterialTheme.shapes.medium,
-        color = HomePalette.Paper,
-        border = BorderStroke(1.dp, HomePalette.Line)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(38.dp).background(HomePalette.NavSelection, CircleShape),
+            Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
                 contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null,
-                    tint = HomePalette.Blue, modifier = Modifier.size(20.dp))
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Sin gastos en este mes", style = MaterialTheme.typography.titleSmall, color = HomePalette.Navy)
-                Text("Los gastos de este periodo aparecerán aquí por categoría.",
-                    style = MaterialTheme.typography.bodySmall, color = HomePalette.Muted)
+                Text(stringResource(R.string.reports_sin_gastos_en_este_mes), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(stringResource(R.string.reports_los_gastos_de_este_periodo_apareceran_aqui_por),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+
+@Composable
+private fun SpendingTrendCard(trend: SpendingTrend, modifier: Modifier) {
+    val previous = trend.previousExpense
+    val change = trend.comparedExpense - previous
+    val percent = remember(change, previous) {
+        if (previous == 0L) "" else checkNotNull(reportPercentFormat.get()).format(kotlin.math.abs(change.toDouble()) / previous)
+    }
+    val comparison = when {
+        previous == 0L -> stringResource(R.string.reports_no_previous_expenses)
+        change > 0 -> stringResource(R.string.reports_more_spending, percent)
+        change < 0 -> stringResource(R.string.reports_less_spending, percent)
+        else -> stringResource(R.string.reports_same_spending)
+    }
+    val range = trend.throughDay?.let { stringResource(R.string.reports_comparison_through, it) } ?: stringResource(R.string.reports_full_months)
+    val max = trend.weeks.maxOf { it.cents }.coerceAtLeast(1)
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.reports_comparacion_con_el_mes_anterior), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Text(comparison, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.reports_comparison_values, range, Money.format(trend.comparedExpense), Money.format(previous)),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(stringResource(R.string.reports_gastos_por_semana), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            trend.weeks.forEach { week ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.reports_week_amount, week.firstDay, week.lastDay, Money.format(week.cents)), style = MaterialTheme.typography.bodyMedium)
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                        if (week.cents > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(week.cents.toFloat() / max)
+                            .background(MaterialTheme.colorScheme.primary))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthlyBudget(month: YearMonth, expenses: Long, modifier: Modifier) {
+    val context = LocalContext.current.applicationContext
+    val db = remember(context) { FinanceDatabase.get(context) }
+    val flow = remember(db, month) { db.dao().monthlyBudget(month.toString()) }
+    val budget by flow.collectAsStateWithLifecycle(initialValue = null)
+    var editing by rememberSaveable(month) { mutableStateOf(false) }
+    var amount by rememberSaveable(month) { mutableStateOf("") }
+    var failed by rememberSaveable(month) { mutableStateOf(false) }
+    var saving by remember(month) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun update(cents: Long?) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            try {
+                db.repository.setMonthlyBudget(month, cents)
+                editing = false
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.reports_presupuesto_del_mes), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            val limit = budget
+            if (limit != null) {
+                val remaining = limit - expenses
+                Text(stringResource(R.string.budget_usage, Money.format(expenses), Money.format(limit)))
+                LinearProgressIndicator(
+                    progress = { (expenses.toDouble() / limit).coerceIn(0.0, 1.0).toFloat() },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (remaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+                Text(if (remaining < 0) stringResource(R.string.budget_over, Money.format(-remaining)) else stringResource(R.string.budget_available, Money.format(remaining)),
+                    color = if (remaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = {
+                amount = limit?.let { java.math.BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty()
+                failed = false
+                editing = true
+            }) { Text(if (limit == null) stringResource(R.string.budget_define) else stringResource(R.string.budget_edit)) }
+        }
+    }
+    if (editing) {
+        val cents = Money.parse(amount)
+        AlertDialog(
+            onDismissRequest = { if (!saving) editing = false }, title = { Text(stringResource(R.string.reports_presupuesto_del_mes)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = amount, onValueChange = { amount = it.take(12); failed = false },
+                        label = { Text(stringResource(R.string.reports_limite_de_gasto_s)) }, singleLine = true, enabled = !saving,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    if (budget != null) TextButton(onClick = { update(null) }, enabled = !saving) { Text(stringResource(R.string.reports_quitar_presupuesto)) }
+                    if (failed) Text(stringResource(R.string.reports_no_se_pudo_guardar_el_presupuesto), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = { TextButton(onClick = { update(cents) }, enabled = !saving && cents != null) { Text(stringResource(R.string.action_save)) } },
+            dismissButton = { TextButton(onClick = { editing = false }, enabled = !saving) { Text(stringResource(R.string.action_cancel)) } }
+        )
     }
 }

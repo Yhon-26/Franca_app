@@ -4,9 +4,11 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val baseVersion = "0.2.25"
+val baseVersion = "0.2.28"
 val deliveryBuildId = providers.gradleProperty("franca.buildId").orNull
 val releaseCheck = providers.gradleProperty("franca.releaseCheck").orNull == "true"
+val freshInstall = providers.gradleProperty("franca.freshInstall").orNull == "true"
+require(!(releaseCheck && freshInstall)) { "Choose one isolated release package" }
 require(deliveryBuildId == null || deliveryBuildId.matches(Regex("[a-f0-9]{12}"))) {
     "franca.buildId must have 12 lowercase hexadecimal characters"
 }
@@ -18,13 +20,19 @@ android {
         applicationId = "com.grafito.finanzas"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
+        versionCode = 30
         versionName = deliveryBuildId?.let { "$baseVersion+$it" } ?: baseVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["francaAppLabel"] = "@string/app_name"
     }
     buildTypes {
         release {
             if (releaseCheck) applicationIdSuffix = ".releasecheck"
+            if (freshInstall) {
+                applicationIdSuffix = ".nueva"
+                manifestPlaceholders["francaAppLabel"] = "Franca Nueva"
+                signingConfig = signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

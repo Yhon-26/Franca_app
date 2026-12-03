@@ -1,11 +1,8 @@
 <resources>
-    <style name="Theme.Franca" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#1A1A1D</item>
-        <item name="android:windowSplashScreenBackground">#1A1A1D</item>
+    <style name="Theme.Franca" parent="Base.Theme.Franca">
+        <item name="android:windowSplashScreenBackground">@color/franca_panel_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_empty</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#0E0E10</item>
-        <item name="android:navigationBarColor">#0E0E10</item>
-        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>

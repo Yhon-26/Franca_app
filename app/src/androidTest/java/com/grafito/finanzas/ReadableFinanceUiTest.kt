@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -32,12 +34,14 @@ import com.grafito.finanzas.ui.components.FloatingNavigationBar
 import com.grafito.finanzas.ui.components.MovementRow
 import com.grafito.finanzas.ui.components.NavigationDestination
 import com.grafito.finanzas.ui.screens.HistoryFilterControls
+import com.grafito.finanzas.ui.screens.GroupedRegisterAmount
 import com.grafito.finanzas.ui.screens.QuickAddSheet
 import com.grafito.finanzas.ui.screens.ReportsScreen
 import com.grafito.finanzas.ui.screens.TransferSheet
 import kotlinx.coroutines.CompletableDeferred
-import com.grafito.finanzas.ui.theme.GrafitoTheme
-import com.grafito.finanzas.ui.theme.HomePalette
+import com.grafito.finanzas.ui.theme.FrancaTheme
+import com.grafito.finanzas.ui.theme.FrancaLightColors
+import com.grafito.finanzas.ui.theme.FrancaDarkColors
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -49,21 +53,21 @@ class ReadableFinanceUiTest {
 
     @Test fun compactWidthAndLargeTextKeepFiltersAndMovementDetailsReadable() {
         val entry = TransactionEntity(1, EntryType.EXPENSE, amount, account.id, note = "Compra", occurredAt = 1)
-        val tabs = listOf("Inicio", "Movimientos", "Cuentas", "Reportes", "Ajustes")
+        val tabs = listOf("Inicio", "Movimientos", "Cuentas", "Reportes")
         var cleared = false
         compose.setContent {
             DeviceConfigurationOverride(
                 DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 640.dp)) then
                     DeviceConfigurationOverride.FontScale(2f)
             ) {
-                GrafitoTheme(colorScheme = HomePalette.scheme) {
+                FrancaTheme(darkTheme = false) {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.padding(horizontal = 20.dp)) {
                             HistoryFilterControls(account, "Mes pasado", true, {}, {}, { cleared = true })
                             MovementRow(entry, null, mapOf(account.id to account), "Hoy", onClick = {})
                         }
                         FloatingNavigationBar(tabs.map { NavigationDestination(it, Icons.Outlined.AccountBalanceWallet) },
-                            selectedIndex = 1, onSelect = {})
+                            selectedIndex = 1, onRegister = {}, onSelect = {})
                     }
                 }
             }
@@ -88,6 +92,37 @@ class ReadableFinanceUiTest {
         compose.onNodeWithContentDescription("Movimientos").assertIsSelected()
     }
 
+    @Test fun semanticTextColorsMeetContrastInBothSchemes() {
+        for (scheme in listOf(FrancaLightColors, FrancaDarkColors)) {
+            val pairs = listOf(
+                scheme.onSurfaceVariant to scheme.surfaceVariant,
+                scheme.onSurfaceVariant to scheme.background,
+                scheme.onPrimary to scheme.primary,
+                scheme.onSecondaryContainer to scheme.secondaryContainer,
+                scheme.inverseOnSurface to scheme.inverseSurface,
+                scheme.error to scheme.surface,
+                scheme.tertiary to scheme.surface
+            )
+            for ((foreground, background) in pairs) {
+                val f = foreground.luminance() + 0.05f
+                val b = background.luminance() + 0.05f
+                assertTrue("Contrast for $foreground on $background", maxOf(f, b) / minOf(f, b) >= 4.5f)
+            }
+        }
+    }
+
+    @Test fun formattedRegisterAmountKeepsCursorAndDecimalSeparator() {
+        for (separator in listOf('.', ',')) {
+            val input = "1234567${separator}89"
+            val formatted = GroupedRegisterAmount.filter(AnnotatedString(input))
+            assertEquals("1\u202f234\u202f567${separator}89", formatted.text.text)
+            for (offset in 0..input.length) {
+                val afterGrouping = formatted.offsetMapping.originalToTransformed(offset)
+                assertEquals(offset, formatted.offsetMapping.transformedToOriginal(afterGrouping))
+            }
+        }
+    }
+
     @Test fun compactReportWithLargeTextShowsTotalsAndOpensExpenses() {
         val category = CategoryEntity(1, "Alimentación y compras para el hogar", "", EntryType.EXPENSE)
         val entry = TransactionEntity(1, EntryType.EXPENSE, amount, account.id, categoryId = category.id,
@@ -98,8 +133,8 @@ class ReadableFinanceUiTest {
                 DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 640.dp)) then
                     DeviceConfigurationOverride.FontScale(2f)
             ) {
-                GrafitoTheme(colorScheme = HomePalette.scheme) {
-                    ReportsScreen(data, onSelect = {}, onQuickAdd = {})
+                FrancaTheme(darkTheme = false) {
+                    ReportsScreen(data, onSelect = {})
                 }
             }
         }
@@ -122,7 +157,7 @@ class ReadableFinanceUiTest {
     @Test fun savingStaysAboveKeyboardAndUsesSelectedAccount() {
         var saved: Pair<Long, Long>? = null
         compose.setContent {
-            GrafitoTheme(colorScheme = HomePalette.scheme) {
+            FrancaTheme(darkTheme = false) {
                 QuickAddSheet(
                     FinanceState(accounts = listOf(account), defaultAccountId = account.id),
                     editing = null, onDismiss = {},
@@ -151,7 +186,7 @@ class ReadableFinanceUiTest {
         val closed = mutableStateOf(false)
         val saved = mutableListOf<List<Any>>()
         compose.setContent {
-            GrafitoTheme(colorScheme = HomePalette.scheme) {
+            FrancaTheme(darkTheme = false) {
                 if (!closed.value) TransferSheet(listOf(account, destination), account.id,
                     onSave = { cents, from, to, note ->
                         saved.add(listOf(cents, from, to, note))

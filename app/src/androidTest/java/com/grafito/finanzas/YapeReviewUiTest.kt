@@ -14,8 +14,8 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.grafito.finanzas.data.*
 import com.grafito.finanzas.ui.screens.YapeForm
-import com.grafito.finanzas.ui.theme.HomePalette
-import com.grafito.finanzas.ui.theme.GrafitoTheme
+import com.grafito.finanzas.ui.theme.FrancaLightColors
+import com.grafito.finanzas.ui.theme.FrancaTheme
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Rule
@@ -50,7 +50,7 @@ class YapeReviewUiTest {
             try {
                 // The dialog window can exist before Android presents the sheet's first frame.
                 val buttonVisible = (image.height * 8 / 10 until image.height step 4).any { y ->
-                    image.getPixel(image.width / 4, y) == HomePalette.Blue.toArgb()
+                    image.getPixel(image.width / 4, y) == FrancaLightColors.primary.toArgb()
                 }
                 if (buttonVisible) File(compose.activity.getExternalFilesDir(null), name).outputStream().use {
                     image.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -68,7 +68,7 @@ class YapeReviewUiTest {
         outgoing: Boolean = true, error: String? = null
     ) {
         compose.setContent {
-            GrafitoTheme(colorScheme = HomePalette.panelScheme) {
+            FrancaTheme(darkTheme = false) {
                 YapeForm(YapeSuggestion("ui-review", 1250, 1, outgoing = outgoing), accounts, categories,
                     defaultId, history, busy = false, error = error, onClose = {},
                     onDiscard = { discarded = true },

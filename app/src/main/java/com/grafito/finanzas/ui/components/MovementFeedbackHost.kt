@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.components
 
+import com.grafito.finanzas.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.grafito.finanzas.ui.theme.HomePalette
 
 @Composable
 internal fun MovementFeedbackHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
@@ -32,8 +33,8 @@ internal fun MovementFeedbackHost(state: SnackbarHostState, modifier: Modifier =
         Surface(
             modifier = Modifier.widthIn(max = 344.dp).fillMaxWidth(),
             shape = CircleShape,
-            color = HomePalette.Navy,
-            contentColor = HomePalette.Paper,
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
             shadowElevation = 3.dp
         ) {
             Row(
@@ -44,8 +45,8 @@ internal fun MovementFeedbackHost(state: SnackbarHostState, modifier: Modifier =
                 Surface(
                     modifier = Modifier.size(26.dp),
                     shape = CircleShape,
-                    color = HomePalette.Income,
-                    contentColor = HomePalette.Paper
+                    color = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Check, contentDescription = null, Modifier.size(16.dp))
@@ -55,11 +56,11 @@ internal fun MovementFeedbackHost(state: SnackbarHostState, modifier: Modifier =
                 data.visuals.actionLabel?.let { label ->
                     TextButton(
                         onClick = data::performAction,
-                        colors = ButtonDefaults.textButtonColors(contentColor = HomePalette.NavIcon)
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inverseOnSurface)
                     ) { Text(label) }
                 }
                 IconButton(onClick = data::dismiss) {
-                    Icon(Icons.Outlined.Close, "Cerrar aviso", Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Close, stringResource(R.string.feedback_cerrar_aviso), Modifier.size(18.dp))
                 }
             }
         }

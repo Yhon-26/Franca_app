@@ -20,8 +20,8 @@ internal class MovementSearch(
     categories: Map<Long, CategoryEntity>
 ) {
     private val fields = ConcurrentHashMap<Long, String>()
-    private val accountNames = accounts.mapValues { categoryNameKey(it.value.name) }
-    private val categoryNames = categories.mapValues { categoryNameKey(it.value.name) }
+    private val accountNames by lazy { accounts.mapValues { categoryNameKey(it.value.name) } }
+    private val categoryNames by lazy { categories.mapValues { categoryNameKey(it.value.name) } }
 
     fun filter(
         query: String,

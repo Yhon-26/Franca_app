@@ -25,7 +25,7 @@ import com.grafito.finanzas.receipts.BcpMailAlerts
 import com.grafito.finanzas.receipts.BcpMailParser
 import com.grafito.finanzas.receipts.BcpMailReviewActivity
 import com.grafito.finanzas.receipts.SharedReceiptReader
-import com.grafito.finanzas.ui.theme.HomePalette
+import com.grafito.finanzas.ui.theme.FrancaLightColors
 import java.io.File
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -67,7 +67,7 @@ class BcpReceiptTest {
             assertNotNull(runBlocking { inbox.findPending(payment.id) })
             val save = compose.onNodeWithText("Guardar gasto").assertIsDisplayed().assertIsEnabled()
             val pixels = save.captureToImage().toPixelMap()
-            assertEquals(HomePalette.Blue, pixels[pixels.width / 8, pixels.height / 2])
+            assertEquals(FrancaLightColors.primary, pixels[pixels.width / 8, pixels.height / 2])
             val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
             try {
                 File(app.getExternalFilesDir(null), "franca-revision-bcp.png").outputStream().use {
@@ -109,7 +109,7 @@ class BcpReceiptTest {
             assertEquals(originalImportance ?: NotificationManager.IMPORTANCE_HIGH, manager.getNotificationChannel(channel).importance)
             assertEquals("Pago BCP · S/ 12.50", alert.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
             assertEquals("Registrar", alert.actions.single().title.toString())
-            assertEquals(app.getColor(R.color.franca_mint), alert.color)
+            assertEquals(app.getColor(R.color.franca_brand_blue), alert.color)
             assertEquals(Notification.VISIBILITY_PRIVATE, alert.visibility)
             assertEquals("Tienes un gasto por revisar", alert.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
             assertTrue(alert.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)

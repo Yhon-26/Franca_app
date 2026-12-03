@@ -71,7 +71,7 @@ class MigrationTest {
         fun openRoom() = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
             .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
             .addMigrations(FinanceDatabase.MIGRATION_1_2, FinanceDatabase.MIGRATION_2_3, FinanceDatabase.MIGRATION_3_4,
-                FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7).build()
+                FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7, FinanceDatabase.MIGRATION_7_8).build()
         val migrated = openRoom()
         try {
             migrated.openHelper.writableDatabase.apply {

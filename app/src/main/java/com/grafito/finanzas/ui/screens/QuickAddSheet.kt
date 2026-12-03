@@ -1,13 +1,18 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,6 +26,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -58,20 +67,9 @@ import com.grafito.finanzas.model.suggestCategory
 import com.grafito.finanzas.ui.components.categoryIcon
 import com.grafito.finanzas.ui.components.FrancaCue
 import com.grafito.finanzas.ui.components.LocalFrancaSounds
-import com.grafito.finanzas.ui.theme.HomePalette
 import kotlinx.coroutines.flow.first
 
 private enum class RegisterPicker { ACCOUNT, CATEGORY }
-
-private val registerColors = HomePalette.scheme.copy(
-    primaryContainer = HomePalette.NavSelection,
-    onPrimaryContainer = HomePalette.Navy,
-    secondaryContainer = HomePalette.NavSelection,
-    onSecondaryContainer = HomePalette.Navy,
-    surfaceContainer = HomePalette.Background,
-    surfaceContainerHigh = HomePalette.Background,
-    surfaceTint = HomePalette.Blue
-)
 
 private val amountCharacters = Regex("[0-9.,]*")
 
@@ -116,6 +114,11 @@ fun QuickAddSheet(
         if (editing != null || categoryId != null) null
         else suggestCategory(data.transactions, categories, type, cents)
     }
+    val frequent = remember(data.transactions, categories, type) {
+        val counts = data.transactions.asSequence().filter { it.type == type }
+            .mapNotNull { it.categoryId }.groupingBy { it }.eachCount()
+        categories.filter { it.id in counts }.sortedByDescending { counts.getValue(it.id) }.take(4)
+    }
     val canAddFavorite = !favoriteOnly && editing == null && sourceShortcut == null && type == EntryType.EXPENSE
     val title = when {
         editing != null -> "Editar movimiento"
@@ -132,177 +135,193 @@ fun QuickAddSheet(
     }
     val playSound = LocalFrancaSounds.current
 
-    MaterialTheme(colorScheme = registerColors) {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            containerColor = HomePalette.Background,
-            scrimColor = HomePalette.Navy.copy(alpha = 0.28f),
-            dragHandle = { RegisterSheetHandle() }
-        ) {
-            val focus = LocalFocusManager.current
-            val keyboard = LocalSoftwareKeyboardController.current
-            LaunchedEffect(sheetState, amountEditable) {
-                snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
-                if (amountEditable && picker == null && !confirmDeletion && !saving) {
-                    amountFocus.requestFocus()
-                    keyboard?.show()
-                }
-            }
-
-            fun openPicker(next: RegisterPicker) {
-                playSound(FrancaCue.TAP)
-                focus.clearFocus()
-                keyboard?.hide()
-                picker = next
-            }
-
-            val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-            val sheetHeight = if (keyboardOpen) Modifier else Modifier.fillMaxHeight(0.72f)
-            Column(Modifier.fillMaxWidth().then(sheetHeight).imePadding()) {
-                RegisterHeader(title, "Cerrar registro", onDismiss, enabled = !saving)
-                Column(
-                    Modifier.weight(1f, fill = !keyboardOpen).fillMaxWidth().verticalScroll(rememberScrollState())
-                        .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (!favoriteOnly) {
-                        MovementTypes(type, enabled = !saving) { next ->
-                            if (type != next) {
-                                playSound(FrancaCue.TAP)
-                                type = next
-                                categoryId = null
-                            }
-                        }
-                    }
-                    RegisterAmount(amount, { input -> if (input.length <= 12 && amountCharacters.matches(input)) amount = input },
-                        amountFocus, invalid = amount.isNotBlank() && cents == null, enabled = !saving,
-                        editable = amountEditable, onEdit = { amountEditable = true })
-                    RegisterRow(
-                        title = when {
-                            account == null -> "Elegir cuenta"
-                            type == EntryType.INCOME -> "A ${account.name}"
-                            else -> "Desde ${account.name}"
-                        },
-                        icon = Icons.Outlined.AccountBalanceWallet,
-                        actionLabel = "Elegir cuenta",
-                        enabled = !saving && data.accounts.isNotEmpty(),
-                        onClick = { openPicker(RegisterPicker.ACCOUNT) }
-                    )
-                    RegisterCategoryField(
-                        category = category,
-                        enabled = !saving,
-                        onClick = { openPicker(RegisterPicker.CATEGORY) }
-                    )
-                    if (suggestion != null) {
-                        SuggestionChip(
-                            onClick = { categoryId = suggestion.id }, enabled = !saving,
-                            label = { Text("Sugerida · ${suggestion.name}") },
-                            icon = { Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp)) }
-                        )
-                    }
-                    if (sourceShortcut != null) {
-                        ShortcutDetails(note, { note = it.take(160) }, detailsOpen, enabled = !saving) {
-                            detailsOpen = !detailsOpen
-                        }
-                    } else if (!favoriteOnly) {
-                        RegisterRow(
-                            title = "Más detalles",
-                            icon = Icons.AutoMirrored.Outlined.Notes,
-                            description = if (canAddFavorite) "Nota y Guardar como atajo" else "Nota",
-                            expanded = detailsOpen,
-                            enabled = !saving,
-                            onClick = { detailsOpen = !detailsOpen }
-                        )
-                    }
-                    if (sourceShortcut == null && (favoriteOnly || detailsOpen)) {
-                        OutlinedTextField(
-                            value = note,
-                            onValueChange = { note = it.take(if (favoriteOnly) 35 else 160) },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text(if (favoriteOnly) "Nombre del atajo (opcional)" else "Nota (opcional)") },
-                            placeholder = { Text("Ej.: pasaje, desayuno, mercado") },
-                            singleLine = true,
-                            enabled = !saving,
-                            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = HomePalette.Paper,
-                                unfocusedContainerColor = HomePalette.Paper)
-                        )
-                        if (canAddFavorite) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Guardar como atajo", style = MaterialTheme.typography.titleSmall)
-                                    Text("Para reutilizar los datos de este gasto", style = MaterialTheme.typography.bodySmall,
-                                        color = HomePalette.Muted)
-                                }
-                                Switch(checked = addFavorite, onCheckedChange = { addFavorite = it }, enabled = !saving,
-                                    modifier = Modifier.semantics { contentDescription = "Guardar como atajo" })
-                            }
-                        }
-                    }
-                    if (editing != null) {
-                        TextButton(onClick = { focus.clearFocus(); keyboard?.hide(); confirmDeletion = true },
-                            enabled = !saving, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = HomePalette.Expense)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Eliminar movimiento", color = HomePalette.Expense)
-                        }
-                    }
-                }
-                HorizontalDivider(color = HomePalette.Line)
-                Button(
-                    onClick = {
-                        if (cents != null && account != null) {
-                            onSave(editing, type, cents, account.id, category?.id, note, addFavorite && canAddFavorite)
-                        }
-                    },
-                    enabled = cents != null && account != null && !saving,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp),
-                    shape = MaterialTheme.shapes.medium
-                ) { Text(saveLabel) }
+    ModalBottomSheet(
+        onDismissRequest = { if (picker == null) onDismiss() else picker = null },
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
+        dragHandle = { RegisterSheetHandle() }
+    ) {
+        val focus = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        LaunchedEffect(sheetState, amountEditable) {
+            snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
+            if (amountEditable && picker == null && !confirmDeletion && !saving) {
+                amountFocus.requestFocus()
+                keyboard?.show()
             }
         }
 
+        fun openPicker(next: RegisterPicker) {
+            playSound(FrancaCue.TAP)
+            focus.clearFocus()
+            keyboard?.hide()
+            picker = next
+        }
+
+        BackHandler(enabled = picker != null) {
+            focus.clearFocus()
+            keyboard?.hide()
+            picker = null
+        }
+        val panel = Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding()
         when (picker) {
-            RegisterPicker.ACCOUNT -> RegisterAccountSheet(data.accounts, account?.id, onDismiss = { picker = null }) { id ->
-                accountId = id
-                picker = null
+            RegisterPicker.ACCOUNT -> {
+                RegisterAccountPicker(data.accounts, account?.id, onDismiss = { picker = null },
+                    modifier = panel, onSelect = { id -> accountId = id; picker = null })
+                return@ModalBottomSheet
             }
-            RegisterPicker.CATEGORY -> RegisterCategorySheet(categories, categoryId,
-                onSelect = { categoryId = it; picker = null }, onDismiss = { picker = null }, suggestion = suggestion,
-                registrationContext = "Registrar · ${if (type == EntryType.INCOME) "Ingreso" else "Gasto"}")
+            RegisterPicker.CATEGORY -> {
+                RegisterCategoryPicker(categories, categoryId,
+                    registrationContext = "Registrar · ${if (type == EntryType.INCOME) "Ingreso" else "Gasto"}",
+                    onSelect = { categoryId = it; picker = null }, onDismiss = { picker = null },
+                    suggestion = suggestion, modifier = panel)
+                return@ModalBottomSheet
+            }
             null -> Unit
         }
-        if (confirmDeletion && editing != null) {
-            AlertDialog(
-                onDismissRequest = { confirmDeletion = false },
-                title = { Text("Eliminar movimiento") },
-                text = { Text("Puedes deshacer esta acción durante unos segundos.") },
-                confirmButton = {
-                    TextButton(onClick = { confirmDeletion = false; onDelete(editing) }) {
-                        Text("Eliminar", color = HomePalette.Expense)
+        Column(panel) {
+            RegisterHeader(title, stringResource(R.string.register_cerrar_registro), onDismiss, enabled = !saving)
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!favoriteOnly) {
+                    MovementTypes(type, enabled = !saving) { next ->
+                        if (type != next) {
+                            playSound(FrancaCue.TAP)
+                            type = next
+                            categoryId = null
+                        }
+                    }
+                }
+                RegisterAmount(amount, { input -> if (input.length <= 12 && amountCharacters.matches(input)) amount = input },
+                    amountFocus, invalid = amount.isNotBlank() && cents == null, enabled = !saving,
+                    editable = amountEditable, onEdit = { amountEditable = true })
+                RegisterRow(
+                    title = when {
+                        account == null -> "Elegir cuenta"
+                        type == EntryType.INCOME -> "A ${account.name}"
+                        else -> "Desde ${account.name}"
+                    },
+                    icon = Icons.Outlined.AccountBalanceWallet,
+                    actionLabel = "Elegir cuenta",
+                    enabled = !saving && data.accounts.isNotEmpty(),
+                    onClick = { openPicker(RegisterPicker.ACCOUNT) }
+                )
+                RegisterCategoryField(
+                    category = category,
+                    enabled = !saving,
+                    onClick = { openPicker(RegisterPicker.CATEGORY) }
+                )
+                if (sourceShortcut == null && (suggestion != null || frequent.isNotEmpty())) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (suggestion != null) {
+                            item(key = "suggested") {
+                                SuggestionChip(
+                                    onClick = { categoryId = suggestion.id }, enabled = !saving,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    label = { Text("Sugerida · ${suggestion.name}") },
+                                    icon = { Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp)) }
+                                )
+                            }
+                        }
+                        items(frequent.filter { it.id != suggestion?.id }, key = { it.id }) { item ->
+                            FilterChip(selected = categoryId == item.id, onClick = { categoryId = item.id },
+                                enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
+                                label = { Text(item.name) },
+                                leadingIcon = { Icon(categoryIcon(item), null, Modifier.size(16.dp)) })
+                        }
+                    }
+                }
+                if (sourceShortcut != null) {
+                    ShortcutDetails(note, { note = it.take(160) }, detailsOpen, enabled = !saving) {
+                        detailsOpen = !detailsOpen
+                    }
+                } else if (!favoriteOnly) {
+                    RegisterRow(
+                        title = stringResource(if (detailsOpen) R.string.register_hide_note else R.string.register_add_note),
+                        icon = Icons.AutoMirrored.Outlined.Notes,
+                        description = null,
+                        expanded = detailsOpen,
+                        enabled = !saving,
+                        onClick = { detailsOpen = !detailsOpen }
+                    )
+                }
+                if (sourceShortcut == null && (favoriteOnly || detailsOpen)) {
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it.take(if (favoriteOnly) 35 else 160) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (favoriteOnly) "Nombre del atajo (opcional)" else "Nota (opcional)") },
+                        placeholder = { Text(stringResource(R.string.register_ej_pasaje_desayuno_mercado)) },
+                        singleLine = true,
+                        enabled = !saving,
+                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface)
+                    )
+                }
+                if (canAddFavorite) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = addFavorite, enabled = !saving, role = Role.Switch) { addFavorite = it },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(stringResource(R.string.register_guardar_como_atajo), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Switch(checked = addFavorite, onCheckedChange = null, enabled = !saving)
+                    }
+                }
+                if (editing != null) {
+                    TextButton(onClick = { focus.clearFocus(); keyboard?.hide(); confirmDeletion = true },
+                        enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.register_eliminar_movimiento), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Button(
+                onClick = {
+                    if (cents != null && account != null) {
+                        onSave(editing, type, cents, account.id, category?.id, note, addFavorite && canAddFavorite)
                     }
                 },
-                dismissButton = { TextButton(onClick = { confirmDeletion = false }) { Text("Cancelar") } }
-            )
+                enabled = cents != null && account != null && !saving,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp),
+                shape = MaterialTheme.shapes.medium
+            ) { Text(saveLabel) }
         }
+    }
+
+    if (confirmDeletion && editing != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDeletion = false },
+            title = { Text(stringResource(R.string.register_eliminar_movimiento)) },
+            text = { Text(stringResource(R.string.register_puedes_deshacer_esta_accion_durante_unos_segundos)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDeletion = false; onDelete(editing) }) {
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeletion = false }) { Text(stringResource(R.string.action_cancel)) } }
+        )
     }
 }
 
 @Composable
 internal fun RegisterSheetHandle() {
     Box(Modifier.padding(top = 9.dp, bottom = 8.dp).size(width = 34.dp, height = 4.dp)
-        .background(HomePalette.NavIcon, CircleShape))
+        .background(MaterialTheme.colorScheme.inverseOnSurface, CircleShape))
 }
 
 @Composable
 private fun RegisterHeader(title: String, closeLabel: String, onClose: () -> Unit, enabled: Boolean = true) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = HomePalette.Navy)
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
         IconButton(onClick = onClose, enabled = enabled) {
-            Box(Modifier.size(38.dp).background(HomePalette.Paper, MaterialTheme.shapes.small),
+            Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small),
                 contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Close, closeLabel, tint = HomePalette.Navy, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.Close, closeLabel, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -310,13 +329,13 @@ private fun RegisterHeader(title: String, closeLabel: String, onClose: () -> Uni
 
 @Composable
 private fun MovementTypes(type: String, enabled: Boolean, onSelect: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(HomePalette.NavSelection, CircleShape).padding(3.dp).selectableGroup()) {
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer, CircleShape).padding(3.dp).selectableGroup()) {
         listOf(EntryType.EXPENSE to "Gasto", EntryType.INCOME to "Ingreso").forEach { (value, label) ->
             val selected = type == value
-            val color = if (selected) Color.White else HomePalette.Navy
+            val color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
             Row(
                 Modifier.weight(1f).heightIn(min = 40.dp).clip(CircleShape)
-                    .background(if (selected) HomePalette.Blue else Color.Transparent)
+                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(value) })
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -332,23 +351,23 @@ private fun MovementTypes(type: String, enabled: Boolean, onSelect: (String) -> 
 @Composable
 private fun RegisterAmount(amount: String, onChange: (String) -> Unit, focus: FocusRequester, invalid: Boolean, enabled: Boolean,
                            editable: Boolean, onEdit: () -> Unit) {
-    val amountStyle = MaterialTheme.typography.displayMedium.copy(color = HomePalette.Ink)
+    val amountStyle = MaterialTheme.typography.displayMedium.copy(color = MaterialTheme.colorScheme.onSurface)
     val currencyStyle = MaterialTheme.typography.titleLarge
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 3.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Monto", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = HomePalette.Muted)
+            Text(stringResource(R.string.register_monto), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!editable) {
                 TextButton(onClick = onEdit, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp)) {
                     Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text("Editar")
+                    Text(stringResource(R.string.register_editar))
                 }
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val measurer = rememberTextMeasurer()
-            val displayAmount = amount.ifEmpty { "0.00" }
+            val displayAmount = GroupedRegisterAmount.filter(AnnotatedString(amount.ifEmpty { "0.00" })).text.text
             val prefixWidth = with(LocalDensity.current) { 8.dp.roundToPx() } +
                 measurer.measure("S/", currencyStyle, softWrap = false).size.width
             val availableWidth = constraints.maxWidth - prefixWidth
@@ -363,14 +382,15 @@ private fun RegisterAmount(amount: String, onChange: (String) -> Unit, focus: Fo
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
                     .semantics { contentDescription = "Monto" },
                 enabled = enabled, readOnly = !editable, singleLine = true, textStyle = textStyle,
+                visualTransformation = GroupedRegisterAmount,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                cursorBrush = SolidColor(HomePalette.Blue),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 decorationBox = { field ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 53.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("S/", color = HomePalette.Navy, style = currencyStyle)
+                        Text(stringResource(R.string.register_s), color = MaterialTheme.colorScheme.onPrimaryContainer, style = currencyStyle)
                         Box(Modifier.weight(1f)) {
-                            if (amount.isEmpty()) Text(displayAmount, style = textStyle, color = HomePalette.Muted)
+                            if (amount.isEmpty()) Text(displayAmount, style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             field()
                         }
                     }
@@ -378,40 +398,40 @@ private fun RegisterAmount(amount: String, onChange: (String) -> Unit, focus: Fo
             )
         }
         val dividerColor = when {
-            invalid -> HomePalette.Expense
-            focused && editable -> HomePalette.Blue
-            else -> HomePalette.Line
+            invalid -> MaterialTheme.colorScheme.error
+            focused && editable -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.outlineVariant
         }
         HorizontalDivider(thickness = if (focused && editable) 2.dp else 1.dp, color = dividerColor)
         if (invalid) {
-            Text("Escribe un monto mayor que cero, con hasta dos decimales.", Modifier.padding(top = 4.dp),
-                color = HomePalette.Expense, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.register_escribe_un_monto_mayor_que_cero_con_hasta), Modifier.padding(top = 4.dp),
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
 @Composable
 private fun ShortcutDetails(note: String, onNoteChange: (String) -> Unit, expanded: Boolean, enabled: Boolean, onToggle: () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = HomePalette.Paper,
-        border = BorderStroke(1.dp, HomePalette.Line)) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column {
-            RegisterRow(title = "Más detalles", icon = Icons.AutoMirrored.Outlined.Notes, enabled = enabled,
+            RegisterRow(title = stringResource(if (expanded) R.string.register_hide_note else R.string.register_add_note), icon = Icons.AutoMirrored.Outlined.Notes, enabled = enabled,
                 description = "Nota y Guardar como atajo", expanded = expanded, framed = false, onClick = onToggle)
             if (expanded) {
-                HorizontalDivider(color = HomePalette.Line)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Nota", color = HomePalette.Navy, style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.register_nota), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
                     BasicTextField(note, onNoteChange, Modifier.weight(1f).semantics { contentDescription = "Nota" },
                         enabled = enabled, singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = HomePalette.Muted, textAlign = TextAlign.End),
-                        cursorBrush = SolidColor(HomePalette.Blue))
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary))
                 }
-                HorizontalDivider(color = HomePalette.Line)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Guardar como atajo", Modifier.weight(1f), color = HomePalette.Navy, style = MaterialTheme.typography.titleSmall)
-                    Text("Ya es un atajo", color = HomePalette.Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.register_guardar_como_atajo), Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.register_ya_es_un_atajo), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -459,21 +479,21 @@ private fun RegisterRow(
             role = Role.Button
             if (actionLabel != null) onClick(label = actionLabel, action = null)
         },
-        shape = MaterialTheme.shapes.small, color = HomePalette.Paper,
-        border = if (framed) BorderStroke(1.dp, HomePalette.Line) else null
+        shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface,
+        border = if (framed) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
     ) {
         Row(Modifier.heightIn(min = 49.dp).padding(horizontal = 11.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(32.dp).background(HomePalette.NavSelection, MaterialTheme.shapes.extraSmall),
+            Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.extraSmall),
                 contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = HomePalette.Blue, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(title, color = HomePalette.Navy, style = MaterialTheme.typography.titleSmall)
-                if (description != null) Text(description, color = HomePalette.Muted, style = MaterialTheme.typography.bodySmall)
+                Text(title, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
+                if (description != null) Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             if (value != null) {
-                Text(value, Modifier.widthIn(max = 124.dp), color = HomePalette.Muted,
+                Text(value, Modifier.widthIn(max = 124.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val arrow = when (expanded) {
@@ -481,7 +501,7 @@ private fun RegisterRow(
                 false -> Icons.Outlined.ExpandMore
                 null -> Icons.AutoMirrored.Outlined.KeyboardArrowRight
             }
-            Icon(arrow, contentDescription = null, tint = HomePalette.Muted, modifier = Modifier.size(20.dp))
+            Icon(arrow, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -496,25 +516,58 @@ internal fun RegisterAccountSheet(
     onSelect: (Long) -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = HomePalette.Background) {
-        Column(Modifier.fillMaxWidth()) {
-            RegisterHeader(title, "Cerrar cuentas", onDismiss)
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).selectableGroup(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(accounts, key = { it.id }) { account ->
-                    val selected = account.id == selectedId
-                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(MaterialTheme.shapes.small)
-                        .background(if (selected) HomePalette.NavSelection else HomePalette.Paper)
-                        .selectable(selected, role = Role.RadioButton, onClick = { onSelect(account.id) })
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Outlined.AccountBalanceWallet, null, tint = HomePalette.Blue, modifier = Modifier.size(20.dp))
-                        Text(account.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        if (selected) Icon(Icons.Outlined.Check, null, tint = HomePalette.Blue, modifier = Modifier.size(20.dp))
-                    }
+        containerColor = MaterialTheme.colorScheme.background) {
+        RegisterAccountPicker(accounts, selectedId, onDismiss, title = title, onSelect = onSelect)
+    }
+}
+
+@Composable
+private fun RegisterAccountPicker(
+    accounts: List<AccountEntity>, selectedId: Long?, onDismiss: () -> Unit,
+    modifier: Modifier = Modifier, title: String = "Elegir cuenta", onSelect: (Long) -> Unit
+) {
+    Column(modifier.fillMaxWidth()) {
+        RegisterHeader(title, stringResource(R.string.register_cerrar_cuentas), onDismiss)
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).selectableGroup(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(accounts, key = { it.id }) { account ->
+                val selected = account.id == selectedId
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(MaterialTheme.shapes.small)
+                    .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+                    .selectable(selected, role = Role.RadioButton, onClick = { onSelect(account.id) })
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Outlined.AccountBalanceWallet, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Text(account.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    if (selected) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 }
             }
         }
+    }
+}
+
+internal object GroupedRegisterAmount : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val original = text.text
+        val integerEnd = original.indexOfFirst { it == '.' || it == ',' }.let { if (it < 0) original.length else it }
+        val forward = IntArray(original.length + 1)
+        val display = buildString {
+            original.forEachIndexed { index, char ->
+                if (index in 1 until integerEnd && (integerEnd - index) % 3 == 0) append(' ')
+                forward[index] = length
+                append(char)
+            }
+            forward[original.length] = length
+        }
+        return TransformedText(AnnotatedString(display),
+            object : OffsetMapping {
+                override fun originalToTransformed(offset: Int): Int = forward[offset]
+                override fun transformedToOriginal(offset: Int): Int {
+                    val index = forward.binarySearch(offset)
+                    return if (index >= 0) index else -index - 1
+                }
+            }
+        )
     }
 }

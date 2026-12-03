@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,7 +22,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.grafito.finanzas.data.AccountEntity
 import com.grafito.finanzas.model.Money
-import com.grafito.finanzas.ui.theme.HomePalette
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,15 +47,15 @@ internal fun TransferSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !saving }),
-        containerColor = HomePalette.Background, dragHandle = { RegisterSheetHandle() }
+        containerColor = MaterialTheme.colorScheme.background, dragHandle = { RegisterSheetHandle() }
     ) {
         val sheetFocus = LocalFocusManager.current
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Transferir dinero", Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge, color = HomePalette.Navy)
+                Text(stringResource(R.string.transfer_transferir_dinero), Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 IconButton(onClick = onDismiss, enabled = !saving) {
-                    Icon(Icons.Outlined.Close, "Cerrar transferencia")
+                    Icon(Icons.Outlined.Close, stringResource(R.string.transfer_cerrar_transferencia))
                 }
             }
             Column(
@@ -70,16 +71,16 @@ internal fun TransferSheet(
                     picker = PaymentAccountField.DESTINATION
                 }
                 OutlinedTextField(value = amount, onValueChange = { amount = it.take(12); failed = false },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("Monto S/") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.transfer_monto_s)) }, singleLine = true,
                     isError = amount.isNotBlank() && cents == null, enabled = !saving,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(value = note, onValueChange = { note = it.take(160) }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Nota (opcional)") }, singleLine = true, enabled = !saving)
+                    label = { Text(stringResource(R.string.field_optional_note)) }, singleLine = true, enabled = !saving)
             }
-            if (failed) Text("No se pudo guardar. Revisa las cuentas e inténtalo de nuevo.",
+            if (failed) Text(stringResource(R.string.transfer_no_se_pudo_guardar_revisa_las_cuentas_e),
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.error)
-            HorizontalDivider(color = HomePalette.Line)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Button(
                 enabled = !saving && cents != null && from != null && to != null,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp),

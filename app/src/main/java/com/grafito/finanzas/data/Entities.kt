@@ -68,3 +68,6 @@ data class FavoriteEntity(
     ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["defaultAccountId"], onDelete = ForeignKey.SET_NULL)
 ])
 data class SettingsEntity(@PrimaryKey val id: Int = 1, val defaultAccountId: Long? = null)
+
+@Entity(tableName = "monthly_budgets")
+data class MonthlyBudgetEntity(@PrimaryKey val month: String, val amountCents: Long)

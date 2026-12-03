@@ -7,6 +7,11 @@ import com.grafito.finanzas.data.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.withContext
+import java.time.YearMonth
+import java.time.ZoneId
 
 /** Una única fuente de verdad reactiva para las pantallas del MVP. */
 data class FinanceState(
@@ -15,7 +20,17 @@ data class FinanceState(
     val categories: List<CategoryEntity> = emptyList(),
     val favorites: List<FavoriteEntity> = emptyList(),
     val isLoaded: Boolean = false,
-    val defaultAccountId: Long? = null
+    val defaultAccountId: Long? = null,
+    val balances: Map<Long, Long> = emptyMap(),
+    val homeMonth: YearMonth? = null,
+    val homeZone: ZoneId? = null,
+    val homeIncome: Long = 0,
+    val homeExpenses: Long = 0
+)
+
+private data class LedgerOverview(
+    val accounts: List<AccountEntity>, val entries: List<TransactionEntity>,
+    val balances: Map<Long, Long>, val month: YearMonth, val zone: ZoneId, val totals: MonthlyTotals
 )
 
 class FinanceViewModel(application: Application) : AndroidViewModel(application) {
@@ -35,10 +50,27 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope, SharingStarted.Eagerly, null
     )
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val state = refresh.flatMapLatest { combine(dao.accounts(), dao.transactions(), dao.categories(), dao.favorites(), dao.settings()) { accounts, entries, categories, favorites, settings ->
-        FinanceState(accounts, entries, categories, favorites, defaultAccountId = settings?.defaultAccountId ?: accounts.firstOrNull()?.id)
-    }.catch { loadError.value = true } }.combine(initialized) { data, ready -> data.copy(isLoaded = ready) }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val state = refresh.flatMapLatest {
+        val ledger = combine(dao.accounts(), dao.transactions()) { accounts, entries ->
+            withContext(Dispatchers.Default) {
+                val zone = ZoneId.systemDefault()
+                val month = YearMonth.now(zone)
+                LedgerOverview(
+                    accounts, entries, FinanceMath.accountBalances(accounts, entries), month, zone,
+                    FinanceMath.monthlyTotals(entries, FinanceMath.monthRange(month, zone))
+                )
+            }
+        }
+        combine(ledger, dao.categories(), dao.favorites(), dao.settings()) { current, categories, favorites, settings ->
+            FinanceState(
+                current.accounts, current.entries, categories, favorites,
+                defaultAccountId = settings?.defaultAccountId ?: current.accounts.firstOrNull()?.id,
+                balances = current.balances, homeMonth = current.month, homeZone = current.zone,
+                homeIncome = current.totals.income, homeExpenses = current.totals.expenses
+            )
+        }.catch { loadError.value = true }
+    }.combine(initialized) { data, ready -> data.copy(isLoaded = ready) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FinanceState())
 
     init { retryInitialization() }

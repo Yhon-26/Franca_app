@@ -1,5 +1,7 @@
 package com.grafito.finanzas.receipts
 
+import com.grafito.finanzas.R
+import androidx.compose.ui.res.stringResource
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
@@ -27,7 +29,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -50,8 +51,8 @@ import com.grafito.finanzas.ui.screens.RegisterAccountSheet
 import com.grafito.finanzas.ui.screens.RegisterCategoryField
 import com.grafito.finanzas.ui.screens.RegisterPaymentAccountField
 import com.grafito.finanzas.ui.screens.RegisterCategorySheet
-import com.grafito.finanzas.ui.theme.GrafitoTheme
-import com.grafito.finanzas.ui.theme.HomePalette
+import com.grafito.finanzas.ui.components.FrancaProtectedContent
+import com.grafito.finanzas.ui.theme.FrancaWindowTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,7 +66,6 @@ open class BcpReceiptActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
         model.receive(intent, gmailReview)
         setContent {
             ProvideFrancaSounds {
@@ -82,31 +82,33 @@ open class BcpReceiptActivity : ComponentActivity() {
                     }
                     if (state == ReceiptReview.Dismissed) finish()
                 }
-                GrafitoTheme(colorScheme = HomePalette.panelScheme) {
-                    Scaffold(containerColor = HomePalette.Background, contentColor = HomePalette.Navy) { padding ->
-                        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
-                            val title = if (gmailReview) "Pago BCP detectado" else "Constancia BCP"
-                            when (val review = state) {
-                                is ReceiptReview.Ready -> ReceiptForm(
-                                    title, review, accounts, categories, ::finish, model::discard, model::save
-                                )
-                                else -> Column(
-                                    Modifier.widthIn(max = 620.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    ScreenTitle(title)
-                                    when (review) {
-                                        ReceiptReview.Reading -> {
-                                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                                            Text("Leyendo la constancia…")
-                                            OutlinedButton(onClick = ::finish) { Text("Cancelar") }
+                FrancaWindowTheme(window) {
+                    FrancaProtectedContent(this@BcpReceiptActivity) {
+                        Scaffold(containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) { padding ->
+                            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
+                                val title = if (gmailReview) "Pago BCP detectado" else "Constancia BCP"
+                                when (val review = state) {
+                                    is ReceiptReview.Ready -> ReceiptForm(
+                                        title, review, accounts, categories, ::finish, model::discard, model::save
+                                    )
+                                    else -> Column(
+                                        Modifier.widthIn(max = 620.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        ScreenTitle(title)
+                                        when (review) {
+                                            ReceiptReview.Reading -> {
+                                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                                Text(stringResource(R.string.bcp_leyendo_la_constancia))
+                                                OutlinedButton(onClick = ::finish) { Text(stringResource(R.string.action_cancel)) }
+                                            }
+                                            ReceiptReview.Unreadable -> ReceiptMessage("No pudimos abrir la constancia. Vuelve a compartirla desde BCP.", ::finish)
+                                            ReceiptReview.Duplicate -> ReceiptMessage("Esta constancia ya está registrada en Franca.", ::finish)
+                                            ReceiptReview.Unavailable -> ReceiptMessage("Este aviso ya no está pendiente o no pudo abrirse.", ::finish)
+                                            ReceiptReview.Saved -> Text(stringResource(R.string.bcp_movimiento_guardado))
+                                            ReceiptReview.Dismissed -> Text(stringResource(R.string.bcp_aviso_descartado))
+                                            is ReceiptReview.Ready -> Unit
                                         }
-                                        ReceiptReview.Unreadable -> ReceiptMessage("No pudimos abrir la constancia. Vuelve a compartirla desde BCP.", ::finish)
-                                        ReceiptReview.Duplicate -> ReceiptMessage("Esta constancia ya está registrada en Franca.", ::finish)
-                                        ReceiptReview.Unavailable -> ReceiptMessage("Este aviso ya no está pendiente o no pudo abrirse.", ::finish)
-                                        ReceiptReview.Saved -> Text("Movimiento guardado.")
-                                        ReceiptReview.Dismissed -> Text("Aviso descartado.")
-                                        is ReceiptReview.Ready -> Unit
                                     }
                                 }
                             }
@@ -218,7 +220,7 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
 @Composable
 private fun ReceiptMessage(message: String, onClose: () -> Unit) {
     Text(message)
-    OutlinedButton(onClick = onClose) { Text("Volver") }
+    OutlinedButton(onClick = onClose) { Text(stringResource(R.string.bcp_volver)) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -268,33 +270,33 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ScreenTitle(title)
-            Text("Comprueba el monto y elige cómo registrarlo.", color = HomePalette.Muted, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.yape_comprueba_el_monto_y_elige_como_registrarlo), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             if (review.mail == null && review.receipt.operationFingerprint == null) {
-                Text("Para detectar duplicados de Gmail hacen falta la fecha y el número de operación BCP. Revisa el historial antes de guardar.",
+                Text(stringResource(R.string.bcp_para_detectar_duplicados_de_gmail_hacen_falta_la),
                     style = MaterialTheme.typography.bodySmall)
             }
             OutlinedCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.outlinedCardColors(containerColor = HomePalette.Paper, contentColor = HomePalette.Navy),
-                border = BorderStroke(1.dp, HomePalette.Line)
+                colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (review.receipt.suggestedCents == null) {
-                        Text("Escribe el importe en soles.", style = MaterialTheme.typography.bodySmall, color = HomePalette.Muted)
+                        Text(stringResource(R.string.bcp_escribe_el_importe_en_soles), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     OutlinedTextField(value = amount, onValueChange = { amount = it.take(12) }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Importe en soles") }, singleLine = true, enabled = !review.saving,
+                        label = { Text(stringResource(R.string.bcp_importe_en_soles)) }, singleLine = true, enabled = !review.saving,
                         shape = MaterialTheme.shapes.medium,
                         textStyle = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                        prefix = { Text("S/ ", color = HomePalette.Muted) },
+                        prefix = { Text(stringResource(R.string.yape_s), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         isError = amount.isNotBlank() && cents == null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { finishEditing() }))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !transfer, onClick = { transfer = false }, enabled = !review.saving, label = { Text("Gasto") })
+                        FilterChip(selected = !transfer, onClick = { transfer = false }, enabled = !review.saving, label = { Text(stringResource(R.string.entry_expense)) })
                         FilterChip(selected = transfer, onClick = { transfer = true }, enabled = accounts.size >= 2 && !review.saving,
-                            label = { Text("Entre mis cuentas") })
+                            label = { Text(stringResource(R.string.yape_entre_mis_cuentas)) })
                     }
                     RegisterPaymentAccountField(PaymentAccountField.ORIGIN, from, !review.saving && accounts.isNotEmpty()) {
                         finishEditing()
@@ -317,13 +319,13 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
                         }
                     }
                     OutlinedTextField(value = note, onValueChange = { note = it.take(160) }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Concepto (opcional)") }, singleLine = true, enabled = !review.saving,
+                        label = { Text(stringResource(R.string.bcp_concepto_opcional)) }, singleLine = true, enabled = !review.saving,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { finishEditing() }))
                 }
             }
         }
-        HorizontalDivider(color = HomePalette.Line)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -346,13 +348,13 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
                 Text(if (review.saving) "Guardando…" else if (transfer) "Guardar transferencia" else "Guardar gasto")
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                TextButton(onClick = onClose, enabled = !review.saving) { Text("Cancelar") }
+                TextButton(onClick = onClose, enabled = !review.saving) { Text(stringResource(R.string.action_cancel)) }
                 if (review.mail != null) {
                     TextButton(
                         onClick = { finishEditing(); confirmDiscard = true },
                         enabled = !review.saving,
-                        colors = ButtonDefaults.textButtonColors(contentColor = HomePalette.Expense)
-                    ) { Text("Descartar aviso") }
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) { Text(stringResource(R.string.yape_descartar_aviso)) }
                 }
             }
         }
@@ -370,14 +372,14 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
     if (confirmDiscard && review.mail != null) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { Text("¿Descartar aviso?") },
-            text = { Text("Se quitará de los avisos pendientes sin guardar un movimiento.") },
+            title = { Text(stringResource(R.string.yape_descartar_aviso_2)) },
+            text = { Text(stringResource(R.string.yape_se_quitara_de_los_avisos_pendientes_sin_guardar)) },
             confirmButton = {
                 TextButton(onClick = { confirmDiscard = false; onDiscard() }, enabled = !review.saving) {
-                    Text("Descartar")
+                    Text(stringResource(R.string.yape_descartar))
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
     if (showCategories && review.mail != null && !transfer) {

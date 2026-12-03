@@ -7,4 +7,5 @@
     <string name="bcp_screen_service_label">Franca · Pagos BCP</string>
     <string name="bcp_screen_service_description">Lee los comprobantes de pagos enviados que Android permita consultar en Banca Móvil BCP. Prepara un aviso para que revises el monto, la cuenta y la categoría. Cada movimiento se guarda cuando lo confirmas en Franca.</string>
     <string name="brand_tagline">Cuentas claras, hogar firme</string>
+    <string name="splash_skip">Omitir animación</string>
 </resources>

@@ -1,6 +1,5 @@
 package com.grafito.finanzas
 
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation.ActivityResult
@@ -15,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
@@ -23,7 +23,7 @@ import com.grafito.finanzas.data.*
 import com.grafito.finanzas.model.FinanceMath
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.ui.screens.reportMonthLabel
-import com.grafito.finanzas.ui.theme.HomePalette
+import com.grafito.finanzas.ui.theme.FrancaLightColors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.*
@@ -57,10 +57,58 @@ class FinanceUiTest {
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
 
+    @Before
+    fun waitForInitialData() {
+        val balance = compose.onNodeWithText("Saldo total")
+        compose.waitUntil(10_000) { balance.isDisplayed() }
+    }
+
     private fun openRegisterWhenReady() {
         val register = compose.onNodeWithContentDescription("Registrar movimiento")
         compose.waitUntil(10_000) { register.isDisplayed() }
         register.performClick()
+    }
+
+    @Test fun darkAppearanceIsOptionalAndPersistsAcrossRecreation() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val preferences = UserPreferences(app)
+        val previous = runBlocking { preferences.darkAppearance.first() }
+
+        fun checkSystemBars(light: Boolean) = compose.runOnIdle {
+            val window = compose.activity.window
+            val insets = WindowCompat.getInsetsController(window, window.decorView)
+            assertEquals(light, insets.isAppearanceLightStatusBars)
+            assertEquals(light, insets.isAppearanceLightNavigationBars)
+        }
+
+        try {
+            runBlocking { preferences.setDarkAppearance(false) }
+            compose.onNodeWithContentDescription("Ajustes").performClick()
+            compose.onNodeWithText("Apariencia").performClick()
+            val light = compose.onNodeWithText("Claro")
+            val dark = compose.onNodeWithText("Oscuro")
+
+            light.assertIsSelected()
+            checkSystemBars(light = true)
+
+            dark.performClick()
+            compose.waitUntil(5_000) { runBlocking { preferences.darkAppearance.first() } }
+            dark.assertIsSelected()
+            checkSystemBars(light = false)
+
+            compose.activityRule.scenario.recreate()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasText("Oscuro") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
+            checkSystemBars(light = false)
+
+            light.performClick()
+            compose.waitUntil(5_000) { !runBlocking { preferences.darkAppearance.first() } }
+            light.assertIsSelected()
+            checkSystemBars(light = true)
+        } finally {
+            runBlocking { preferences.setDarkAppearance(previous) }
+        }
     }
 
     @Test fun interfaceSoundSettingSurvivesRecreation() {
@@ -118,7 +166,7 @@ class FinanceUiTest {
 
     @Test fun amountOnlyUsesDefaultAccountAndUndoRestoresBalance() {
         compose.onNodeWithText("Aún no tienes movimientos").assertIsDisplayed()
-        compose.onNodeWithText("Activa Yape en Ajustes para registrar tus pagos automáticamente.").assertIsDisplayed()
+        compose.onNodeWithText("Configurar Yape").assertIsDisplayed()
         openRegisterWhenReady()
         compose.onNodeWithText("Desde Yape").assertIsDisplayed()
         compose.onNodeWithText("Nota (opcional)").assertDoesNotExist()
@@ -157,7 +205,7 @@ class FinanceUiTest {
         compose.onNodeWithText("Opcional").assertIsDisplayed()
         compose.onNodeWithText("Categoría").performClick()
         compose.onNodeWithText("Ventas").performClick()
-        compose.onNodeWithText("Más detalles").performClick()
+        compose.onNodeWithText("Añadir nota").performScrollTo().performClick()
         compose.onNodeWithText("Nota (opcional)").performScrollTo().performTextInput("Pedido")
         compose.onNodeWithText("Guardar ingreso").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { runBlocking { repository.snapshot().transactions.size == 1 } }
@@ -266,11 +314,17 @@ class FinanceUiTest {
 
     @Test fun tabsRestoreScrollAndSettingsPageAcrossNavigationAndRecreation() {
         runBlocking {
-            repeat(18) { index ->
-                assertTrue(repository.addFavorite("Atajo de prueba ${index + 1}", 250, 2, null))
-            }
+            val initial = repository.snapshot()
+            val now = System.currentTimeMillis()
+            repository.restore(initial.copy(
+                transactions = List(5) { index ->
+                    TransactionEntity(index + 1L, EntryType.EXPENSE, 1250, 2, categoryId = 1,
+                        note = "Gasto de prueba ${index + 1}", occurredAt = now - index * 60_000L)
+                }
+            ))
         }
-        val recent = compose.onNodeWithText("Últimos movimientos")
+        compose.onNodeWithText("Ver saldos por cuenta").performClick()
+        val recent = compose.onNodeWithText("Gasto de prueba 5")
         val homeScroll = compose.onNode(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
                 hasAnyDescendant(hasText("Últimos movimientos"))
@@ -291,7 +345,7 @@ class FinanceUiTest {
         compose.onNodeWithText("Pagos recibidos y enviados").performClick()
         compose.onNodeWithText("Yape recibido").assertIsDisplayed()
         compose.onNodeWithContentDescription("Reportes").performClick().assertIsSelected()
-        compose.onNodeWithContentDescription("Ajustes").performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Ajustes").performClick()
         compose.onNodeWithText("Yape recibido").assertIsDisplayed()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Yape recibido").assertIsDisplayed()
@@ -301,7 +355,7 @@ class FinanceUiTest {
     }
 
     @Test fun navigationAndAmountDraftSurviveRecreation() {
-        for (tab in listOf("Movimientos", "Reportes", "Ajustes", "Inicio", "Cuentas")) {
+        for (tab in listOf("Movimientos", "Reportes", "Inicio", "Cuentas")) {
             val destination = compose.onNodeWithContentDescription(tab)
             destination.performClick().assertIsSelected()
             compose.onNode(hasText(tab) and hasAnyAncestor(hasContentDescription(tab)), useUnmergedTree = true)
@@ -320,7 +374,7 @@ class FinanceUiTest {
         assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
     }
 
-    @Test fun reportsTransitionHonorsMotionSettingAndShowsTheEmptyState() {
+    @Test fun reportsTabShowsItsFinalLayoutImmediatelyAndRendersTheEmptyState() {
         val heading = compose.onNode(hasText("Reportes") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
@@ -331,16 +385,12 @@ class FinanceUiTest {
             val enteringTop = heading.fetchSemanticsNode().boundsInWindow.top
             compose.mainClock.advanceTimeBy(250)
             val settledTop = heading.fetchSemanticsNode().boundsInWindow.top
-            if (ValueAnimator.areAnimatorsEnabled()) {
-                assertTrue("El título debe moverse hacia su posición final", enteringTop > settledTop + 1f)
-            } else {
-                assertEquals("Con animaciones desactivadas, el título debe aparecer en su destino",
-                    settledTop, enteringTop, 1f)
-            }
+            assertEquals("El título debe aparecer en su destino al cambiar de pestaña", settledTop, enteringTop, 1f)
         } finally {
             compose.mainClock.autoAdvance = true
         }
-        compose.onNodeWithText("Sin gastos en este mes").assertIsDisplayed()
+        val emptyState = compose.onNodeWithText("Sin gastos en este mes")
+        compose.waitUntil(10_000) { emptyState.isDisplayed() }
         compose.onNodeWithText("Los gastos de este periodo aparecerán aquí por categoría.").assertIsDisplayed()
     }
 
@@ -438,7 +488,7 @@ class FinanceUiTest {
         compose.waitUntil(10_000) { heading.isDisplayed() }
         compose.onNodeWithContentDescription("Movimientos").assertIsSelected()
         compose.onNodeWithText("Aún no tienes movimientos").assertIsDisplayed()
-        compose.onNodeWithText("Registrar movimiento").performClick()
+        openRegisterWhenReady()
         compose.onNodeWithText("Registrar").assertIsDisplayed()
         compose.onNodeWithContentDescription("Cerrar registro").performClick()
 
@@ -565,6 +615,53 @@ class FinanceUiTest {
         compose.onNodeWithText("Todos").assertIsSelected()
     }
 
+    @Test fun reportsSaveMonthlyBudgetAndKeepItInTheEncryptedExport() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val month = YearMonth.now(ZoneId.systemDefault()).toString()
+        runBlocking {
+            val initial = repository.snapshot()
+            repository.restore(initial.copy(transactions = listOf(
+                TransactionEntity(1, EntryType.EXPENSE, 1250, 1, categoryId = 1, note = "Pasaje"),
+                TransactionEntity(2, EntryType.INCOME, 12300, 2, categoryId = 2, note = "Venta")
+            ), favorites = listOf(FavoriteEntity(1, "Pasaje", 1250, 1, 1))))
+        }
+        val dashboard = compose.onNodeWithContentDescription("Usar atajo Pasaje")
+        compose.waitUntil(10_000) { dashboard.isDisplayed() }
+        capturePreview(app, "franca-inicio.png")
+
+        compose.onNodeWithContentDescription("Reportes").performClick()
+        val list = compose.onNode(hasScrollToIndexAction())
+        val balance = compose.onNodeWithText("Balance del mes")
+        compose.waitUntil(10_000) { balance.isDisplayed() }
+        list.performScrollToNode(hasText("Gastos por semana"))
+        compose.onNodeWithText("Gastos por semana").assertIsDisplayed()
+        list.performScrollToNode(hasText("Definir presupuesto"))
+        compose.onNodeWithText("Definir presupuesto").performClick()
+        compose.onNodeWithText("Límite de gasto (S/)").performTextInput("100")
+        compose.onNodeWithText("Guardar").performClick()
+        val editBudget = compose.onNodeWithText("Editar presupuesto")
+        compose.waitUntil(10_000) { editBudget.isDisplayed() }
+        val saved = runBlocking { repository.snapshot() }
+        assertEquals(listOf(MonthlyBudgetEntity(month, 10_000)), saved.budgets)
+        val password = "presupuesto-de-prueba".toCharArray()
+        val encrypted = BackupCipher.encrypt(saved.encode(), password)
+        assertEquals(saved.budgets, BackupSnapshot.decode(BackupCipher.decrypt(encrypted, password)).budgets)
+        list.performScrollToNode(hasText("Disponible ·", substring = true))
+        compose.onNodeWithText("Disponible ·", substring = true).assertIsDisplayed()
+        capturePreview(app, "franca-presupuesto.png")
+    }
+
+    private fun capturePreview(app: Application, name: String) {
+        val image = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        try {
+            File(app.getExternalFilesDir(null), name).outputStream().use {
+                image.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        } finally {
+            image.recycle()
+        }
+    }
+
     @Test fun walletCanCreateTransferAndRemoveAccountsFromTheCardMenu() {
         compose.onNodeWithContentDescription("Cuentas").performClick()
         compose.onNodeWithText("Nueva cuenta").performClick()
@@ -602,7 +699,7 @@ class FinanceUiTest {
         compose.onNodeWithText("Efectivo").assertIsDisplayed()
         val close = compose.onNodeWithText("Cerrar")
         val closePixels = close.captureToImage().toPixelMap()
-        assertEquals(HomePalette.Blue, closePixels[closePixels.width / 5, closePixels.height / 2])
+        assertEquals(FrancaLightColors.primary, closePixels[closePixels.width / 5, closePixels.height / 2])
         val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         try {
             File(compose.activity.getExternalFilesDir(null), "franca-detalle-transferencia.png").outputStream().use {

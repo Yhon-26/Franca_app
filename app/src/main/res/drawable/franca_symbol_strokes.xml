@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="120dp" android:height="120dp" android:viewportWidth="120" android:viewportHeight="120">
+  <group android:translateY="-1">
+    <group android:name="arch">
+      <clip-path android:pathData="M17.5 108V56A42.5 42.5 0 0 1 102.5 56V108A4.5 4.5 0 0 1 93.5 108V56A33.5 33.5 0 0 0 26.5 56V108A4.5 4.5 0 0 1 17.5 108Z" />
+      <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M0 0H120V120H0ZM49 18a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z" />
+    </group>
+    <group android:name="firstCord">
+      <clip-path android:pathData="M40 39H84A3 3 0 0 1 84 45H40A3 3 0 0 1 40 39Z" />
+      <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M0 0H120V120H0ZM47.25 42a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0ZM59.25 42a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0ZM71.25 42a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0Z" />
+    </group>
+    <group android:name="stem">
+      <clip-path android:pathData="M37 42A3 3 0 0 1 43 42V94A3 3 0 0 1 37 94Z" />
+      <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M0 0H120V120H0ZM33.25 84a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0Z" />
+    </group>
+    <group android:name="secondCord">
+      <clip-path android:pathData="M40 63H72A3 3 0 0 1 72 69H40A3 3 0 0 1 40 63Z" />
+      <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M0 0H120V120H0ZM47.25 66a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0ZM59.25 66a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0Z" />
+    </group>
+  </group>
+</vector>

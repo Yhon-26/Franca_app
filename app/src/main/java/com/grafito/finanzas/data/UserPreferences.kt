@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -15,6 +16,8 @@ internal val Context.financePreferences by preferencesDataStore(name = "grafito_
 internal val yapeReadyReactionKey = booleanPreferencesKey("yape_ready_reaction")
 
 class UserPreferences(private val context: Context) {
+    private val darkAppearanceKey = booleanPreferencesKey("dark_appearance")
+    private val appLockKey = booleanPreferencesKey("app_lock_enabled")
     private val openQuickKey = booleanPreferencesKey("open_quick_on_launch")
     private val interfaceSoundsKey = booleanPreferencesKey("interface_sounds")
     private val yapeSince = longPreferencesKey("yape_capture_since")
@@ -28,6 +31,19 @@ class UserPreferences(private val context: Context) {
 
     internal suspend fun reportYapeSentRead() {
         context.financePreferences.edit { it[sentReadAt] = System.currentTimeMillis() }
+    }
+
+    val darkAppearance: Flow<Boolean> = context.financePreferences.data
+        .map { it[darkAppearanceKey] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setDarkAppearance(enabled: Boolean) {
+        context.financePreferences.edit { it[darkAppearanceKey] = enabled }
+    }
+
+    val appLockEnabled: Flow<Boolean> = context.financePreferences.data.map { it[appLockKey] ?: false }
+    suspend fun setAppLock(enabled: Boolean) {
+        context.financePreferences.edit { it[appLockKey] = enabled }
     }
 
     val openQuickOnLaunch: Flow<Boolean> = context.financePreferences.data.map { it[openQuickKey] ?: true }

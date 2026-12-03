@@ -3,6 +3,7 @@ package com.grafito.finanzas.model
 import com.grafito.finanzas.data.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -50,5 +51,34 @@ class FinanceMathTest {
         assertEquals(listOf(CategorySpending(1L, 1250), CategorySpending(null, 300)), report.expensesByCategory)
         assertEquals(listOf(1L, 2L), FinanceMath.reportExpenses(entries, range, 1).map { it.id })
         assertEquals(listOf(3L), FinanceMath.reportExpenses(entries, range, null).map { it.id })
+    }
+
+    @Test fun trendComparesEquivalentDaysAndKeepsLocalWeekBoundaries() {
+        val zone = ZoneId.of("America/Lima")
+        val march = YearMonth.of(2028, 3)
+        fun expense(month: YearMonth, day: Int, cents: Long, type: String = EntryType.EXPENSE) =
+            TransactionEntity(type = type, amountCents = cents, accountId = 1,
+                occurredAt = month.atDay(day).atStartOfDay(zone).toInstant().toEpochMilli())
+        val prior = march.minusMonths(1)
+        val entries = listOf(
+            expense(prior, 7, 1_500), expense(prior, 8, 500), expense(prior, 29, 700),
+            expense(march, 7, 2_000), expense(march, 8, 1_000), expense(march, 31, 900),
+            expense(march, 6, 6_000, EntryType.INCOME)
+        )
+        val trend = FinanceMath.spendingTrend(entries, march, zone, LocalDate.of(2028, 3, 8))
+        assertEquals(8, trend.throughDay)
+        assertEquals(3_000L, trend.comparedExpense)
+        assertEquals(2_000L, trend.previousExpense)
+        assertEquals(listOf(2_000L, 1_000L, 0L, 0L, 900L), trend.weeks.map { it.cents })
+        assertEquals(SpendingWeek(29, 31, 900), trend.weeks.last())
+        val shorterPrevious = FinanceMath.spendingTrend(entries, march, zone, LocalDate.of(2028, 3, 31))
+        assertEquals(29, shorterPrevious.throughDay)
+        assertEquals(3_000L, shorterPrevious.comparedExpense)
+        assertEquals(2_700L, shorterPrevious.previousExpense)
+
+        val completed = FinanceMath.spendingTrend(entries, march, zone, LocalDate.of(2028, 4, 1))
+        assertNull(completed.throughDay)
+        assertEquals(3_900L, completed.comparedExpense)
+        assertEquals(2_700L, completed.previousExpense)
     }
 }

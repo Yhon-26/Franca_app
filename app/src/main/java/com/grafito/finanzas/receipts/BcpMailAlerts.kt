@@ -28,10 +28,10 @@ internal object BcpMailAlerts {
             PackageManager.PERMISSION_GRANTED) return false
         val channel = FrancaNotices.bcpExpense.ensure(context)
         val review = PendingIntent.getActivity(context, 0, reviewIntent(context, payment.id), PendingIntent.FLAG_IMMUTABLE)
-        val publicVersion = NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_franca_monochrome)
+        val publicVersion = NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_franca_notification)
             .setContentTitle("Tienes un gasto por revisar").build()
-        val alert = NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_franca_monochrome)
-            .setColor(ContextCompat.getColor(context, R.color.franca_mint))
+        val alert = NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_franca_notification)
+            .setColor(ContextCompat.getColor(context, R.color.franca_brand_blue))
             .setContentTitle("Pago BCP · ${Money.format(payment.amountCents)}")
             .setContentText("Elige cómo registrar este pago")
             .setWhen(payment.occurredAt).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)

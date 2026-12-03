@@ -1,6 +1,9 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -31,19 +35,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.grafito.finanzas.BuildConfig
 import com.grafito.finanzas.data.FavoriteEntity
+import com.grafito.finanzas.data.UserPreferences
 import com.grafito.finanzas.data.YapeConfirmation
 import com.grafito.finanzas.model.FinanceState
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.model.YapePaymentsViewModel
 import com.grafito.finanzas.ui.components.francaPageEnter
+import com.grafito.finanzas.ui.components.FrancaAppLockSetting
 import com.grafito.finanzas.ui.components.ScreenTitle
 import com.grafito.finanzas.ui.components.FrancaCue
 import com.grafito.finanzas.ui.components.LocalFrancaSounds
-import com.grafito.finanzas.ui.theme.HomePalette
+import com.grafito.finanzas.ui.theme.francaDarkAppearance
+import java.io.IOException
+import kotlinx.coroutines.launch
 
-private enum class SettingsPage(val title: String) {
-    YAPE("Yape"), BCP("Pagos BCP"), SOUND("Sonido y avisos"), DEFAULT_ACCOUNT("Cuenta predeterminada"),
-    FAVORITES("Mis atajos"), BACKUP("Copias de seguridad"), PRIVACY("Privacidad")
+internal enum class SettingsPage(@StringRes val label: Int) {
+    YAPE(R.string.payment_yape),
+    BCP(R.string.settings_bcp),
+    SOUND(R.string.settings_sound),
+    APPEARANCE(R.string.settings_appearance),
+    DEFAULT_ACCOUNT(R.string.settings_default_account),
+    FAVORITES(R.string.settings_favorites),
+    BACKUP(R.string.settings_backup),
+    PRIVACY(R.string.settings_privacy)
 }
 
 @Composable
@@ -57,27 +71,29 @@ internal fun SettingsScreen(
     onFavoriteAccountChanged: (FavoriteEntity, Long) -> Unit,
     onBeforeRestore: () -> Unit,
     yapePayments: YapePaymentsViewModel,
+    requestedPage: SettingsPage? = null,
+    requestVersion: Int = 0,
     onYapeSaved: (YapeConfirmation) -> Unit
 ) {
-    var selectedPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var selectedPage by rememberSaveable(requestVersion) { mutableStateOf(requestedPage) }
     val overviewScroll = rememberScrollState()
     val page = selectedPage
     BackHandler(enabled = page != null) { selectedPage = null }
 
     Column(modifier.fillMaxSize().francaPageEnter(page, forward = page != null).padding(horizontal = 20.dp)) {
         if (page == null) {
-            Box(Modifier.padding(vertical = 18.dp)) { ScreenTitle("Ajustes") }
+            Box(Modifier.padding(vertical = 18.dp)) { ScreenTitle(stringResource(R.string.nav_settings)) }
         } else {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 IconButton(onClick = { selectedPage = null }) {
                     Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small),
                         contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Volver a Ajustes",
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.settings_volver_a_ajustes),
                             tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                     }
                 }
-                Text(page.title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(page.label), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
             }
         }
         key(page) {
@@ -88,16 +104,23 @@ internal fun SettingsScreen(
                     null -> {
                         val defaultAccount = data.accounts.find { it.id == data.defaultAccountId }?.name
                         val favoriteCount = data.favorites.size
+                        SettingsRows {
+                            SettingsLink(
+                                Icons.Outlined.Palette,
+                                stringResource(SettingsPage.APPEARANCE.label),
+                                stringResource(appearanceLabel(MaterialTheme.francaDarkAppearance))
+                            ) { selectedPage = SettingsPage.APPEARANCE }
+                        }
                         SettingsGroup("Detección de pagos") {
-                            SettingsLink(Icons.Outlined.QrCode2, SettingsPage.YAPE.title, "Pagos recibidos y enviados") {
+                            SettingsLink(Icons.Outlined.QrCode2, stringResource(SettingsPage.YAPE.label), "Pagos recibidos y enviados") {
                                 selectedPage = SettingsPage.YAPE
                             }
                             SettingsDivider()
-                            SettingsLink(Icons.Outlined.AccountBalance, "BCP", "En pantalla y por correo") {
+                            SettingsLink(Icons.Outlined.AccountBalance, stringResource(R.string.payment_bcp), "En pantalla y por correo") {
                                 selectedPage = SettingsPage.BCP
                             }
                             SettingsDivider()
-                            SettingsLink(Icons.Outlined.NotificationsNone, SettingsPage.SOUND.title, "Toques y tonos de Franca") {
+                            SettingsLink(Icons.Outlined.NotificationsNone, stringResource(SettingsPage.SOUND.label), "Toques y tonos de Franca") {
                                 selectedPage = SettingsPage.SOUND
                             }
                         }
@@ -106,26 +129,26 @@ internal fun SettingsScreen(
                                 value = openQuickOnLaunch, role = Role.Switch, onValueChange = onOpenQuickChanged
                             )) {
                                 Switch(checked = openQuickOnLaunch, onCheckedChange = null, modifier = Modifier.scale(0.84f),
-                                    colors = SwitchDefaults.colors(uncheckedTrackColor = HomePalette.NavSelection,
-                                        uncheckedBorderColor = HomePalette.NavIcon, uncheckedThumbColor = HomePalette.Muted))
+                                    colors = SwitchDefaults.colors(uncheckedTrackColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        uncheckedBorderColor = MaterialTheme.colorScheme.inverseOnSurface, uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant))
                             }
                             SettingsDivider()
-                            SettingsLink(Icons.Outlined.AccountBalanceWallet, SettingsPage.DEFAULT_ACCOUNT.title, defaultAccount) {
+                            SettingsLink(Icons.Outlined.AccountBalanceWallet, stringResource(SettingsPage.DEFAULT_ACCOUNT.label), defaultAccount) {
                                 selectedPage = SettingsPage.DEFAULT_ACCOUNT
                             }
                             SettingsDivider()
-                            SettingsLink(Icons.Outlined.StarOutline, SettingsPage.FAVORITES.title, when (favoriteCount) {
+                            SettingsLink(Icons.Outlined.StarOutline, stringResource(SettingsPage.FAVORITES.label), when (favoriteCount) {
                                 0 -> "Sin atajos guardados"
                                 1 -> "1 atajo guardado"
                                 else -> "$favoriteCount atajos guardados"
                             }) { selectedPage = SettingsPage.FAVORITES }
                         }
                         SettingsGroup("Datos") {
-                            SettingsLink(Icons.Outlined.Folder, SettingsPage.BACKUP.title, "Crear o restaurar una copia cifrada") {
+                            SettingsLink(Icons.Outlined.Folder, stringResource(SettingsPage.BACKUP.label), "Crear o restaurar una copia cifrada") {
                                 selectedPage = SettingsPage.BACKUP
                             }
                             SettingsDivider()
-                            SettingsLink(Icons.Outlined.Lock, SettingsPage.PRIVACY.title, "Almacenamiento de tus movimientos") {
+                            SettingsLink(Icons.Outlined.Lock, stringResource(SettingsPage.PRIVACY.label), "Almacenamiento de tus movimientos") {
                                 selectedPage = SettingsPage.PRIVACY
                             }
                         }
@@ -137,14 +160,20 @@ internal fun SettingsScreen(
                     SettingsPage.YAPE -> YapePanel(data.accounts, data.categories, data.defaultAccountId, data.transactions, yapePayments, onYapeSaved)
                     SettingsPage.BCP -> BcpPanel()
                     SettingsPage.SOUND -> FrancaSoundSettings()
+                    SettingsPage.APPEARANCE -> AppearanceSettings()
                     SettingsPage.DEFAULT_ACCOUNT -> DefaultAccountSettings(data, onDefaultAccountChanged)
                     SettingsPage.FAVORITES -> FavoriteSettings(data, onRemoveFavorite, onFavoriteAccountChanged)
                     SettingsPage.BACKUP -> BackupPanel(onBeforeRestore)
-                    SettingsPage.PRIVACY -> SettingsCard(Modifier.fillMaxWidth()) {
-                        Text("Datos locales", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Franca guarda tus movimientos en el teléfono. Si conectas Gmail, consulta las confirmaciones de BCP a través de Google.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    SettingsPage.PRIVACY -> {
+                        SettingsCard(Modifier.fillMaxWidth()) {
+                            FrancaAppLockSetting()
+                        }
+                        SettingsCard(Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.settings_datos_locales), style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(6.dp))
+                            Text(stringResource(R.string.settings_franca_cifra_tus_movimientos_en_el_telefono_si),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }
@@ -210,9 +239,52 @@ internal fun SettingsRow(
     }
 }
 
+@StringRes
+private fun appearanceLabel(dark: Boolean): Int =
+    if (dark) R.string.appearance_dark else R.string.appearance_light
+
+@Composable
+private fun AppearanceSettings() {
+    val context = LocalContext.current.applicationContext
+    val preferences = remember(context) { UserPreferences(context) }
+    val scope = rememberCoroutineScope()
+    val selectedDark = MaterialTheme.francaDarkAppearance
+    var saving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
+    SettingsRows(Modifier.selectableGroup()) {
+        for (dark in listOf(false, true)) {
+            if (dark) SettingsDivider()
+            val selected = selectedDark == dark
+            SettingsRow(
+                icon = if (dark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                title = stringResource(appearanceLabel(dark)),
+                summary = stringResource(if (dark) R.string.appearance_dark_summary else R.string.appearance_light_summary),
+                modifier = Modifier.selectable(selected, enabled = !saving, role = Role.RadioButton) {
+                    if (!selected && !saving) {
+                        saving = true
+                        saveFailed = false
+                        scope.launch {
+                            try {
+                                preferences.setDarkAppearance(dark)
+                            } catch (_: IOException) {
+                                saveFailed = true
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    }
+                }
+            ) {
+                RadioButton(selected = selected, onClick = null, enabled = !saving)
+            }
+        }
+    }
+    if (saveFailed) Text(stringResource(R.string.appearance_save_failed), color = MaterialTheme.colorScheme.error)
+}
+
 @Composable
 private fun DefaultAccountSettings(data: FinanceState, onSelect: (Long) -> Unit) {
-    Text("Franca propone esta cuenta para los nuevos movimientos y para los atajos sin cuenta propia.",
+    Text(stringResource(R.string.settings_franca_propone_esta_cuenta_para_los_nuevos_movimientos),
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     SettingsRows(Modifier.selectableGroup()) {
         data.accounts.forEachIndexed { index, account ->
@@ -246,7 +318,7 @@ private fun FavoriteSettings(data: FinanceState, onRemove: (FavoriteEntity) -> U
                             Icon(Icons.Outlined.DeleteOutline, "Eliminar ${favorite.title}", tint = MaterialTheme.colorScheme.error)
                         }
                     }
-                    Text("Registrar en", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.settings_registrar_en), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         data.accounts.forEach { account ->
                             FilterChip(selected = (favorite.accountId ?: data.defaultAccountId) == account.id,

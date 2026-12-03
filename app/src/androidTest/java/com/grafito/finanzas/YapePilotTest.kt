@@ -17,7 +17,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.grafito.finanzas.data.*
-import com.grafito.finanzas.ui.theme.HomePalette
+import com.grafito.finanzas.ui.theme.FrancaLightColors
 import com.grafito.finanzas.model.FinanceMath
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.notifications.YapeAlerts
@@ -44,7 +44,7 @@ class YapePilotTest {
 
     private fun assertSaveButtonUsesFrancaBlue(label: String) {
         val pixels = compose.onNodeWithText(label).captureToImage().toPixelMap()
-        assertEquals(HomePalette.Blue, pixels[pixels.width / 8, pixels.height / 2])
+        assertEquals(FrancaLightColors.primary, pixels[pixels.width / 8, pixels.height / 2])
     }
 
     private fun shell(command: String): String {
@@ -277,7 +277,7 @@ class YapePilotTest {
         assertEquals(suggestion.id, alert.tag)
         assertEquals(Notification.VISIBILITY_PRIVATE, alert.notification.visibility)
         assertEquals("Yape recibido · S/ 12.50", alert.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
-        assertEquals(app.getColor(R.color.franca_mint), alert.notification.color)
+        assertEquals(app.getColor(R.color.franca_brand_blue), alert.notification.color)
         assertTrue(alert.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         val review = alert.notification.actions.single()
         assertEquals("Registrar", review.title.toString())
@@ -360,7 +360,7 @@ class YapePilotTest {
             notifications.getNotificationChannel(channel).importance)
         assertEquals("Yape enviado · S/ 12.50", alert.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals("Registrar", alert.notification.actions.single().title.toString())
-        assertEquals(app.getColor(R.color.franca_mint), alert.notification.color)
+        assertEquals(app.getColor(R.color.franca_brand_blue), alert.notification.color)
         assertTrue(runBlocking { db.dao().allTransactions().isEmpty() })
         alert.notification.contentIntent.send()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Revisar Yape enviado").fetchSemanticsNodes().isNotEmpty() }

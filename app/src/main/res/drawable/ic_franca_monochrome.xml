@@ -1,15 +1,27 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-  <group android:scaleX="0.54" android:scaleY="0.54" android:translateX="21.6" android:translateY="21.6">
-    <path android:fillColor="#00000000" android:strokeColor="#F2F2F5" android:strokeWidth="9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M22 108 V56 A38 38 0 0 1 98 56 V108" />
-    <path android:fillColor="#00000000" android:strokeColor="#F2F2F5" android:strokeWidth="6" android:strokeLineCap="round" android:pathData="M40,42 L40,94" />
-    <path android:fillColor="#00000000" android:strokeColor="#F2F2F5" android:strokeWidth="6" android:strokeLineCap="round" android:pathData="M40,42 L84,42" />
-    <path android:fillColor="#00000000" android:strokeColor="#F2F2F5" android:strokeWidth="6" android:strokeLineCap="round" android:pathData="M40,66 L72,66" />
-    <path android:fillColor="#FFFFFF" android:pathData="M48.5,42.0 a5.5,5.5 0,1 0,11.0,0 a5.5,5.5 0,1 0,-11.0,0" />
-    <path android:fillColor="#FFFFFF" android:pathData="M60.5,42.0 a5.5,5.5 0,1 0,11.0,0 a5.5,5.5 0,1 0,-11.0,0" />
-    <path android:fillColor="#FFFFFF" android:pathData="M72.5,42.0 a5.5,5.5 0,1 0,11.0,0 a5.5,5.5 0,1 0,-11.0,0" />
-    <path android:fillColor="#FFFFFF" android:pathData="M48.5,66.0 a5.5,5.5 0,1 0,11.0,0 a5.5,5.5 0,1 0,-11.0,0" />
-    <path android:fillColor="#FFFFFF" android:pathData="M60.5,66.0 a5.5,5.5 0,1 0,11.0,0 a5.5,5.5 0,1 0,-11.0,0" />
-    <path android:fillColor="#FFFFFF" android:pathData="M34.5,84.0 a5.5,5.5 0,1 0,11.0,0 a5.5,5.5 0,1 0,-11.0,0" />
-    <path android:fillColor="#FFFFFF" android:pathData="M50.5,18.0 a9.5,9.5 0,1 0,19.0,0 a9.5,9.5 0,1 0,-19.0,0" />
+  <group android:scaleX="0.5" android:scaleY="0.5" android:translateX="24" android:translateY="23.375">
+    <group android:name="arch">
+      <clip-path android:pathData="M17.5 108V56A42.5 42.5 0 0 1 102.5 56V108A4.5 4.5 0 0 1 93.5 108V56A33.5 33.5 0 0 0 26.5 56V108A4.5 4.5 0 0 1 17.5 108Z" />
+      <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M0 0H120V120H0ZM49 18a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z" />
+    </group>
+    <group android:name="firstCord">
+      <clip-path android:pathData="M40 39H84A3 3 0 0 1 84 45H40A3 3 0 0 1 40 39Z" />
+      <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M0 0H120V120H0ZM47.25 42a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0ZM59.25 42a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0ZM71.25 42a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0Z" />
+    </group>
+    <group android:name="stem">
+      <clip-path android:pathData="M37 42A3 3 0 0 1 43 42V94A3 3 0 0 1 37 94Z" />
+      <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M0 0H120V120H0ZM33.25 84a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0Z" />
+    </group>
+    <group android:name="secondCord">
+      <clip-path android:pathData="M40 63H72A3 3 0 0 1 72 69H40A3 3 0 0 1 40 63Z" />
+      <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M0 0H120V120H0ZM47.25 66a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0ZM59.25 66a6.75 6.75 0 1 0 13.5 0a6.75 6.75 0 1 0 -13.5 0Z" />
+    </group>
+    <path android:name="topKnot" android:fillColor="#FFFFFF" android:pathData="M52 18a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z" />
+    <path android:name="knot1" android:fillColor="#FFFFFF" android:pathData="M49.75 42a4.25 4.25 0 1 0 8.5 0a4.25 4.25 0 1 0 -8.5 0Z" />
+    <path android:name="knot2" android:fillColor="#FFFFFF" android:pathData="M61.75 42a4.25 4.25 0 1 0 8.5 0a4.25 4.25 0 1 0 -8.5 0Z" />
+    <path android:name="knot3" android:fillColor="#FFFFFF" android:pathData="M73.75 42a4.25 4.25 0 1 0 8.5 0a4.25 4.25 0 1 0 -8.5 0Z" />
+    <path android:name="knot4" android:fillColor="#FFFFFF" android:pathData="M49.75 66a4.25 4.25 0 1 0 8.5 0a4.25 4.25 0 1 0 -8.5 0Z" />
+    <path android:name="knot5" android:fillColor="#FFFFFF" android:pathData="M61.75 66a4.25 4.25 0 1 0 8.5 0a4.25 4.25 0 1 0 -8.5 0Z" />
+    <path android:name="knot6" android:fillColor="#FFFFFF" android:pathData="M35.75 84a4.25 4.25 0 1 0 8.5 0a4.25 4.25 0 1 0 -8.5 0Z" />
   </group>
 </vector>

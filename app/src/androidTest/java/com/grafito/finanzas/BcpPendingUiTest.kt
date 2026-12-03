@@ -10,7 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.grafito.finanzas.data.BcpMailSuggestion
 import com.grafito.finanzas.model.BcpPendingViewModel
 import com.grafito.finanzas.ui.screens.BcpPendingPanel
-import com.grafito.finanzas.ui.theme.GrafitoTheme
+import com.grafito.finanzas.ui.theme.FrancaTheme
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.cancel
@@ -33,7 +33,7 @@ class BcpPendingUiTest {
             }
         }
         try {
-            compose.setContent { GrafitoTheme { BcpPendingPanel(model) } }
+            compose.setContent { FrancaTheme { BcpPendingPanel(model) } }
             compose.waitUntil(5_000) { compose.onNodeWithText("Reintentar").isDisplayed() }
             compose.onNodeWithText("Sin gastos pendientes.").assertDoesNotExist()
             compose.onNodeWithText("Reintentar").performClick()

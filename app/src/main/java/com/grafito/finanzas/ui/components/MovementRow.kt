@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -30,7 +31,6 @@ import com.grafito.finanzas.data.CategoryEntity
 import com.grafito.finanzas.data.EntryType
 import com.grafito.finanzas.data.TransactionEntity
 import com.grafito.finanzas.model.Money
-import com.grafito.finanzas.ui.theme.HomePalette
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -43,37 +43,58 @@ internal fun MovementRow(
     showCategory: Boolean = false,
     onClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     val account = accounts[entry.accountId]?.name.orEmpty()
     val isTransfer = entry.type == EntryType.TRANSFER
     val destination = entry.toAccountId?.let { accounts[it]?.name }.orEmpty()
-    val (sign, amountColor, defaultIcon) = when (entry.type) {
-        EntryType.INCOME -> Triple("+", HomePalette.Income, Icons.Outlined.Payments)
-        EntryType.TRANSFER -> Triple("", HomePalette.Ink, Icons.Outlined.SwapHoriz)
-        else -> Triple("−", HomePalette.Expense, Icons.AutoMirrored.Outlined.ReceiptLong)
+    val amountColor = when (entry.type) {
+        EntryType.INCOME -> colors.tertiary
+        EntryType.TRANSFER -> colors.onSurface
+        else -> colors.error
+    }
+    val icon = remember(entry.type, category?.name) {
+        when (entry.type) {
+            EntryType.TRANSFER -> Icons.Outlined.SwapHoriz
+            EntryType.INCOME -> category?.let(::categoryIcon) ?: Icons.Outlined.Payments
+            else -> category?.let(::categoryIcon) ?: Icons.AutoMirrored.Outlined.ReceiptLong
+        }
     }
     val title = when (entry.type) {
         EntryType.TRANSFER -> "Transferencia"
         EntryType.INCOME -> entry.note.ifBlank { category?.name ?: "Ingreso" }
         else -> entry.note.ifBlank { category?.name ?: "Gasto sin categoría" }
     }
-    val accountLabel = if (isTransfer) listOf(account, destination).filter(String::isNotBlank).joinToString(" → ") else account
-    val categoryLabel = category?.name?.takeIf { showCategory && !isTransfer && it != title }
-    val detail = listOfNotNull(accountLabel.takeIf(String::isNotBlank), categoryLabel, dateLabel).joinToString(" · ")
-    val amount = remember(entry.amountCents) { Money.format(entry.amountCents) }
+    val detail = remember(account, destination, isTransfer, category?.name, showCategory, title, dateLabel) {
+        val accountLabel = if (isTransfer) listOf(account, destination).filter(String::isNotBlank).joinToString(" → ") else account
+        val categoryLabel = category?.name?.takeIf { showCategory && !isTransfer && it != title }
+        listOfNotNull(accountLabel.takeIf(String::isNotBlank), categoryLabel, dateLabel).joinToString(" · ")
+    }
+    val amount = remember(entry.type, entry.amountCents) {
+        val sign = when (entry.type) {
+            EntryType.INCOME -> "+"
+            EntryType.TRANSFER -> ""
+            else -> "−"
+        }
+        sign + Money.format(entry.amountCents)
+    }
     val highlight by animateColorAsState(
-        if (highlighted) HomePalette.IconBackground else Color.Transparent,
+        if (highlighted) colors.surfaceVariant else Color.Transparent,
         animationSpec = tween(220), label = "Movimiento destacado"
     )
 
     Row(
         Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(MaterialTheme.shapes.small)
-            .background(highlight).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+            .drawBehind {
+                val color = highlight
+                if (color.alpha > 0f) drawRect(color)
+            }
+            .clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(Modifier.size(40.dp).background(HomePalette.IconBackground, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(category?.takeUnless { isTransfer }?.let(::categoryIcon) ?: defaultIcon, contentDescription = null,
-                tint = HomePalette.Muted, modifier = Modifier.size(20.dp))
+        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
         val largeText = LocalDensity.current.fontScale >= 1.3f
         FlowRow(
@@ -84,11 +105,11 @@ internal fun MovementRow(
         ) {
             Column(Modifier.widthIn(min = 96.dp).weight(1f).align(Alignment.CenterVertically),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, color = HomePalette.Ink, style = MaterialTheme.typography.titleSmall,
+                Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(detail, color = HomePalette.Muted, style = MaterialTheme.typography.bodySmall)
+                Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
-            Text(sign + amount, Modifier.align(Alignment.CenterVertically), color = amountColor,
+            Text(amount, Modifier.align(Alignment.CenterVertically), color = amountColor,
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
         }
     }

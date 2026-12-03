@@ -1,8 +1,11 @@
 package com.grafito.finanzas
 
+import com.grafito.finanzas.ui.screens.SettingsPage
+import com.grafito.finanzas.ui.components.FrancaBrand
+import android.animation.ValueAnimator
 import android.os.Bundle
-import android.view.Window
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -14,12 +17,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -29,18 +33,18 @@ import com.grafito.finanzas.model.*
 import com.grafito.finanzas.notifications.YapeNotificationListener
 import com.grafito.finanzas.notifications.YapeListenerRecovery
 import com.grafito.finanzas.ui.screens.*
-import com.grafito.finanzas.ui.components.francaPageEnter
 import com.grafito.finanzas.ui.components.FloatingNavigationBar
 import com.grafito.finanzas.ui.components.FrancaCue
-import com.grafito.finanzas.ui.components.NavigationDestination
 import com.grafito.finanzas.ui.components.FrancaSplash
+import com.grafito.finanzas.ui.components.NavigationDestination
 import com.grafito.finanzas.ui.components.MovementFeedbackHost
 import com.grafito.finanzas.ui.components.LocalFrancaSounds
 import com.grafito.finanzas.ui.components.ProvideFrancaSounds
 import com.grafito.finanzas.ui.components.TransferDetailDialog
 import com.grafito.finanzas.ui.components.movementSavedMessage
-import com.grafito.finanzas.ui.theme.GrafitoTheme
-import com.grafito.finanzas.ui.theme.HomePalette
+import com.grafito.finanzas.ui.components.FrancaProtectedContent
+import com.grafito.finanzas.ui.theme.FrancaWindowTheme
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -48,13 +52,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.catch
 import androidx.lifecycle.lifecycleScope
 
-private enum class Tab(val label: String) {
-    HOME("Inicio"),
-    HISTORY("Movimientos"),
-    ACCOUNTS("Cuentas"),
-    REPORTS("Reportes"),
-    SETTINGS("Ajustes")
-}
+private enum class Tab { HOME, HISTORY, ACCOUNTS, REPORTS, SETTINGS }
 
 class MainActivity : ComponentActivity() {
     override fun onResume() {
@@ -71,13 +69,27 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             ProvideFrancaSounds {
-                GrafitoTheme {
-                    val vm: FinanceViewModel = viewModel()
-                    var splashFinished by rememberSaveable { mutableStateOf(false) }
-                    if (splashFinished) {
+                FrancaWindowTheme(window) {
+                    var introStarted by remember { mutableStateOf(savedInstanceState != null) }
+                    FrancaProtectedContent(this@MainActivity) {
+                        val vm: FinanceViewModel = viewModel()
                         val yape: YapePaymentsViewModel = viewModel(factory = YapePaymentsViewModel.Factory)
-                        MainApp(vm, yape, window)
-                    } else FrancaSplash { splashFinished = true }
+                        var showIntro by remember {
+                            mutableStateOf(!introStarted && ValueAnimator.areAnimatorsEnabled())
+                        }
+                        Box(Modifier.fillMaxSize()) {
+                            val screenSemantics = if (showIntro) {
+                                Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                            } else Modifier
+                            Box(Modifier.fillMaxSize().then(screenSemantics)) {
+                                MainApp(vm, yape, introVisible = showIntro)
+                            }
+                            if (showIntro) {
+                                SideEffect { introStarted = true }
+                                FrancaSplash(Modifier.matchParentSize()) { showIntro = false }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -85,12 +97,25 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, window: Window) {
+private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisible: Boolean) {
     val data by vm.state.collectAsStateWithLifecycle()
+    val pendingYape by yape.pending.collectAsStateWithLifecycle()
     val openQuickOnLaunch by vm.openQuickOnLaunch.collectAsStateWithLifecycle()
     val loadError by vm.loadError.collectAsStateWithLifecycle()
     var saving by remember { mutableStateOf(false) }
     var currentTab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var requestedSettingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var settingsRequest by rememberSaveable { mutableIntStateOf(0) }
+    var previousTab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    fun openSettings(page: SettingsPage? = null) {
+        if (currentTab != Tab.SETTINGS) previousTab = currentTab
+        if (page != null || currentTab == Tab.SETTINGS) {
+            requestedSettingsPage = page
+            settingsRequest++
+        }
+        currentTab = Tab.SETTINGS
+    }
+    BackHandler(enabled = currentTab == Tab.SETTINGS) { currentTab = previousTab }
     val tabStates = rememberSaveableStateHolder()
     var showQuick by rememberSaveable { mutableStateOf(false) }
     var createShortcut by rememberSaveable { mutableStateOf(false) }
@@ -101,9 +126,13 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, window: W
     var yapeReviewId by rememberSaveable { mutableStateOf<String?>(null) }
     var showYapeInbox by rememberSaveable { mutableStateOf(false) }
     var highlightedEntryId by remember { mutableStateOf<Long?>(null) }
-    val editing = data.transactions.find { it.id == editingId }
-    val sourceShortcut = data.favorites.find { it.id == sourceShortcutId }
-    val transferSelected = data.transactions.find { it.id == transferId }
+    val editing = editingId?.let { id -> remember(data.transactions, id) { data.transactions.find { it.id == id } } }
+    val sourceShortcut = sourceShortcutId?.let { id -> remember(data.favorites, id) { data.favorites.find { it.id == id } } }
+    val transferSelected = transferId?.let { id -> remember(data.transactions, id) { data.transactions.find { it.id == id } } }
+    val historyCache = remember(data.transactions, data.accounts, data.categories) {
+        ScreenResultCache<HistoryRequest, Map<LocalDate, List<TransactionEntity>>>()
+    }
+    val reportCache = remember(data.transactions) { ScreenResultCache<ReportRequest, ReportOverview>() }
     val snackbars = remember { SnackbarHostState() }
     val saveNotices = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -111,7 +140,6 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, window: W
     val playSound = LocalFrancaSounds.current
     var checkedLaunch by rememberSaveable { mutableStateOf(false) }
     val isHome = currentTab == Tab.HOME
-    SideEffect { updateSystemBars(window) }
     LaunchedEffect(vm) { vm.errors.collect { snackbars.showSnackbar(it) } }
     val generation by vm.dataGeneration.collectAsStateWithLifecycle()
     LaunchedEffect(generation) {
@@ -125,21 +153,16 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, window: W
             highlightedEntryId = null
         }
     }
-    if (isHome && data.isLoaded) {
-        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { yape.refreshPending() }
-    }
-    val destinations = remember {
-        listOf(
-            NavigationDestination(Tab.HOME.label, Icons.Outlined.Home),
-            NavigationDestination(Tab.HISTORY.label, Icons.AutoMirrored.Outlined.ReceiptLong),
-            NavigationDestination(Tab.ACCOUNTS.label, Icons.Outlined.AccountBalanceWallet),
-            NavigationDestination(Tab.REPORTS.label, Icons.Outlined.BarChart),
-            NavigationDestination(Tab.SETTINGS.label, Icons.Outlined.Settings)
-        )
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { yape.refreshPending() }
+    val destinations = listOf(
+        NavigationDestination(stringResource(R.string.nav_home), Icons.Outlined.Home),
+        NavigationDestination(stringResource(R.string.nav_movements), Icons.AutoMirrored.Outlined.ReceiptLong),
+        NavigationDestination(stringResource(R.string.nav_accounts), Icons.Outlined.AccountBalanceWallet),
+        NavigationDestination(stringResource(R.string.nav_reports), Icons.Outlined.BarChart)
+    )
 
-    LaunchedEffect(data.isLoaded, data.accounts.size, openQuickOnLaunch) {
-        if (data.isLoaded && data.accounts.isNotEmpty() && openQuickOnLaunch != null && !checkedLaunch) {
+    LaunchedEffect(data.isLoaded, data.accounts.size, openQuickOnLaunch, introVisible) {
+        if (!introVisible && data.isLoaded && data.accounts.isNotEmpty() && openQuickOnLaunch != null && !checkedLaunch) {
             checkedLaunch = true
             if (openQuickOnLaunch == true) showQuick = true
         }
@@ -198,111 +221,112 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, window: W
         }
     }
 
-    val pageColors = if (isHome) HomePalette.scheme else HomePalette.panelScheme
-    MaterialTheme(colorScheme = HomePalette.scheme) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
-            Scaffold(
-                modifier = (if (isHome) Modifier.widthIn(max = 620.dp) else Modifier).fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-                snackbarHost = { SnackbarHost(snackbars) },
-                floatingActionButton = {
-                    if (isHome && !showYapeInbox && !loadError && data.isLoaded && data.accounts.isNotEmpty()) {
-                        HomeRegisterButton(onClick = { openCreate() })
-                    }
-                },
-                bottomBar = {
-                    FloatingNavigationBar(destinations, currentTab.ordinal) { currentTab = Tab.entries[it] }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
+        Scaffold(
+            modifier = (if (isHome) Modifier.widthIn(max = 620.dp) else Modifier).fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            snackbarHost = { SnackbarHost(snackbars) },
+            topBar = {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp).heightIn(min = 48.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FrancaBrand()
+                    IconButton(onClick = { openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.nav_settings)) }
                 }
-            ) { padding ->
-                val tabTransition = Modifier.francaPageEnter(currentTab)
-                tabStates.SaveableStateProvider(currentTab.name) {
-                    MaterialTheme(colorScheme = pageColors) {
-                        Box(
-                            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).then(tabTransition),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            val page = Modifier.widthIn(max = 620.dp)
-                            when {
-                                loadError -> Column(page.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
-                                    horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("No se pudieron cargar tus datos.")
-                                    Button(onClick = vm::retryInitialization) { Text("Reintentar") }
-                                }
-                                !data.isLoaded || data.accounts.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator()
-                                }
-                                else -> when (currentTab) {
-                                    Tab.HOME -> {
-                                        val pending by yape.pending.collectAsStateWithLifecycle()
-                                        HomeScreen(
-                                            data = data,
-                                            pendingYape = pending,
-                                            highlightedEntryId = highlightedEntryId,
-                                            modifier = page,
-                                            showYapeInbox = showYapeInbox,
-                                            reviewingYape = yapeReviewId != null,
-                                            onOpenYapeInbox = { playSound(FrancaCue.TAP); showYapeInbox = true },
-                                            onCloseYapeInbox = { showYapeInbox = false },
-                                            onRetryYapeInbox = yape::refreshPending,
-                                            onReviewYape = { playSound(FrancaCue.TAP); yapeReviewId = it },
-                                            onNewFavorite = { openCreate(asShortcut = true) },
-                                            onSeeAll = { currentTab = Tab.HISTORY },
-                                            onSelect = { openEdit(it) },
-                                            onFavorite = { openCreate(fromShortcut = it) }
-                                        )
-                                    }
-                                    Tab.HISTORY -> HistoryScreen(data, page, highlightedEntryId = highlightedEntryId,
-                                        onSelect = { openEdit(it) }, onQuickAdd = { openCreate() })
-                                    Tab.ACCOUNTS -> AccountsScreen(
-                                        data = data,
-                                        modifier = page,
-                                        onQuickAdd = { accountId -> openCreate(accountId = accountId) },
-                                        onAddAccount = { name, opening ->
-                                            scope.launch {
-                                                if (!vm.addAccount(name, opening)) snackbars.showSnackbar("Revisa el nombre y el saldo inicial")
-                                            }
-                                        },
-                                        onTransfer = { cents, from, to, note ->
-                                            val entry = vm.transfer(cents, from, to, note)
-                                            if (entry != null) {
-                                                playSound(FrancaCue.SAVED)
-                                                scope.launch { feedbackWithUndo(entry, "Transferencia registrada") }
-                                            }
-                                            entry != null
-                                        },
-                                        onDeleteAccount = { account ->
-                                            scope.launch {
-                                                if (!vm.deleteAccount(account)) snackbars.showSnackbar("No se puede eliminar una cuenta con movimientos ni la única cuenta")
-                                            }
-                                        }
-                                    )
-                                    Tab.REPORTS -> ReportsScreen(data, page, highlightedEntryId = highlightedEntryId,
-                                        onSelect = { openEdit(it) }, onQuickAdd = { openCreate() })
-                                    Tab.SETTINGS -> SettingsScreen(
-                                        data = data,
-                                        openQuickOnLaunch = openQuickOnLaunch ?: true,
-                                        modifier = page,
-                                        onOpenQuickChanged = vm::updateOpenQuick,
-                                        onRemoveFavorite = { item -> scope.launch { vm.removeFavorite(item) } },
-                                        onDefaultAccountChanged = vm::updateDefaultAccount,
-                                        onFavoriteAccountChanged = vm::updateFavoriteAccount,
-                                        onBeforeRestore = vm::invalidatePendingActions,
-                                        yapePayments = yape,
-                                        onYapeSaved = ::feedbackForYape
-                                    )
-                                }
+            },
+            bottomBar = {
+                val register: (() -> Unit)? = if (!loadError && data.isLoaded && data.accounts.isNotEmpty()) {
+                    { openCreate() }
+                } else null
+                FloatingNavigationBar(destinations, currentTab.ordinal, onRegister = register) { currentTab = Tab.entries[it] }
+            }
+        ) { padding ->
+            tabStates.SaveableStateProvider(currentTab.name) {
+                Box(
+                    Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    val page = Modifier.widthIn(max = 620.dp)
+                    when {
+                        loadError -> Column(page.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.main_no_se_pudieron_cargar_tus_datos))
+                            Button(onClick = vm::retryInitialization) { Text(stringResource(R.string.action_retry)) }
+                        }
+                        !data.isLoaded || data.accounts.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                        else -> when (currentTab) {
+                            Tab.HOME -> {
+                                HomeScreen(
+                                    data = data,
+                                    pendingYape = pendingYape,
+                                    highlightedEntryId = highlightedEntryId,
+                                    modifier = page,
+                                    showYapeInbox = showYapeInbox,
+                                    reviewingYape = yapeReviewId != null,
+                                    onOpenYapeInbox = { playSound(FrancaCue.TAP); showYapeInbox = true },
+                                    onCloseYapeInbox = { showYapeInbox = false },
+                                    onRetryYapeInbox = yape::refreshPending,
+                                    onReviewYape = { playSound(FrancaCue.TAP); yapeReviewId = it },
+                                    onOpenYapeSettings = { openSettings(SettingsPage.YAPE) },
+                                    onOpenBcpSettings = { openSettings(SettingsPage.BCP) },
+                                    onOpenAccounts = { currentTab = Tab.ACCOUNTS },
+                                    onNewFavorite = { openCreate(asShortcut = true) },
+                                    onSeeAll = { currentTab = Tab.HISTORY },
+                                    onSelect = { openEdit(it) },
+                                    onFavorite = { openCreate(fromShortcut = it) }
+                                )
                             }
+                            Tab.HISTORY -> HistoryScreen(data, page, highlightedEntryId = highlightedEntryId,
+                                navigationCache = historyCache, onSelect = { openEdit(it) })
+                            Tab.ACCOUNTS -> AccountsScreen(
+                                data = data,
+                                modifier = page,
+                                onQuickAdd = { accountId -> openCreate(accountId = accountId) },
+                                onAddAccount = vm::addAccount,
+                                onTransfer = { cents, from, to, note ->
+                                    val entry = vm.transfer(cents, from, to, note)
+                                    if (entry != null) {
+                                        playSound(FrancaCue.SAVED)
+                                        scope.launch { feedbackWithUndo(entry, "Transferencia registrada") }
+                                    }
+                                    entry != null
+                                },
+                                onDeleteAccount = { account ->
+                                    scope.launch {
+                                        if (!vm.deleteAccount(account)) snackbars.showSnackbar("No se puede eliminar una cuenta con movimientos ni la única cuenta")
+                                    }
+                                }
+                            )
+                            Tab.REPORTS -> ReportsScreen(data, page, highlightedEntryId = highlightedEntryId,
+                                navigationCache = reportCache, onSelect = { openEdit(it) })
+                            Tab.SETTINGS -> SettingsScreen(
+                                data = data,
+                                openQuickOnLaunch = openQuickOnLaunch ?: true,
+                                modifier = page,
+                                onOpenQuickChanged = vm::updateOpenQuick,
+                                onRemoveFavorite = { item -> scope.launch { vm.removeFavorite(item) } },
+                                onDefaultAccountChanged = vm::updateDefaultAccount,
+                                onFavoriteAccountChanged = vm::updateFavoriteAccount,
+                                onBeforeRestore = vm::invalidatePendingActions,
+                                yapePayments = yape,
+                                requestedPage = requestedSettingsPage,
+                                requestVersion = settingsRequest,
+                                onYapeSaved = ::feedbackForYape
+                            )
                         }
                     }
                 }
             }
-            MovementFeedbackHost(
-                state = saveNotices,
-                modifier = Modifier.align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            )
         }
+        MovementFeedbackHost(
+            state = saveNotices,
+            modifier = Modifier.align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        )
     }
 
     yapeReviewId?.takeIf { data.isLoaded || loadError }?.let { id ->
@@ -390,16 +414,5 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, window: W
                 }
             }
         )
-    }
-}
-
-@Suppress("DEPRECATION")
-private fun updateSystemBars(window: Window) {
-    val background = HomePalette.Background.toArgb()
-    window.statusBarColor = background
-    window.navigationBarColor = background
-    WindowCompat.getInsetsController(window, window.decorView).apply {
-        isAppearanceLightStatusBars = true
-        isAppearanceLightNavigationBars = true
     }
 }

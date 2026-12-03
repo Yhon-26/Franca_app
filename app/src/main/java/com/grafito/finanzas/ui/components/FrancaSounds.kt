@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
@@ -17,7 +18,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.grafito.finanzas.R
 import com.grafito.finanzas.data.UserPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -30,6 +36,8 @@ internal val LocalFrancaSounds = staticCompositionLocalOf<(FrancaCue) -> Unit> {
 
 // Both activities share the two samples so closing a review still lets its confirmation finish.
 private var processSoundPlayer: FrancaSoundPlayer? = null
+private val soundDispatcher = Dispatchers.IO.limitedParallelism(1)
+private val soundScope = CoroutineScope(SupervisorJob() + soundDispatcher)
 
 @Composable
 internal fun ProvideFrancaSounds(content: @Composable () -> Unit) {
@@ -41,9 +49,10 @@ internal fun ProvideFrancaSounds(content: @Composable () -> Unit) {
         }
     }
     val enabled by soundPreference.collectAsStateWithLifecycle(initialValue = false)
-    val player = remember(application, enabled) {
-        if (enabled) processSoundPlayer ?: FrancaSoundPlayer(application).also { processSoundPlayer = it }
-        else null
+    val player by produceState<FrancaSoundPlayer?>(null, application, enabled) {
+        value = if (enabled) withContext(soundDispatcher) {
+            processSoundPlayer ?: FrancaSoundPlayer(application).also { processSoundPlayer = it }
+        } else null
     }
     val play = remember(lifecycle, player, enabled) {
         { cue: FrancaCue ->
@@ -67,6 +76,13 @@ private class FrancaSoundPlayer(private val application: Application) {
     private var lastTap = -100L
 
     fun play(cue: FrancaCue) {
+        val requestedAt = SystemClock.uptimeMillis()
+        soundScope.launch {
+            if (cue == FrancaCue.SAVED || SystemClock.uptimeMillis() - requestedAt < 150) playNow(cue)
+        }
+    }
+
+    private fun playNow(cue: FrancaCue) {
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         if (cue == FrancaCue.TAP &&
             Settings.System.getInt(application.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, 1) == 0) return

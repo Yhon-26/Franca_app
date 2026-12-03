@@ -147,9 +147,17 @@ class FinanceRepository(private val database: FinanceDatabase) {
         }
     }
 
+    suspend fun setMonthlyBudget(month: java.time.YearMonth, cents: Long?) = mutex.withLock {
+        if (cents == null) dao.deleteBudget(month.toString())
+        else {
+            require(cents in 1..Money.MAX_CENTS)
+            dao.setBudget(MonthlyBudgetEntity(month.toString(), cents))
+        }
+    }
+
     suspend fun snapshot(): BackupSnapshot = mutex.withLock {
         database.withTransaction { BackupSnapshot(dao.allAccounts(), dao.allCategories(), dao.allTransactions(),
-            dao.allFavorites(), dao.currentSettings()?.defaultAccountId) }
+            dao.allFavorites(), dao.currentSettings()?.defaultAccountId, budgets = dao.allBudgets()) }
     }
 
     suspend fun restore(snapshot: BackupSnapshot) = mutex.withLock {
@@ -157,12 +165,14 @@ class FinanceRepository(private val database: FinanceDatabase) {
         database.withTransaction {
             database.yapeSuggestions().dismissAll()
             database.bcpMailSuggestions().dismissAll()
+            dao.clearBudgets()
             dao.clearTransactions(); dao.clearFavorites(); dao.clearSettings(); dao.clearCategories(); dao.clearAccounts()
             snapshot.accounts.forEach { dao.insertAccount(it) }
             snapshot.categories.forEach { dao.insertCategory(it) }
             snapshot.transactions.forEach { dao.insertTransaction(it) }
             snapshot.favorites.forEach { dao.insertFavorite(it) }
             dao.setSettings(SettingsEntity(defaultAccountId = snapshot.defaultAccountId))
+            snapshot.budgets.forEach { dao.setBudget(it) }
             dao.ensureCategoryCatalog()
         }
         recentFavorites.clear()

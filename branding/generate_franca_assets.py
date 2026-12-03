@@ -1,106 +1,82 @@
-"""Build Android vectors from the supplied Franca SVG and Fraunces wordmark.
+"""Generate Android symbol layers from Franca's original geometry and approved palette."""
 
-Dev-only requirements: fonttools, uharfbuzz. No font/network runtime dependency in the app.
-"""
 from pathlib import Path
-import re
 import xml.etree.ElementTree as ET
-from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
-from fontTools.pens.svgPathPen import SVGPathPen
-from fontTools.pens.boundsPen import BoundsPen
-from fontTools.pens.transformPen import TransformPen
-import uharfbuzz as hb
 
-ROOT = Path(__file__).resolve().parent.parent
-RES = ROOT / "app/src/main/res"
+DRAWABLE = Path(__file__).resolve().parents[1] / "app/src/main/res/drawable"
 ANDROID = "http://schemas.android.com/apk/res/android"
 ET.register_namespace("android", ANDROID)
 
-def vector(name, width, height, viewport_width, viewport_height, children):
-    root = ET.Element("vector", {f"{{{ANDROID}}}width": f"{width}dp", f"{{{ANDROID}}}height": f"{height}dp",
-        f"{{{ANDROID}}}viewportWidth": str(viewport_width), f"{{{ANDROID}}}viewportHeight": str(viewport_height)})
-    root.extend(children)
-    ET.indent(root)
-    (RES / "drawable" / f"{name}.xml").write_text(ET.tostring(root, encoding="unicode") + "\n", encoding="utf-8")
+WHITE = "#FFFFFF"
+INK = "#0A0A0C"
+BLUE = "@color/franca_brand_blue"
+FULL_VIEWPORT = "M0 0H120V120H0Z"
 
-def path(**attrs):
-    return ET.Element("path", {f"{{{ANDROID}}}{k}": str(v) for k, v in attrs.items()})
+# Each knot has an inner disc and the transparent gap cut out of its cord.
+TOP_KNOT = (60, 18, 8, 11)
+FIRST_KNOTS = ((54, 42, 4.25, 6.75), (66, 42, 4.25, 6.75), (78, 42, 4.25, 6.75))
+SECOND_KNOTS = ((54, 66, 4.25, 6.75), (66, 66, 4.25, 6.75))
+STEM_KNOT = (40, 84, 4.25, 6.75)
 
-def group(**attrs):
-    return ET.Element("group", {f"{{{ANDROID}}}{k}": str(v) for k, v in attrs.items()})
+ARCH = (
+    "M17.5 108V56A42.5 42.5 0 0 1 102.5 56V108A4.5 4.5 0 0 1 93.5 108"
+    "V56A33.5 33.5 0 0 0 26.5 56V108A4.5 4.5 0 0 1 17.5 108Z"
+)
 
-html = (ROOT / "branding/franca-reference/Graphite.dc.html").read_text(encoding="utf-8")
-svg_text = re.search(r"<svg\b.*?</svg>", html, re.S).group()
-svg = ET.fromstring(svg_text)
-shapes = []
-for element in svg.iter():
-    if element.tag == "path":
-        shapes.append(path(fillColor="#00000000", strokeColor="#F2F2F5", strokeWidth=9,
-            strokeLineCap="round", strokeLineJoin="round", pathData=element.attrib["d"]))
-    elif element.tag == "line":
-        a = element.attrib
-        shapes.append(path(fillColor="#00000000", strokeColor="#F2F2F5", strokeWidth=6,
-            strokeLineCap="round", pathData=f'M{a["x1"]},{a["y1"]} L{a["x2"]},{a["y2"]}'))
-    elif element.tag == "circle":
-        x, y, r = (float(element.attrib[k]) for k in ("cx", "cy", "r"))
-        shapes.append(path(fillColor="#89D9B1", strokeColor="#0E0E10",
-            strokeWidth=element.attrib.get("stroke-width", "2.5"),
-            pathData=f"M{x-r},{y} a{r},{r} 0,1 0,{2*r},0 a{r},{r} 0,1 0,{-2*r},0"))
-from copy import deepcopy
-mark = group(translateY=-1)
-mark.extend(deepcopy(shapes))
-vector("ic_franca", 120, 120, 120, 120, [mark])
 
-# Keep the original symbol silhouette and use the Home palette on light surfaces.
-light_mark = deepcopy(mark)
-stroke = f"{{{ANDROID}}}strokeColor"
-fill = f"{{{ANDROID}}}fillColor"
-for shape in light_mark:
-    if shape.get(fill) == "#00000000":
-        shape.set(stroke, "#173FCF")
-    else:
-        shape.set(fill, "#006849")
-        shape.set(stroke, "#F3F6FC")
-vector("ic_franca_light", 120, 120, 120, 120, [light_mark])
+def element(tag, **attrs):
+    return ET.Element(tag, {f"{{{ANDROID}}}{key}": str(value) for key, value in attrs.items()})
 
-for name, mono in [("ic_franca_launcher", False), ("ic_franca_monochrome", True)]:
-    mark = group(scaleX=.54, scaleY=.54, translateX=21.6, translateY=21.6)
-    for shape in deepcopy(shapes):
-        if mono and f"{{{ANDROID}}}fillColor" in shape.attrib and shape.attrib[f"{{{ANDROID}}}fillColor"] != "#00000000":
-            shape.attrib[f"{{{ANDROID}}}fillColor"] = "#FFFFFF"
-            shape.attrib.pop(f"{{{ANDROID}}}strokeColor", None)
-            shape.attrib.pop(f"{{{ANDROID}}}strokeWidth", None)
-        mark.append(shape)
-    vector(name, 108, 108, 108, 108, [mark])
 
-font_path = ROOT / "branding/font-source/Fraunces.ttf"
-axes = {"wght": 600, "opsz": 84, "SOFT": 0, "WONK": 1}
-font = instantiateVariableFont(TTFont(font_path), axes, inplace=False)
-glyphs = font.getGlyphSet()
-hb_font = hb.Font(hb.Face(font_path.read_bytes()))
-hb_font.set_variations(axes)
-buffer = hb.Buffer()
-buffer.add_str("franca")
-buffer.guess_segment_properties()
-hb.shape(hb_font, buffer, {"kern": True})
-paths = []
-bounds = BoundsPen(glyphs)
-x = 0
-for info, pos in zip(buffer.glyph_infos, buffer.glyph_positions):
-    pen = SVGPathPen(glyphs, ntos=lambda value: f"{value:.2f}".rstrip("0").rstrip(".") if value else "0")
-    glyph = glyphs[font.getGlyphName(info.codepoint)]
-    transform = (1, 0, 0, -1, x + pos.x_offset, -pos.y_offset)
-    glyph.draw(TransformPen(pen, transform))
-    glyph.draw(TransformPen(bounds, transform))
-    paths.append(pen.getCommands())
-    x += pos.x_advance - .025 * font["head"].unitsPerEm
-xmin, ymin, xmax, ymax = bounds.bounds
-width, height = xmax - xmin + 4, ymax - ymin + 4
-word = group(translateX=-xmin + 2, translateY=-ymin + 2)
-word.extend(path(fillColor="#F2F2F5", pathData=data) for data in paths)
-vector("franca_wordmark", round(40 * width / height, 3), 40, width, height, [word])
-(ROOT / "branding/franca-wordmark.svg").write_text(
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{xmin-2} {ymin-2} {width} {height}">'
-    + ''.join(f'<path fill="#F2F2F5" d="{data}"/>' for data in paths) + '</svg>\n', encoding="utf-8")
-print(f"Generated Franca mark, launcher, monochrome and Fraunces 600 wordmark ({width / height:.3f}:1), with green counting knots.")
+def circle(x, y, radius):
+    return f"M{x - radius:g} {y:g}a{radius:g} {radius:g} 0 1 0 {2 * radius:g} 0a{radius:g} {radius:g} 0 1 0 {-2 * radius:g} 0Z"
+
+
+def horizontal_cord(y, end):
+    return f"M40 {y - 3}H{end}A3 3 0 0 1 {end} {y + 3}H40A3 3 0 0 1 40 {y - 3}Z"
+
+
+def strokes(color):
+    segments = (
+        ("arch", ARCH, (TOP_KNOT,)),
+        ("firstCord", horizontal_cord(42, 84), FIRST_KNOTS),
+        ("stem", "M37 42A3 3 0 0 1 43 42V94A3 3 0 0 1 37 94Z", (STEM_KNOT,)),
+        ("secondCord", horizontal_cord(66, 72), SECOND_KNOTS),
+    )
+    for name, outline, knots in segments:
+        group = element("group", name=name)
+        group.append(element("clip-path", pathData=outline))
+        cutouts = "".join(circle(x, y, gap) for x, y, _, gap in knots)
+        group.append(element("path", fillColor=color, fillType="evenOdd", pathData=FULL_VIEWPORT + cutouts))
+        yield group
+
+
+def dots(color):
+    knots = (TOP_KNOT, *FIRST_KNOTS, *SECOND_KNOTS, STEM_KNOT)
+    for index, (x, y, radius, _) in enumerate(knots):
+        name = "topKnot" if index == 0 else f"knot{index}"
+        yield element("path", name=name, fillColor=color, pathData=circle(x, y, radius))
+
+
+def vector(name, size, transform, children):
+    image = element("vector", width=f"{size}dp", height=f"{size}dp", viewportWidth=size, viewportHeight=size)
+    group = element("group", **transform)
+    group.extend(children)
+    image.append(group)
+    ET.indent(image)
+    (DRAWABLE / f"{name}.xml").write_text(ET.tostring(image, encoding="unicode") + "\n", encoding="utf-8")
+
+
+def main():
+    centered = dict(translateY=-1)
+    vector("franca_symbol_strokes", 120, centered, strokes(WHITE))
+    vector("franca_symbol_knots", 120, centered, dots(BLUE))
+    # The visible mark fits inside the 66dp safe zone, also under circular masks.
+    adaptive = dict(scaleX=0.5, scaleY=0.5, translateX=24, translateY=23.375)
+    vector("ic_franca_launcher", 108, adaptive, (*strokes(WHITE), *dots(INK)))
+    vector("ic_franca_monochrome", 108, adaptive, (*strokes(WHITE), *dots(WHITE)))
+    vector("ic_franca_notification", 120, centered, (*strokes(WHITE), *dots(WHITE)))
+
+
+if __name__ == "__main__":
+    main()
