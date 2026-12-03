@@ -45,17 +45,28 @@ El piloto reconoce correos autenticados de BCP en soles, incluidos pagos a celul
 
 El proyecto usa Kotlin integrado en Android Gradle Plugin. El wrapper fija la distribución de Gradle y su SHA-256 en `gradle/wrapper/gradle-wrapper.properties`.
 
-## Trabajar por ramas
+## Desarrollo y entregas familiares
 
-`main` es la base de las versiones publicadas. Crea cada actualización o rediseño desde una copia actual de `main`, en su propia rama.
+- `mejoras-para-usar-franca-a-diario` reúne las mejoras que está probando Yhon.
+- `version-para-la-familia` recibe las mejoras elegidas para la siguiente entrega.
+- La etiqueta `base-franca-nueva-0.2.28` guarda la base desde la que empezaron estas ramas. Incluye el SHA-256 del APK que ya usa Yhon.
+
+Para que una mejora pueda salir por separado, empieza su rama desde la familiar y ponle un nombre que describa el cambio.
 
 ```bash
-git switch main
-git pull --ff-only
-git switch -c feature/nombre-del-cambio
+git fetch origin
+git switch -c mejorar-revision-de-pagos origin/version-para-la-familia
 ```
 
-Usa `fix/` para correcciones, `feature/` para funciones y `redesign/` para cambios de diseño. Al terminar la validación, sube la rama y abre un pull request hacia `main`.
+Puedes integrar esa rama en la línea de pruebas mientras siguen avanzando otras mejoras. Cuando el cambio esté listo y Yhon decida compartirlo, abre un pull request a `version-para-la-familia` desde la rama de esa mejora. Si el trabajo ya está mezclado con otros cambios en la línea de pruebas, prepara una rama desde la familiar con los commits necesarios para esa entrega y sus dependencias.
+
+### Preparar la siguiente entrega
+
+1. Sube `baseVersion` y `versionCode` en `app/build.gradle.kts` para la entrega. La validación de Android corre en los pull requests y al actualizar la rama familiar.
+2. Compila desde el commit elegido en la rama familiar. Conserva el APK anterior con su SHA-256 para verificar la actualización. Usa `-Release` para una instalación firmada con su clave de distribución, o `-FreshInstall` para la edición de prueba **Franca Nueva** con el mismo certificado de pruebas.
+3. Compara el paquete, el código de versión y el certificado con los de la APK anterior. Prueba instalar la candidata encima en el emulador y abrirla con movimientos de prueba. Si la familia usa **Franca** (`com.grafito.finanzas`) y va a pasar a **Franca Nueva** (`com.grafito.finanzas.nueva`), verifica la exportación y restauración de una copia cifrada.
+4. Guarda el APK y su `.sha256` en un borrador de GitHub Releases con una etiqueta `vX.Y.Z` asociada al commit probado. Añade una nota corta con los cambios de esa entrega.
+5. Cuando Yhon elija compartirla, publica el borrador y pasa el enlace de esa versión concreta. Para un envío directo, usa el mismo APK validado.
 
 ## Preparar un APK de prueba en Windows
 

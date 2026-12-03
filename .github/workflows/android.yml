@@ -3,7 +3,7 @@ name: Validar Android
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, version-para-la-familia]
 
 permissions:
   contents: read
