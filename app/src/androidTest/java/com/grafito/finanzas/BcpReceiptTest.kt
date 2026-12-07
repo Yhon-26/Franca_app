@@ -132,6 +132,9 @@ class BcpReceiptTest {
                 val saved = awaitSaved()
                 assertEquals(1250L, saved.amountCents)
                 assertEquals(2L, saved.accountId)
+                waitForText("Sin categoría")
+                compose.onNodeWithText("Sin categoría").performClick()
+                assertNull(runBlocking { db.dao().transaction(saved.id)?.categoryId })
             }
             ActivityScenario.launch<BcpReceiptActivity>(shareFile(file, "image/png")).use {
                 waitForText("Esta constancia ya está registrada en Franca.")
@@ -161,12 +164,45 @@ class BcpReceiptTest {
                 assertEquals(100L, saved.amountCents)
                 assertEquals(EntryType.EXPENSE, saved.type)
                 assertEquals("Yape", runBlocking { db.dao().allAccounts().single { it.id == saved.accountId }.name })
+                waitForText("Elegir categoría")
+                compose.onNodeWithContentDescription("Buscar categoría").performTextInput("alimentacion")
+                compose.onNodeWithText("Alimentación").performClick()
+                compose.waitUntil(10_000) { runBlocking { db.dao().transaction(saved.id)?.categoryId == 1L } }
             }
             ActivityScenario.launch<BcpReceiptActivity>(shareFile(file, "image/png")).use {
                 waitForText("Esta constancia ya está registrada en Franca.")
             }
         } finally {
             file.delete()
+        }
+    }
+
+    @Test fun reviewedExpenseKeepsItsCategoryAndHomeUsesItForLegacyReceipts() {
+        val intent = Intent(Intent.ACTION_SEND).setClass(app, BcpReceiptActivity::class.java)
+            .setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Constancia BCP\nMonto transferido S/ 30.00")
+        ActivityScenario.launch<BcpReceiptActivity>(intent).use {
+            waitForText("Categoría")
+            compose.onNodeWithText("Categoría").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Buscar categoría").performTextInput("alimentacion")
+            compose.onNodeWithText("Alimentación").performClick()
+            compose.onNodeWithText("Guardar gasto").performClick()
+            val saved = awaitSaved()
+            assertEquals(1L, saved.categoryId)
+            assertEquals(3000L, saved.amountCents)
+            assertNotEquals("Comprobante compartido", saved.note)
+            runBlocking { db.dao().updateTransaction(saved.copy(note = "Comprobante compartido")) }
+        }
+        val preferences = UserPreferences(app)
+        val original = runBlocking { preferences.openQuickOnLaunch.first() }
+        try {
+            runBlocking { preferences.setOpenQuick(false) }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitForText("Últimos movimientos")
+                waitForText("Alimentación")
+                compose.onNodeWithText("Comprobante compartido").assertDoesNotExist()
+            }
+        } finally {
+            runBlocking { preferences.setOpenQuick(original) }
         }
     }
 

@@ -44,6 +44,13 @@ interface FinanceDao {
         WHERE receiptFingerprint = :fingerprint AND bcpOperationFingerprint IS NULL
     """)
     suspend fun attachBcpOperation(fingerprint: String, operationFingerprint: String): Int
+    @Query("""
+        UPDATE transactions SET categoryId = :category
+        WHERE receiptFingerprint = :fingerprint AND type = 'EXPENSE'
+          AND EXISTS (SELECT 1 FROM categories WHERE id = :category AND type = 'EXPENSE')
+    """)
+    suspend fun categorizeSharedExpense(fingerprint: String, category: Long): Int
+
     @Query("SELECT * FROM favorites WHERE id = :id") suspend fun favorite(id: Long): FavoriteEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun setSettings(value: SettingsEntity)
     @Update suspend fun updateFavorite(value: FavoriteEntity)

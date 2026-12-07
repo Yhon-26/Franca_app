@@ -62,7 +62,8 @@ internal fun RegisterCategorySheet(
 internal fun RegisterCategoryPicker(
     categories: List<CategoryEntity>, selectedId: Long?, registrationContext: String,
     onSelect: (Long?) -> Unit, onDismiss: () -> Unit,
-    modifier: Modifier = Modifier, suggestion: CategoryEntity? = null
+    modifier: Modifier = Modifier, suggestion: CategoryEntity? = null,
+    backLabel: String = stringResource(R.string.category_volver_al_formulario)
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val search = categoryNameKey(query)
@@ -84,7 +85,7 @@ internal fun RegisterCategoryPicker(
             IconButton(onClick = { finish(onDismiss) }) {
                 Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small),
                     contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.category_volver_al_formulario), tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, backLabel, tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(19.dp))
                 }
             }

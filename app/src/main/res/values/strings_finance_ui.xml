@@ -152,4 +152,7 @@
     <string name="appearance_light_summary">Blanco y azul eléctrico</string>
     <string name="appearance_dark_summary">Azul sobre fondo oscuro</string>
     <string name="appearance_save_failed">No pudimos guardar la apariencia. Vuelve a intentarlo.</string>
+    <string name="receipt_saved_summary">Guardado · %1$s</string>
+    <string name="receipt_category_retry">El gasto está guardado. Vuelve a elegir la categoría.</string>
+    <string name="receipt_register_payment">Registrar pago</string>
 </resources>

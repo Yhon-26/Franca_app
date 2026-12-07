@@ -50,6 +50,7 @@ import com.grafito.finanzas.ui.screens.PaymentAccountField
 import com.grafito.finanzas.ui.screens.RegisterAccountSheet
 import com.grafito.finanzas.ui.screens.RegisterCategoryField
 import com.grafito.finanzas.ui.screens.RegisterPaymentAccountField
+import com.grafito.finanzas.ui.screens.RegisterCategoryPicker
 import com.grafito.finanzas.ui.screens.RegisterCategorySheet
 import com.grafito.finanzas.ui.components.FrancaProtectedContent
 import com.grafito.finanzas.ui.theme.FrancaWindowTheme
@@ -77,7 +78,7 @@ open class BcpReceiptActivity : ComponentActivity() {
                 val accounts by model.accounts.collectAsStateWithLifecycle()
                 val categories by model.categories.collectAsStateWithLifecycle()
                 val playSound = LocalFrancaSounds.current
-                BackHandler(enabled = (state as? ReceiptReview.Ready)?.saving == true) {}
+                BackHandler(enabled = (state as? ReceiptReview.Ready)?.saving == true || (state as? ReceiptReview.ChooseCategory)?.saving == true) {}
                 LaunchedEffect(state) {
                     if (state == ReceiptReview.Saved) {
                         playSound(FrancaCue.SAVED)
@@ -91,8 +92,18 @@ open class BcpReceiptActivity : ComponentActivity() {
                         LaunchedEffect(Unit) { model.receive(intent, gmailReview, sourcePackages) }
                         Scaffold(containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) { padding ->
                             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
-                                val title = if (gmailReview) "Pago BCP detectado" else "Comprobante compartido"
+                                val title = if (gmailReview) "Pago BCP detectado" else stringResource(R.string.receipt_register_payment)
                                 when (val review = state) {
+                                    is ReceiptReview.ChooseCategory -> Column(Modifier.widthIn(max = 620.dp).fillMaxSize().padding(top = 12.dp)) {
+                                        if (review.error) Text(stringResource(R.string.receipt_category_retry), Modifier.padding(horizontal = 20.dp),
+                                            color = MaterialTheme.colorScheme.error)
+                                        if (review.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                        else RegisterCategoryPicker(
+                                            categories.filter { it.type == EntryType.EXPENSE }, null,
+                                            stringResource(R.string.receipt_saved_summary, review.label), model::categorize, ::finish,
+                                            Modifier.fillMaxSize(), backLabel = stringResource(R.string.transfer_cerrar)
+                                        )
+                                    }
                                     is ReceiptReview.Ready -> ReceiptForm(
                                         title, review, accounts, categories, ::finish, model::discard, model::save
                                     )
@@ -112,7 +123,7 @@ open class BcpReceiptActivity : ComponentActivity() {
                                             ReceiptReview.Unavailable -> ReceiptMessage("Este aviso ya no está pendiente o no pudo abrirse.", ::finish)
                                             ReceiptReview.Saved -> Text(stringResource(R.string.bcp_movimiento_guardado))
                                             ReceiptReview.Dismissed -> Text(stringResource(R.string.bcp_aviso_descartado))
-                                            is ReceiptReview.Ready -> Unit
+                                            is ReceiptReview.Ready, is ReceiptReview.ChooseCategory -> Unit
                                         }
                                     }
                                 }
@@ -134,6 +145,8 @@ internal sealed interface ReceiptReview {
     data object Unreadable : ReceiptReview
     data object Duplicate : ReceiptReview
     data object Unavailable : ReceiptReview
+    data class ChooseCategory(val fingerprint: String, val label: String, val saving: Boolean = false,
+                              val error: Boolean = false) : ReceiptReview
     data object Saved : ReceiptReview
     data object Dismissed : ReceiptReview
     data class Ready(val receipt: SharedReceipt, val mail: BcpMailSuggestion? = null,
@@ -177,7 +190,8 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
                             receipt.occurredAt ?: System.currentTimeMillis())) {
                             ReceiptSaveResult.SAVED -> {
                                 if (source == PaymentSource.BCP) BcpMailAlerts.cancel(getApplication(), operation)
-                                ReceiptReview.Saved
+                                ReceiptReview.ChooseCategory(receipt.fingerprint,
+                                    "Pago con ${source.account} · ${Money.format(cents)}")
                             }
                             ReceiptSaveResult.DUPLICATE -> ReceiptReview.Duplicate
                             ReceiptSaveResult.INVALID -> ReceiptReview.Ready(receipt)
@@ -200,7 +214,9 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
             try {
                 val mail = current.mail
                 val result = if (mail != null) inbox.confirm(mail.id, cents, from, to, note, category)
-                else repository.saveBcpReceipt(current.receipt.fingerprint, cents, from, to, note.ifBlank { "Comprobante compartido" },
+                else repository.saveBcpReceipt(current.receipt.fingerprint, cents, from, to, note.ifBlank {
+                    if (to != null) "Transferencia" else current.receipt.source?.let { "Pago con ${it.account}" } ?: "Pago"
+                }, categoryId = category,
                     occurredAt = current.receipt.occurredAt ?: System.currentTimeMillis(), operationFingerprint = current.receipt.operationFingerprint)
                 val operation = mail?.id ?: current.receipt.operationFingerprint
                 if (operation != null && result != ReceiptSaveResult.INVALID && inbox.findPending(operation) == null)
@@ -214,6 +230,26 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
                 throw error
             } catch (_: Exception) {
                 state.value = current.copy(error = "No se pudo guardar. Inténtalo de nuevo.")
+            }
+        }
+    }
+
+    fun categorize(category: Long?) {
+        val review = state.value as? ReceiptReview.ChooseCategory ?: return
+        if (review.saving) return
+        if (category == null) {
+            state.value = ReceiptReview.Saved
+            return
+        }
+        state.value = review.copy(saving = true)
+        viewModelScope.launch {
+            try {
+                state.value = if (database.dao().categorizeSharedExpense(review.fingerprint, category) == 1)
+                    ReceiptReview.Saved else review.copy(error = true)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                state.value = review.copy(error = true)
             }
         }
     }
@@ -291,7 +327,7 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
         ) {
             ScreenTitle(title)
             Text(stringResource(R.string.yape_comprueba_el_monto_y_elige_como_registrarlo), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            if (review.mail == null && review.receipt.operationFingerprint == null) {
+            if (review.mail == null && review.receipt.source == PaymentSource.BCP && review.receipt.operationFingerprint == null) {
                 Text(stringResource(R.string.bcp_para_detectar_duplicados_de_gmail_hacen_falta_la),
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -322,19 +358,17 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
                         finishEditing()
                         accountPicker = PaymentAccountField.ORIGIN
                     }
-                    if (transfer || review.mail != null) {
-                        Column(Modifier.fillMaxWidth().francaPageEnter(transfer, forward = transfer)) {
-                            if (transfer) {
-                                RegisterPaymentAccountField(PaymentAccountField.DESTINATION, to,
-                                    !review.saving && accounts.any { it.id != fromId }) {
-                                    finishEditing()
-                                    accountPicker = PaymentAccountField.DESTINATION
-                                }
-                            } else {
-                                RegisterCategoryField(selectedCategory, enabled = !review.saving) {
-                                    finishEditing()
-                                    showCategories = true
-                                }
+                    Column(Modifier.fillMaxWidth().francaPageEnter(transfer, forward = transfer)) {
+                        if (transfer) {
+                            RegisterPaymentAccountField(PaymentAccountField.DESTINATION, to,
+                                !review.saving && accounts.any { it.id != fromId }) {
+                                finishEditing()
+                                accountPicker = PaymentAccountField.DESTINATION
+                            }
+                        } else {
+                            RegisterCategoryField(selectedCategory, enabled = !review.saving) {
+                                finishEditing()
+                                showCategories = true
                             }
                         }
                     }
@@ -402,9 +436,9 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
-    if (showCategories && review.mail != null && !transfer) {
+    if (showCategories && !transfer) {
         RegisterCategorySheet(
-            expenseCategories, selectedCategory?.id, registrationContext = "BCP · Gasto",
+            expenseCategories, selectedCategory?.id, registrationContext = (review.receipt.source?.account ?: if (review.mail != null) "BCP" else "Pago") + " · Gasto",
             onSelect = { categoryId = it; showCategories = false },
             onDismiss = { showCategories = false }
         )

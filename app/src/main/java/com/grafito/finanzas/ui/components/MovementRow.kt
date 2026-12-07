@@ -32,6 +32,8 @@ import com.grafito.finanzas.data.EntryType
 import com.grafito.finanzas.data.TransactionEntity
 import com.grafito.finanzas.model.Money
 
+private val receiptLabels = setOf("Pago", "Comprobante compartido", "Pago con Yape", "Pago con BCP", "Pago BCP")
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MovementRow(
@@ -62,7 +64,11 @@ internal fun MovementRow(
     val title = when (entry.type) {
         EntryType.TRANSFER -> "Transferencia"
         EntryType.INCOME -> entry.note.ifBlank { category?.name ?: "Ingreso" }
-        else -> entry.note.ifBlank { category?.name ?: "Gasto sin categoría" }
+        else -> when {
+            entry.receiptFingerprint != null && entry.note in receiptLabels ->
+                category?.name ?: entry.note.takeUnless { it == "Comprobante compartido" } ?: "Pago"
+            else -> entry.note.ifBlank { category?.name ?: "Gasto sin categoría" }
+        }
     }
     val detail = remember(account, destination, isTransfer, category?.name, showCategory, title, dateLabel) {
         val accountLabel = if (isTransfer) listOf(account, destination).filter(String::isNotBlank).joinToString(" → ") else account
