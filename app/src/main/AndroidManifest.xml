@@ -17,6 +17,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.Franca">
+        <meta-data android:name="com.grafito.finanzas.BUILD_ID" android:value="build-${francaBuildId}" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

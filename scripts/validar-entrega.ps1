@@ -96,9 +96,12 @@ try {
     $metadata = & (Join-Path $buildTools.FullName 'aapt2.exe') dump badging $apk
     Assert-CommandSucceeded 'Lectura de la versión del APK'
     $escapedAppId = [regex]::Escape($appId)
-    $versionPattern = "^package: name='$escapedAppId' versionCode='\d+' versionName='(\d+\.\d+\.\d+\+$buildId)'"
+    $versionPattern = "^package: name='$escapedAppId' versionCode='\d+' versionName='(\d+\.\d+\.\d+)'"
     $version = [regex]::Match(($metadata -join "`n"), "(?m)$versionPattern").Groups[1].Value
-    if (-not $version) { throw 'El APK no tiene el paquete y el identificador de compilación esperados.' }
+    if (-not $version) { throw 'El APK no tiene el paquete y la versión esperados.' }
+    $manifest = & (Join-Path $buildTools.FullName 'aapt2.exe') dump xmltree $apk --file AndroidManifest.xml
+    Assert-CommandSucceeded 'Comprobación del identificador interno'
+    if (-not ($manifest -match ('"build-' + $buildId + '"'))) { throw 'El APK pertenece a otra compilación.' }
     if (($Release -or $FreshInstall) -and $metadata -match '^application-debuggable$') { throw 'El APK optimizado permite depuración.' }
 
     if ($EmulatorSerial) {
@@ -117,6 +120,7 @@ try {
     }
 
     $deliveryDirectory = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $project 'build/entregas' }
+    $deliveryDirectory = Join-Path $deliveryDirectory $buildId
     $null = New-Item -Path $deliveryDirectory -ItemType Directory -Force
     $fileName = if ($FreshInstall) { "Franca-$version.apk" }
         elseif ($ReleaseCheck) { "Franca-Verificacion-$version.apk" }

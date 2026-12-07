@@ -27,7 +27,8 @@ import com.grafito.finanzas.model.BcpPendingState
 import com.grafito.finanzas.model.BcpPendingViewModel
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.receipts.*
-import com.grafito.finanzas.ui.components.SectionTitle
+import androidx.compose.ui.res.stringResource
+import com.grafito.finanzas.R
 import kotlinx.coroutines.flow.catch
 import java.text.DateFormat
 import java.util.Date
@@ -35,8 +36,7 @@ import java.util.Date
 @Composable
 internal fun BcpPanel() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle("Lectura del comprobante")
-        Text("En BCP, comparte tu comprobante con Franca para registrar el gasto.")
+        Text(stringResource(R.string.bcp_share_payment), style = MaterialTheme.typography.bodyMedium)
         BcpPendingPanel()
     }
 }

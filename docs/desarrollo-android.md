@@ -64,7 +64,7 @@ Puedes integrar esa rama en la línea de pruebas mientras siguen avanzando otras
 
 ## Preparar un APK de prueba en Windows
 
-Desde la raíz del proyecto, ejecuta `.\scripts\validar-entrega.ps1`. Requiere Python 3 y Android SDK Build-Tools 35.0.0 o posterior. El comando ejecuta las pruebas unitarias y Lint, compila el APK de depuración y verifica su firma y alineación de 16 KB. El APK validado queda en `build/entregas` junto con su SHA-256. El identificador de la compilación figura en el nombre del APK y en Ajustes.
+Desde la raíz del proyecto, ejecuta `.\scripts\validar-entrega.ps1`. Requiere Python 3 y Android SDK Build-Tools 35.0.0 o posterior. El comando ejecuta las pruebas unitarias y Lint, compila el APK de depuración y verifica su firma y alineación de 16 KB. El APK validado queda en `build/entregas` junto con su SHA-256. Cada compilación tiene su propia subcarpeta. Ajustes y el nombre del APK muestran la versión corta.
 
 Para ejecutar también las pruebas instrumentadas, usa `.\scripts\validar-entrega.ps1 -EmulatorSerial emulator-5554` con un emulador de pruebas iniciado. La variante `.validation` usa datos separados de la instalación habitual. Usa `-Offline` si todas las dependencias ya están en la caché local.
 

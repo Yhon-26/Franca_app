@@ -118,7 +118,8 @@ class FinanceUiTest {
         runBlocking { prefs.setInterfaceSounds(true) }
         try {
             compose.onNodeWithContentDescription("Ajustes").performClick()
-            compose.onNodeWithText("Toques y tonos de Franca").performClick()
+            compose.onNodeWithText("Versión " + BuildConfig.VERSION_NAME).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Sonido y avisos").performScrollTo().performClick()
             val switch = compose.onNodeWithText("Sonidos en la app")
             switch.assertIsOn().performClick()
             compose.waitUntil(5_000) { !runBlocking { prefs.interfaceSounds.first() } }
@@ -128,6 +129,43 @@ class FinanceUiTest {
         } finally {
             runBlocking { prefs.setInterfaceSounds(original) }
         }
+    }
+
+    @Test fun deletingThenSavingShowsOnlyTheLatestTopNotice() {
+        runBlocking { repository.addEntry(EntryType.EXPENSE, 250, 1, null, "Pasaje de prueba") }
+        val original = compose.onNodeWithText("Pasaje de prueba")
+        compose.waitUntil(10_000) { original.isDisplayed() }
+        fun deleteExpense() {
+            original.performScrollTo().performClick()
+            compose.onNodeWithText("Eliminar movimiento").performScrollTo().performClick()
+            compose.onNodeWithText("Eliminar").performClick()
+            val deleted = compose.onNodeWithText("Movimiento eliminado")
+            compose.waitUntil(10_000) { deleted.isDisplayed() }
+            assertTrue(deleted.fetchSemanticsNode().boundsInWindow.bottom <
+                compose.onNodeWithText("Saldo total").fetchSemanticsNode().boundsInWindow.top)
+        }
+
+        deleteExpense()
+        compose.onNodeWithText("Deshacer").performClick()
+        compose.waitUntil(10_000) { original.isDisplayed() }
+        deleteExpense()
+        openRegisterWhenReady()
+        compose.onNodeWithText("Ingreso").performClick()
+        compose.onNodeWithContentDescription("Monto").performTextInput("4.00")
+        compose.onNodeWithText("Guardar ingreso").performClick()
+        compose.waitUntil(10_000) { compose.onNodeWithText("Ingreso guardado").isDisplayed() }
+        compose.onNodeWithText("Movimiento eliminado").assertDoesNotExist()
+        compose.onAllNodesWithText("Deshacer").assertCountEquals(1)
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.onNodeWithText("Deshacer").assertDoesNotExist()
+        assertEquals(EntryType.INCOME, runBlocking { repository.snapshot().transactions.single().type })
+
+        runBlocking { repository.addEntry(EntryType.EXPENSE, 250, 1, null, "Pasaje de prueba") }
+        compose.waitUntil(10_000) { original.isDisplayed() }
+        deleteExpense()
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.onNodeWithText("Movimiento eliminado").assertDoesNotExist()
+        compose.onNodeWithText("Deshacer").assertDoesNotExist()
     }
 
     @Test fun savedMovementShowsDismissibleFeedbackAndCanBeUndone() {
@@ -343,7 +381,7 @@ class FinanceUiTest {
         assertEquals(offset, homeOffset(), 1f)
 
         compose.onNodeWithContentDescription("Ajustes").performClick()
-        compose.onNodeWithText("Pagos recibidos y enviados").performClick()
+        compose.onNode(hasText("Yape") and hasText("Avisos de ingresos y comprobantes")).performClick()
         compose.onNodeWithText("Yape recibido").assertIsDisplayed()
         compose.onNodeWithContentDescription("Reportes").performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Ajustes").performClick()

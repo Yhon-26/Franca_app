@@ -8,25 +8,16 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,11 +30,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
@@ -52,9 +41,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.compose.currentStateAsState
 import com.grafito.finanzas.data.AccountEntity
 import com.grafito.finanzas.data.CategoryEntity
 import com.grafito.finanzas.data.EntryType
@@ -76,10 +63,8 @@ import com.grafito.finanzas.ui.components.FrancaCue
 import com.grafito.finanzas.ui.components.LocalFrancaSounds
 import com.grafito.finanzas.ui.components.movementSavedMessage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
 
@@ -95,7 +80,6 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
     var failed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var reviewId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showHelp by rememberSaveable { mutableStateOf(false) }
     val capture by remember(preferences) { preferences.yapeCapture.catch {
         failed = true
         message = "No se pudo leer la configuración de Yape."
@@ -108,15 +92,12 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
     val notifications = remember(application) { NotificationManagerCompat.from(application) }
     var canPost by remember { mutableStateOf(notifications.areNotificationsEnabled()) }
     var incomeChannelEnabled by remember { mutableStateOf(FrancaNotices.yapeIncome.enabled(application)) }
-    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    var permissionDeclined by rememberSaveable { mutableStateOf(false) }
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        permissionDeclined = !allowed
         canPost = notifications.areNotificationsEnabled()
     }
     val enabled = capture.enabledSince > 0
-    val yapeReady = enabled && granted && connected && canPost && incomeChannelEnabled
-    val resumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
-        .isAtLeast(Lifecycle.State.RESUMED)
-    var showYapeReady by remember { mutableStateOf(false) }
-
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         granted = application.packageName in NotificationManagerCompat.getEnabledListenerPackages(application)
         canPost = notifications.areNotificationsEnabled()
@@ -135,21 +116,6 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
                 failed = true
                 message = "No se pudo completar la operación. Vuelve a intentarlo."
             } finally { busy = false }
-        }
-    }
-
-    LaunchedEffect(yapeReady, resumed) {
-        showYapeReady = false
-        if (!yapeReady || !resumed) return@LaunchedEffect
-        val claimed = try {
-            preferences.claimYapeReadyReaction()
-        } catch (_: IOException) {
-            false
-        }
-        if (claimed) {
-            showYapeReady = true
-            delay(2_600)
-            showYapeReady = false
         }
     }
 
@@ -186,9 +152,12 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
                 modifier = Modifier.semantics { contentDescription = "Detectar ingresos de Yape" },
                 onCheckedChange = { next -> perform { preferences.setYapeCapture(next) } })
         }
-        ReaderLastRead(enabled && granted && connected, capture.lastIncomeReadAt,
-            "El lector espera el próximo aviso de ingreso de Yape.",
-            Modifier.padding(start = 46.dp, end = 14.dp, bottom = 8.dp))
+        if (enabled) capture.lastIncomeReadAt?.let { time ->
+            val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time))
+            Text(stringResource(R.string.yape_last_income, date),
+                Modifier.padding(start = 46.dp, end = 14.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (enabled && (!granted || !connected)) {
             Column(Modifier.padding(start = 46.dp, end = 14.dp, bottom = 6.dp)) {
                 if (granted) {
@@ -203,24 +172,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
             }
         }
         SettingsDivider()
-        Text("Para registrar un yapeo enviado, comparte su comprobante con Franca.", Modifier.padding(14.dp))
-    }
-
-    AnimatedVisibility(visible = yapeReady && resumed && showYapeReady) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.CheckCircleOutline, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(24.dp))
-                Text(stringResource(R.string.yape_yape_esta_listo), Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            }
-        }
+        Text(stringResource(R.string.yape_share_sent), Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
     }
 
     if (enabled && (!canPost || !incomeChannelEnabled)) {
@@ -228,16 +180,20 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
             Text(stringResource(R.string.yape_revisa_los_avisos_de_franca), style = MaterialTheme.typography.titleSmall)
             val needsPermission = Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            if (needsPermission) {
+            if (needsPermission && !permissionDeclined) {
                 TextButton(onClick = { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
                     Text(stringResource(R.string.yape_permitir_avisos))
                 }
+            } else {
+                TextButton(onClick = {
+                    val intent = if (canPost && !incomeChannelEnabled) {
+                        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID,
+                            FrancaNotices.yapeIncome.ensure(application))
+                    } else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    openSettings(intent.putExtra(Settings.EXTRA_APP_PACKAGE, application.packageName),
+                        "Busca Franca en los ajustes de notificaciones.")
+                }) { Text(stringResource(R.string.yape_ajustes_de_avisos)) }
             }
-            TextButton(onClick = {
-                openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, application.packageName),
-                    "Busca «Notificaciones de Franca» en Ajustes de Android.")
-            }) { Text(stringResource(R.string.yape_ajustes_de_avisos)) }
         }
     }
     message?.let {
@@ -261,49 +217,6 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
                     }
                     TextButton(enabled = !busy, onClick = { reviewId = candidate.id; message = null }) { Text(stringResource(R.string.yape_revisar)) }
                 }
-            }
-        }
-    }
-
-    SettingsRows {
-        SettingsRow(
-            icon = Icons.Outlined.HelpOutline,
-            title = "Ayuda y diagnóstico",
-            modifier = Modifier.clickable(role = Role.Button) { showHelp = !showHelp }
-                .semantics { stateDescription = if (showHelp) "Expandido" else "Contraído" }
-        ) {
-            Icon(if (showHelp) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        }
-        if (showHelp) {
-            SettingsDivider()
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.yape_franca_lee_avisos_y_comprobantes_de_yape_en),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (enabled) {
-                    capture.lastTime?.let { time ->
-                        val description = when (capture.lastStatus) {
-                            "detected" -> "Ingreso sugerido"
-                            "duplicate" -> "Aviso ya procesado"
-                            "error" -> "No se pudo procesar el aviso"
-                            else -> "Aviso sin monto reconocible"
-                        }
-                        Text("Último aviso · ${DateFormat.getDateTimeInstance().format(Date(time))}\n$description",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                TextButton(onClick = ::openNotificationAccess) { Text(stringResource(R.string.yape_acceso_a_notificaciones)) }
-                Text(stringResource(R.string.yape_si_un_lector_se_desconecta_al_cerrar_franca),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)) {
-                    Text(stringResource(R.string.yape_en_hyperos_tambien_puedes_revisar_inicio_automatico_en),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = {
-                    openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", application.packageName, null)),
-                        "Abre Ajustes de Android → Aplicaciones → Franca → Batería.")
-                }) { Text(stringResource(R.string.yape_ajustes_de_bateria)) }
             }
         }
     }

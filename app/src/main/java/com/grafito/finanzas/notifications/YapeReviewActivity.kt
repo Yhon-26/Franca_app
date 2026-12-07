@@ -3,7 +3,10 @@ package com.grafito.finanzas.notifications
 import com.grafito.finanzas.ui.components.FrancaSkeleton
 import com.grafito.finanzas.ui.components.SkeletonLayout
 import android.os.Bundle
-import android.widget.Toast
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.grafito.finanzas.ui.components.PaymentResultNotice
 import androidx.compose.material3.MaterialTheme
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,6 +37,11 @@ class YapeReviewActivity : ComponentActivity() {
             ProvideFrancaSounds {
                 FrancaWindowTheme(window) {
                     FrancaProtectedContent(this@YapeReviewActivity) {
+                        var result by rememberSaveable { mutableStateOf<String?>(null) }
+                        result?.let {
+                            PaymentResultNotice(it, ::finish)
+                            return@FrancaProtectedContent
+                        }
                         val vm: FinanceViewModel = viewModel()
                         val yape: YapePaymentsViewModel = viewModel(factory = YapePaymentsViewModel.Factory)
                         val data by vm.state.collectAsStateWithLifecycle()
@@ -41,8 +49,7 @@ class YapeReviewActivity : ComponentActivity() {
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                             if (loadError || data.isLoaded) {
                                 ReviewYape(id, yape, data.accounts, data.categories, data.defaultAccountId, data.transactions, loadError = loadError) { message ->
-                                    if (message != null) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-                                    finish()
+                                    if (message == null) finish() else result = message
                                 }
                             } else {
                                 Box(Modifier.safeDrawingPadding().padding(20.dp), contentAlignment = Alignment.TopCenter) {

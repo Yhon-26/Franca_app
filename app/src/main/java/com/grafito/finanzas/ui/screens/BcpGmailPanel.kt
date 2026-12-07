@@ -72,14 +72,14 @@ internal fun BcpGmailPanel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: GmailHttpError) {
-                message = if (error.status == 403) "Gmail rechazó el acceso. Revisa la API y el usuario de prueba en Google Cloud."
+                message = if (error.status == 403) "Gmail no permitió consultar los comprobantes. Puedes compartirlos desde BCP."
                 else "No pudimos consultar Gmail. Vuelve a intentarlo."
             } catch (error: ApiException) {
                 val unregistered = error.statusMessage?.contains("UNREGISTERED_ON_API_CONSOLE") == true
                 Log.w("FrancaGmailAuth", "Google authorization status=${error.statusCode}, unregistered=$unregistered")
                 message = when {
                     unregistered || error.statusCode == CommonStatusCodes.DEVELOPER_ERROR ->
-                        "Google aún no reconoce el cliente Android de Franca. Revisa el registro en Google Cloud (código ${error.statusCode})."
+                        "La conexión con Gmail no está disponible en esta versión. Puedes compartir el comprobante desde BCP."
                     error.statusCode == CommonStatusCodes.CANCELED ->
                         "La autorización se cerró. Vuelve a conectar Gmail y confirma el permiso en Google."
                     error.statusCode == CommonStatusCodes.NETWORK_ERROR ->

@@ -23,7 +23,7 @@
     <string name="bcp_importe_en_soles">Importe en soles</string>
     <string name="bcp_leyendo_la_constancia">Leyendo la constancia…</string>
     <string name="bcp_movimiento_guardado">Movimiento guardado.</string>
-    <string name="bcp_para_detectar_duplicados_de_gmail_hacen_falta_la">Para detectar duplicados de Gmail hacen falta la fecha y el número de operación BCP. Revisa el historial antes de guardar.</string>
+    <string name="bcp_check_history">Revisa si este pago ya figura en Movimientos antes de guardarlo.</string>
     <string name="bcp_volver">Volver</string>
     <string name="budget_available">Disponible · %1$s</string>
     <string name="budget_define">Definir presupuesto</string>
@@ -106,9 +106,7 @@
     <string name="transfer_monto_s">Monto S/</string>
     <string name="transfer_no_se_pudo_guardar_revisa_las_cuentas_e">No se pudo guardar. Revisa las cuentas e inténtalo de nuevo.</string>
     <string name="transfer_transferir_dinero">Transferir dinero</string>
-    <string name="yape_acceso_a_notificaciones">Acceso a notificaciones</string>
-    <string name="yape_ajustes_de_avisos">Ajustes de avisos</string>
-    <string name="yape_ajustes_de_bateria">Ajustes de batería</string>
+    <string name="yape_ajustes_de_avisos">Abrir ajustes de notificaciones</string>
     <string name="yape_android_da_acceso_a_tus_avisos_franca_solo">Android da acceso a tus avisos. Franca solo lee los de Yape.</string>
     <string name="yape_aviso_de_yape">Aviso de Yape</string>
     <string name="yape_cerrar_revision">Cerrar revisión</string>
@@ -117,24 +115,20 @@
     <string name="yape_descartar">Descartar</string>
     <string name="yape_descartar_aviso">Descartar aviso</string>
     <string name="yape_descartar_aviso_2">¿Descartar aviso?</string>
-    <string name="yape_en_hyperos_tambien_puedes_revisar_inicio_automatico_en">En HyperOS, también puedes revisar «Inicio automático en segundo plano».</string>
     <string name="yape_entre_mis_cuentas">Entre mis cuentas</string>
     <string name="yape_estas_al_dia">Estás al día</string>
     <string name="yape_este_aviso_ya_no_esta_pendiente">Este aviso ya no está pendiente.</string>
-    <string name="yape_franca_lee_avisos_y_comprobantes_de_yape_en">Franca detecta yapeos recibidos por notificación. Para registrar un gasto, comparte el comprobante desde Yape.</string>
     <string name="yape_los_proximos_avisos_de_yape_apareceran_en_inicio">Los próximos avisos de Yape aparecerán en Inicio.</string>
     <string name="yape_monto_en_soles">Monto en soles</string>
     <string name="yape_no_se_pudieron_cargar_los_avisos_de_yape">No se pudieron cargar los avisos de Yape.</string>
     <string name="yape_no_se_pudo_abrir_el_aviso_vuelve_a">No se pudo abrir el aviso. Vuelve a intentarlo.</string>
-    <string name="yape_permitir_avisos">Permitir avisos</string>
+    <string name="yape_permitir_avisos">Permitir notificaciones</string>
     <string name="yape_reconectar_lector">Reconectar lector</string>
-    <string name="yape_revisa_los_avisos_de_franca">Revisa los avisos de Franca</string>
+    <string name="yape_revisa_los_avisos_de_franca">Avisos de ingresos desactivados</string>
     <string name="yape_revisar">Revisar</string>
     <string name="yape_s">S/ </string>
     <string name="yape_se_quitara_de_los_avisos_pendientes_sin_guardar">Se quitará de los avisos pendientes sin guardar un movimiento.</string>
-    <string name="yape_si_un_lector_se_desconecta_al_cerrar_franca">Si un lector se desconecta al cerrar Franca, revisa sus restricciones de batería.</string>
     <string name="yape_volver_a_inicio">Volver a Inicio</string>
-    <string name="yape_yape_esta_listo">Yape está listo</string>
     <string name="yape_yapeos_por_revisar">Yapeos por revisar</string>
     <string name="payments_configure_yape">Configurar Yape</string>
     <string name="payments_configure_bcp">Comprobantes BCP</string>
@@ -156,4 +150,9 @@
     <string name="receipt_category_retry">El gasto está guardado. Vuelve a elegir la categoría.</string>
     <string name="receipt_register_payment">Registrar pago</string>
     <string name="loading_content">Cargando contenido</string>
+    <string name="feedback_undo">Deshacer</string>
+    <string name="settings_version">Versión %1$s</string>
+    <string name="yape_last_income">Último ingreso detectado · %1$s</string>
+    <string name="yape_share_sent">Para registrar un envío, abre el comprobante en Yape y toca Compartir → Franca.</string>
+    <string name="bcp_share_payment">Para registrar un pago, abre el comprobante en BCP y toca Compartir → Franca.</string>
 </resources>

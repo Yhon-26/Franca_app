@@ -7,7 +7,7 @@ import androidx.compose.ui.res.stringResource
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
+import com.grafito.finanzas.ui.components.PaymentResultNotice
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -86,12 +86,14 @@ open class BcpReceiptActivity : ComponentActivity() {
                         LaunchedEffect(state) {
                             if (state == ReceiptReview.Saved) {
                                 playSound(FrancaCue.SAVED)
-                                Toast.makeText(this@BcpReceiptActivity, "Movimiento guardado en Franca", Toast.LENGTH_SHORT).show()
-                                finish()
                             }
                             if (state == ReceiptReview.Dismissed) finish()
                         }
                         LaunchedEffect(Unit) { model.receive(intent, gmailReview, sourcePackages) }
+                        if (state == ReceiptReview.Saved) {
+                            PaymentResultNotice(stringResource(R.string.bcp_movimiento_guardado), ::finish)
+                            return@FrancaProtectedContent
+                        }
                         Scaffold(containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) { padding ->
                             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
                                 val title = if (gmailReview) "Pago BCP detectado" else stringResource(R.string.receipt_register_payment)
@@ -330,7 +332,7 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
             ScreenTitle(title)
             Text(stringResource(R.string.yape_comprueba_el_monto_y_elige_como_registrarlo), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             if (review.mail == null && review.receipt.source == PaymentSource.BCP && review.receipt.operationFingerprint == null) {
-                Text(stringResource(R.string.bcp_para_detectar_duplicados_de_gmail_hacen_falta_la),
+                Text(stringResource(R.string.bcp_check_history),
                     style = MaterialTheme.typography.bodySmall)
             }
             OutlinedCard(

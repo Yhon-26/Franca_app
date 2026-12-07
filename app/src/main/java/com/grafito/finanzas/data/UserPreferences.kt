@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 internal val Context.financePreferences by preferencesDataStore(name = "grafito_preferences")
-internal val yapeReadyReactionKey = booleanPreferencesKey("yape_ready_reaction")
 
 class UserPreferences(private val context: Context) {
     private val darkAppearanceKey = booleanPreferencesKey("dark_appearance")
@@ -54,17 +53,6 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setInterfaceSounds(enabled: Boolean) {
         context.financePreferences.edit { it[interfaceSoundsKey] = enabled }
-    }
-
-    internal suspend fun claimYapeReadyReaction(): Boolean {
-        var claimed = false
-        context.financePreferences.edit {
-            if (it[yapeReadyReactionKey] != true) {
-                it[yapeReadyReactionKey] = true
-                claimed = true
-            }
-        }
-        return claimed
     }
 
     val yapeCapture: Flow<YapeCaptureStatus> = context.financePreferences.data.map {

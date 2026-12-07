@@ -112,7 +112,7 @@ internal fun SettingsScreen(
                             ) { selectedPage = SettingsPage.APPEARANCE }
                         }
                         SettingsGroup("Detección de pagos") {
-                            SettingsLink(Icons.Outlined.QrCode2, stringResource(SettingsPage.YAPE.label), "Pagos recibidos y enviados") {
+                            SettingsLink(Icons.Outlined.QrCode2, stringResource(SettingsPage.YAPE.label), "Avisos de ingresos y comprobantes") {
                                 selectedPage = SettingsPage.YAPE
                             }
                             SettingsDivider()
@@ -120,7 +120,7 @@ internal fun SettingsScreen(
                                 selectedPage = SettingsPage.BCP
                             }
                             SettingsDivider()
-                            SettingsLink(Icons.Outlined.NotificationsNone, stringResource(SettingsPage.SOUND.label), "Toques y tonos de Franca") {
+                            SettingsLink(Icons.Outlined.NotificationsNone, stringResource(SettingsPage.SOUND.label), null) {
                                 selectedPage = SettingsPage.SOUND
                             }
                         }
@@ -152,8 +152,7 @@ internal fun SettingsScreen(
                                 selectedPage = SettingsPage.PRIVACY
                             }
                         }
-                        val version = "Franca · ${BuildConfig.VERSION_NAME}"
-                        Text(if (BuildConfig.DEBUG) "$version (pruebas)" else version, Modifier.fillMaxWidth(),
+                        Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

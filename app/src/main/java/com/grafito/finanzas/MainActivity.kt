@@ -39,6 +39,7 @@ import com.grafito.finanzas.ui.components.FloatingNavigationBar
 import com.grafito.finanzas.ui.components.FrancaCue
 import com.grafito.finanzas.ui.components.FrancaSplash
 import com.grafito.finanzas.ui.components.NavigationDestination
+import com.grafito.finanzas.ui.components.MovementNotice
 import com.grafito.finanzas.ui.components.MovementFeedbackHost
 import com.grafito.finanzas.ui.components.LocalFrancaSounds
 import com.grafito.finanzas.ui.components.ProvideFrancaSounds
@@ -135,18 +136,16 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         ScreenResultCache<HistoryRequest, Map<LocalDate, List<TransactionEntity>>>()
     }
     val reportCache = remember(data.transactions) { ScreenResultCache<ReportRequest, ReportOverview>() }
-    val snackbars = remember { SnackbarHostState() }
-    val saveNotices = remember { SnackbarHostState() }
+    var notice by remember { mutableStateOf<MovementNotice?>(null) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val playSound = LocalFrancaSounds.current
     var checkedLaunch by rememberSaveable { mutableStateOf(false) }
     val isHome = currentTab == Tab.HOME
-    LaunchedEffect(vm) { vm.errors.collect { snackbars.showSnackbar(it) } }
+    LaunchedEffect(vm) { vm.errors.collect { notice = MovementNotice(it, error = true) } }
     val generation by vm.dataGeneration.collectAsStateWithLifecycle()
     LaunchedEffect(generation) {
-        snackbars.currentSnackbarData?.dismiss()
-        saveNotices.currentSnackbarData?.dismiss()
+        notice = null
         highlightedEntryId = null
     }
     LaunchedEffect(highlightedEntryId) {
@@ -198,17 +197,25 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         }
     }
 
-    suspend fun feedbackWithUndo(
+    fun showUndoNotice(message: String, undo: suspend () -> Unit) {
+        val generation = vm.dataGeneration.value
+        lateinit var current: MovementNotice
+        current = MovementNotice(message) {
+            if (notice === current) {
+                notice = null
+                scope.launch { if (generation == vm.dataGeneration.value) undo() }
+            }
+        }
+        notice = current
+    }
+
+    fun feedbackWithUndo(
         entry: TransactionEntity,
         message: String,
         undo: suspend () -> Boolean = { vm.deleteEntry(entry) }
     ) {
         highlightedEntryId = entry.id
-        val generation = vm.dataGeneration.value
-        val result = saveNotices.showSnackbar(
-            message, actionLabel = "Deshacer", withDismissAction = true, duration = SnackbarDuration.Short
-        )
-        if (result == SnackbarResult.ActionPerformed && generation == vm.dataGeneration.value) {
+        showUndoNotice(message) {
             if (undo() && highlightedEntryId == entry.id) highlightedEntryId = null
         }
     }
@@ -217,7 +224,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         scope.launch {
             feedbackWithUndo(confirmation.transaction, movementSavedMessage(confirmation.transaction.type)) {
                 val undone = yape.undo(confirmation)
-                if (!undone) snackbars.showSnackbar("El movimiento o el aviso cambió. Revisa tus movimientos.")
+                if (!undone) notice = MovementNotice("El movimiento o el aviso cambió. Revisa tus movimientos.", error = true)
                 undone
             }
         }
@@ -229,7 +236,6 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
             contentColor = MaterialTheme.colorScheme.onBackground,
             modifier = (if (isHome) Modifier.widthIn(max = 620.dp) else Modifier).fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-            snackbarHost = { SnackbarHost(snackbars) },
             topBar = {
                 Row(
                     Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp).heightIn(min = 48.dp),
@@ -300,13 +306,13 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                     val entry = vm.transfer(cents, from, to, note)
                                     if (entry != null) {
                                         playSound(FrancaCue.SAVED)
-                                        scope.launch { feedbackWithUndo(entry, "Transferencia registrada") }
+                                        feedbackWithUndo(entry, "Transferencia registrada")
                                     }
                                     entry != null
                                 },
                                 onDeleteAccount = { account ->
                                     scope.launch {
-                                        if (!vm.deleteAccount(account)) snackbars.showSnackbar("No se puede eliminar una cuenta con movimientos ni la única cuenta")
+                                        if (!vm.deleteAccount(account)) notice = MovementNotice("No se puede eliminar una cuenta con movimientos ni la única cuenta", error = true)
                                     }
                                 }
                             )
@@ -331,12 +337,14 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                 }
             }
         }
-        MovementFeedbackHost(
-            state = saveNotices,
-            modifier = Modifier.align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        )
+        notice?.let { current ->
+            MovementFeedbackHost(
+                notice = current,
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) { if (notice === current) notice = null }
+        }
     }
 
     yapeReviewId?.takeIf { data.isLoaded || loadError }?.let { id ->
@@ -347,7 +355,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
             }
         ) { message ->
             yapeReviewId = null
-            if (message != null) scope.launch { snackbars.showSnackbar(message) }
+            if (message != null) notice = MovementNotice(message)
         }
     }
 
@@ -362,9 +370,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                 transferId = null
                 scope.launch {
                     if (!vm.deleteEntry(entry)) return@launch
-                    val generation = vm.dataGeneration.value
-                    val result = snackbars.showSnackbar("Transferencia eliminada", actionLabel = "Deshacer")
-                    if (result == SnackbarResult.ActionPerformed && generation == vm.dataGeneration.value) vm.restoreEntry(entry)
+                    showUndoNotice("Transferencia eliminada") { vm.restoreEntry(entry) }
                 }
             }
         )
@@ -391,9 +397,9 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                             closeRegister()
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             playSound(FrancaCue.SAVED)
-                            saveNotices.showSnackbar("Atajo guardado", withDismissAction = true)
+                            notice = MovementNotice("Atajo guardado")
                         } else {
-                            snackbars.showSnackbar("No se pudo guardar el atajo")
+                            notice = MovementNotice("No se pudo guardar el atajo", error = true)
                         }
                         return@launch
                     }
@@ -401,7 +407,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                     val entry = try { vm.addEntry(type, cents, accountId, categoryId, note, old, title, sourceShortcut?.id) }
                         finally { saving = false }
                     if (entry == null) {
-                        snackbars.showSnackbar("No se pudo guardar el movimiento")
+                        notice = MovementNotice("No se pudo guardar el movimiento", error = true)
                     } else {
                         closeRegister()
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -409,7 +415,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                         if (old == null) feedbackWithUndo(entry, movementSavedMessage(entry.type))
                         else {
                             highlightedEntryId = entry.id
-                            saveNotices.showSnackbar("Movimiento actualizado", withDismissAction = true)
+                            notice = MovementNotice("Movimiento actualizado")
                         }
                     }
                 }
@@ -418,9 +424,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                 closeRegister()
                 scope.launch {
                     if (!vm.deleteEntry(item)) return@launch
-                    val generation = vm.dataGeneration.value
-                    val result = snackbars.showSnackbar("Movimiento eliminado", actionLabel = "Deshacer")
-                    if (result == SnackbarResult.ActionPerformed && generation == vm.dataGeneration.value) vm.restoreEntry(item)
+                    showUndoNotice("Movimiento eliminado") { vm.restoreEntry(item) }
                 }
             }
         )
