@@ -116,7 +116,7 @@ internal fun SettingsScreen(
                                 selectedPage = SettingsPage.YAPE
                             }
                             SettingsDivider()
-                            SettingsLink(Icons.Outlined.AccountBalance, stringResource(R.string.payment_bcp), "En pantalla y por correo") {
+                            SettingsLink(Icons.Outlined.AccountBalance, stringResource(R.string.payment_bcp), "Compartir comprobante") {
                                 selectedPage = SettingsPage.BCP
                             }
                             SettingsDivider()

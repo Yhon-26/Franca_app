@@ -66,7 +66,11 @@ open class BcpReceiptActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        model.receive(intent, gmailReview)
+        val sourcePackages = buildSet {
+            callingPackage?.let(::add)
+            if (android.os.Build.VERSION.SDK_INT >= 34) launchedFromPackage?.let(::add)
+
+        }
         setContent {
             ProvideFrancaSounds {
                 val state by model.state.collectAsStateWithLifecycle()
@@ -84,9 +88,10 @@ open class BcpReceiptActivity : ComponentActivity() {
                 }
                 FrancaWindowTheme(window) {
                     FrancaProtectedContent(this@BcpReceiptActivity) {
+                        LaunchedEffect(Unit) { model.receive(intent, gmailReview, sourcePackages) }
                         Scaffold(containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) { padding ->
                             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
-                                val title = if (gmailReview) "Pago BCP detectado" else "Constancia BCP"
+                                val title = if (gmailReview) "Pago BCP detectado" else "Comprobante compartido"
                                 when (val review = state) {
                                     is ReceiptReview.Ready -> ReceiptForm(
                                         title, review, accounts, categories, ::finish, model::discard, model::save
@@ -102,7 +107,7 @@ open class BcpReceiptActivity : ComponentActivity() {
                                                 Text(stringResource(R.string.bcp_leyendo_la_constancia))
                                                 OutlinedButton(onClick = ::finish) { Text(stringResource(R.string.action_cancel)) }
                                             }
-                                            ReceiptReview.Unreadable -> ReceiptMessage("No pudimos abrir la constancia. Vuelve a compartirla desde BCP.", ::finish)
+                                            ReceiptReview.Unreadable -> ReceiptMessage("No pudimos abrir la constancia. Vuelve a compartirla desde Yape o BCP.", ::finish)
                                             ReceiptReview.Duplicate -> ReceiptMessage("Esta constancia ya está registrada en Franca.", ::finish)
                                             ReceiptReview.Unavailable -> ReceiptMessage("Este aviso ya no está pendiente o no pudo abrirse.", ::finish)
                                             ReceiptReview.Saved -> Text(stringResource(R.string.bcp_movimiento_guardado))
@@ -147,7 +152,7 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
     val categories = database.dao().categories().catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun receive(intent: Intent, gmailReview: Boolean) {
+    fun receive(intent: Intent, gmailReview: Boolean, sourcePackages: Set<String>) {
         if (started) return
         started = true
         viewModelScope.launch {
@@ -163,7 +168,22 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
                 state.value = if (repository.isDuplicateSharedReceipt(receipt.fingerprint, receipt.operationFingerprint)) {
                     receipt.operationFingerprint?.let { if (inbox.findPending(it) == null) BcpMailAlerts.cancel(getApplication(), it) }
                     ReceiptReview.Duplicate
-                } else ReceiptReview.Ready(receipt)
+                } else {
+                    val source = receipt.source
+                    val cents = receipt.suggestedCents
+                    val operation = receipt.operationFingerprint
+                    if (source != null && reader.isFrom(source, intent, sourcePackages) && cents != null && operation != null) {
+                        when (repository.saveSharedExpense(receipt.fingerprint, operation, cents, source.account,
+                            receipt.occurredAt ?: System.currentTimeMillis())) {
+                            ReceiptSaveResult.SAVED -> {
+                                if (source == PaymentSource.BCP) BcpMailAlerts.cancel(getApplication(), operation)
+                                ReceiptReview.Saved
+                            }
+                            ReceiptSaveResult.DUPLICATE -> ReceiptReview.Duplicate
+                            ReceiptSaveResult.INVALID -> ReceiptReview.Ready(receipt)
+                        }
+                    } else ReceiptReview.Ready(receipt)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -180,8 +200,8 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
             try {
                 val mail = current.mail
                 val result = if (mail != null) inbox.confirm(mail.id, cents, from, to, note, category)
-                else repository.saveBcpReceipt(current.receipt.fingerprint, cents, from, to, note,
-                    operationFingerprint = current.receipt.operationFingerprint)
+                else repository.saveBcpReceipt(current.receipt.fingerprint, cents, from, to, note.ifBlank { "Comprobante compartido" },
+                    occurredAt = current.receipt.occurredAt ?: System.currentTimeMillis(), operationFingerprint = current.receipt.operationFingerprint)
                 val operation = mail?.id ?: current.receipt.operationFingerprint
                 if (operation != null && result != ReceiptSaveResult.INVALID && inbox.findPending(operation) == null)
                     BcpMailAlerts.cancel(getApplication(), operation)
@@ -245,7 +265,7 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
     val selectedCategory = expenseCategories.find { it.id == categoryId }
     LaunchedEffect(accounts) {
         if (!accountPrefilled && accounts.isNotEmpty()) {
-            fromId = accounts.singleOrNull { Regex("\\bbcp\\b", RegexOption.IGNORE_CASE).containsMatchIn(it.name) }?.id
+            fromId = accounts.singleOrNull { it.name.equals(review.receipt.source?.account ?: "BCP", ignoreCase = true) }?.id
             accountPrefilled = true
         }
     }

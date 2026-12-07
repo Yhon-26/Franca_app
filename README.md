@@ -23,9 +23,9 @@ Capturas del emulador con datos de prueba.
 
 ## Avisos de pago
 
-Franca puede preparar movimientos a partir de avisos de Yape recibido y confirmaciones compatibles de Yape enviado. Revisa el monto y la cuenta antes de guardar. Puedes configurar Yape desde Inicio y seguir la [guía de prueba en Android](PRUEBA_YAPE.md).
+Activa el acceso a notificaciones desde Ajustes → Yape para revisar ingresos recibidos.
 
-El lector en pantalla de BCP sigue en pruebas en equipos físicos. El respaldo opcional por Gmail consulta correos compatibles de pagos salientes. Puedes usar **Buscar ahora** desde su configuración. Las consultas automáticas son periódicas y Android puede retrasarlas.
+Para registrar un gasto, elige Compartir → Franca desde el comprobante de Yape o BCP. Franca lee imágenes, archivos PDF de una página y texto en el teléfono. Si identifica la aplicación de origen, el pago y el importe en soles, lo guarda en la cuenta Yape o BCP y reconoce operaciones repetidas. Los datos incompletos o de origen indeterminado se presentan para revisión.
 
 ## Privacidad y copias
 
@@ -36,4 +36,4 @@ Genera una copia desde **Ajustes → Copias de seguridad** para trasladar tus cu
 ## Probar y desarrollar
 
 - [Versión piloto publicada](https://github.com/Yhon-26/Franca_app/releases/tag/v0.2.24)
-- [Guía de compilación, pruebas, firma y configuración de Gmail](docs/desarrollo-android.md)
+- [Guía de compilación, pruebas y firma](docs/desarrollo-android.md)

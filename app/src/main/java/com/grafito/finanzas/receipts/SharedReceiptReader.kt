@@ -26,13 +26,41 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
 
-internal data class SharedReceipt(val fingerprint: String, val suggestedCents: Long?, val operationFingerprint: String? = null)
+internal enum class PaymentSource(val account: String, val sourceResource: Int) {
+    YAPE("Yape", com.grafito.finanzas.R.string.share_yape_source),
+    BCP("BCP", com.grafito.finanzas.R.string.share_bcp_source)
+}
+
+internal data class SharedReceipt(
+    val fingerprint: String,
+    val suggestedCents: Long?,
+    val operationFingerprint: String? = null,
+    val source: PaymentSource? = null,
+    val occurredAt: Long? = null
+)
 
 internal class SharedReceiptReader(private val context: Context) {
+    suspend fun isFrom(source: PaymentSource, intent: Intent, callers: Set<String>): Boolean = withContext(Dispatchers.IO) {
+        val expected = context.getString(source.sourceResource)
+        if (expected in callers) return@withContext true
+        val stream = sharedStream(intent) ?: return@withContext false
+        if (stream.scheme != "content" || intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0) return@withContext false
+        val authority = stream.authority ?: return@withContext false
+        if (context.packageManager.resolveContentProvider(authority, 0)?.packageName == expected) return@withContext true
+        if (authority != android.provider.MediaStore.AUTHORITY || Build.VERSION.SDK_INT < 30) return@withContext false
+        val owner = android.provider.MediaStore.MediaColumns.OWNER_PACKAGE_NAME
+        try {
+            context.contentResolver.query(stream, arrayOf(owner), null, null, null)?.use { cursor ->
+                cursor.count == 1 && cursor.moveToFirst() && cursor.getString(0) == expected
+            } == true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
     suspend fun read(intent: Intent): SharedReceipt = withContext(Dispatchers.IO) {
         require(intent.action == Intent.ACTION_SEND)
-        val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-            ?: intent.clipData?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.uri
+        val uri = sharedStream(intent)
         if (uri == null) {
             val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
             require(text.isNotBlank() && text.length <= 12_000)
@@ -51,9 +79,37 @@ internal class SharedReceiptReader(private val context: Context) {
         fromText(fingerprint(bytes), text)
     }
 
-    private fun fromText(fingerprint: String, text: String?) = SharedReceipt(
-        fingerprint, text?.let(BcpReceiptAmount::parse), text?.let(BcpOperation::fromReceipt)
-    )
+    internal fun fromText(fingerprint: String, text: String?): SharedReceipt {
+        val content = text.orEmpty()
+        val amount = BcpReceiptAmount.parse(content)
+        val operation = BcpOperation.fromReceipt(content)
+        val manual = SharedReceipt(fingerprint, amount, operation)
+        if (ambiguousStatus.containsMatchIn(content)) return SharedReceipt(fingerprint, null)
+        val yape = com.grafito.finanzas.model.YapeSentParser.read(content.lines(), sharedReceipt = true).payment
+        if (yape != null && amount == yape.amountCents) {
+            return SharedReceipt(fingerprint, amount, yape.id, PaymentSource.YAPE, yape.occurredAt)
+        }
+        val bcp = BcpScreenParser.read(content.lines()).payment
+        if (bcp != null && (amount == null || bcp.amountCents == amount)) {
+            return SharedReceipt(fingerprint, bcp.amountCents, bcp.id, PaymentSource.BCP, bcp.occurredAt)
+        }
+        if (operation != null && amount != null && outgoing.containsMatchIn(content)) {
+            return manual.copy(source = PaymentSource.BCP)
+        }
+        return manual
+    }
+
+    companion object {
+        private val ambiguousStatus = Regex(
+            """\b(?:pendiente|rechazad[oa]|fallid[oa]|anulad[oa]|revertid[oa]|cancelad[oa]|programad[oa]|recibid[oa]|recibiste|te\s+yape[oó]|no\s+se\s+pudo|d[oó]lares|USD)\b|\$\s*\d""",
+            RegexOption.IGNORE_CASE
+        )
+        private val outgoing = Regex("""\b(?:monto pagado|monto enviado|enviado a|transferiste|pago realizado)\b""", RegexOption.IGNORE_CASE)
+
+        fun sharedStream(intent: Intent): Uri? =
+            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                ?: intent.clipData?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.uri
+    }
 
     private fun readLimited(uri: Uri): ByteArray = requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
         val output = ByteArrayOutputStream()
@@ -115,7 +171,7 @@ internal class SharedReceiptReader(private val context: Context) {
         try {
             return suspendCancellableCoroutine { continuation ->
                 recognizer.process(InputImage.fromBitmap(bitmap, 0))
-                    .addOnSuccessListener { if (continuation.isActive) continuation.resume(it.text) }
+                    .addOnSuccessListener { if (continuation.isActive) continuation.resume(it.textBlocks.flatMap { block -> block.lines.map { line -> line.text } }.joinToString("\n")) }
                     .addOnFailureListener { if (continuation.isActive) continuation.resumeWithException(it) }
                     .addOnCanceledListener { continuation.cancel() }
             }

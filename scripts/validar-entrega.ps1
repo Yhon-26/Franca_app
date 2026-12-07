@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if ($ReleaseCheck -and -not $Release) { throw 'Usa -ReleaseCheck junto con -Release.' }
 if ($FreshInstall -and ($Release -or $ReleaseCheck)) { throw 'Usa -FreshInstall como modo de entrega independiente.' }
-$appId = if ($FreshInstall) { 'com.grafito.finanzas.nueva' }
+$appId = if ($FreshInstall) { 'com.grafito.finanzas.personal' }
     elseif ($ReleaseCheck) { 'com.grafito.finanzas.releasecheck' }
     else { 'com.grafito.finanzas' }
 $buildId = [Guid]::NewGuid().ToString('N').Substring(0, 12)
@@ -118,7 +118,7 @@ try {
 
     $deliveryDirectory = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $project 'build/entregas' }
     $null = New-Item -Path $deliveryDirectory -ItemType Directory -Force
-    $fileName = if ($FreshInstall) { "Franca-Nueva-$version.apk" }
+    $fileName = if ($FreshInstall) { "Franca-$version.apk" }
         elseif ($ReleaseCheck) { "Franca-Verificacion-$version.apk" }
         elseif ($Release) { "Franca-Release-$version.apk" }
         else { "Franca-$version.apk" }

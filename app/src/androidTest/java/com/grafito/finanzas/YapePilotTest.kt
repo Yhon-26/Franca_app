@@ -23,7 +23,6 @@ import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.notifications.YapeAlerts
 import com.grafito.finanzas.notifications.FrancaNotices
 import com.grafito.finanzas.notifications.YapeNotificationListener
-import com.grafito.finanzas.notifications.YapeSentAccessibilityService
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -83,54 +82,6 @@ class YapePilotTest {
     }
 
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
-
-    @Test fun yapeReadyOnlyGreetsOnceAfterBothReadersConnect() {
-        val reader = ComponentName(app, YapeSentAccessibilityService::class.java)
-        val original = shell("settings get secure enabled_accessibility_services")
-        val accessibilityEnabled = shell("settings get secure accessibility_enabled")
-        val originalReaders = original.split(':').filter { it.isNotBlank() && it != "null" }
-        val others = originalReaders.filter { ComponentName.unflattenFromString(it) != reader }
-        fun setReaders(readers: List<String>) {
-            if (readers.isEmpty()) shell("settings delete secure enabled_accessibility_services")
-            else shell("settings put secure enabled_accessibility_services ${readers.joinToString(":")}")
-        }
-
-        runBlocking { app.financePreferences.edit { it.remove(yapeReadyReactionKey) } }
-        try {
-            setReaders(others)
-            runBlocking { withTimeout(15_000) { YapeSentAccessibilityService.connected.first { !it } } }
-            runBlocking { prefs.setYapeCapture(true) }
-            shell("cmd notification allow_listener $listener")
-            runBlocking { withTimeout(15_000) { YapeNotificationListener.connected.first { it } } }
-
-            compose.onNodeWithContentDescription("Ajustes").performClick()
-            val yapeSettings = compose.onNodeWithText("Pagos recibidos y enviados")
-            compose.waitUntil(10_000) { yapeSettings.isDisplayed() }
-            yapeSettings.performClick()
-            val ready = compose.onNodeWithText("Yape está listo")
-            compose.onNodeWithText("Activo").assertIsDisplayed()
-            compose.onNodeWithText("Activar en Accesibilidad").assertIsDisplayed()
-            ready.assertDoesNotExist()
-
-            setReaders(others + reader.flattenToString())
-            shell("settings put secure accessibility_enabled 1")
-            runBlocking { withTimeout(15_000) { YapeSentAccessibilityService.connected.first { it } } }
-            compose.waitUntil(5_000) { ready.isDisplayed() }
-            assertEquals(true, runBlocking { app.financePreferences.data.first()[yapeReadyReactionKey] })
-            compose.waitUntil(6_000) { !ready.isDisplayed() }
-
-            compose.onNodeWithContentDescription("Volver a Ajustes").performClick()
-            compose.waitUntil(10_000) { yapeSettings.isDisplayed() }
-            yapeSettings.performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithText("Activo").fetchSemanticsNodes().size == 2 }
-            ready.assertDoesNotExist()
-        } finally {
-            setReaders(originalReaders)
-            if (accessibilityEnabled in listOf("", "null")) shell("settings delete secure accessibility_enabled")
-            else shell("settings put secure accessibility_enabled $accessibilityEnabled")
-            runBlocking { app.financePreferences.edit { it.remove(yapeReadyReactionKey) } }
-        }
-    }
 
     @Test fun aSinglePendingYapeOpensTheReviewDirectly() {
         val notice = sentSuggestion().copy(amountCents = 4250, outgoing = false)

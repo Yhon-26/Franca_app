@@ -121,7 +121,7 @@
     <string name="yape_entre_mis_cuentas">Entre mis cuentas</string>
     <string name="yape_estas_al_dia">Estás al día</string>
     <string name="yape_este_aviso_ya_no_esta_pendiente">Este aviso ya no está pendiente.</string>
-    <string name="yape_franca_lee_avisos_y_comprobantes_de_yape_en">Franca lee avisos y comprobantes de Yape en este teléfono y conserva el monto y la hora para tu revisión.</string>
+    <string name="yape_franca_lee_avisos_y_comprobantes_de_yape_en">Franca detecta yapeos recibidos por notificación. Para registrar un gasto, comparte el comprobante desde Yape.</string>
     <string name="yape_los_proximos_avisos_de_yape_apareceran_en_inicio">Los próximos avisos de Yape aparecerán en Inicio.</string>
     <string name="yape_monto_en_soles">Monto en soles</string>
     <string name="yape_no_se_pudieron_cargar_los_avisos_de_yape">No se pudieron cargar los avisos de Yape.</string>
@@ -137,7 +137,7 @@
     <string name="yape_yape_esta_listo">Yape está listo</string>
     <string name="yape_yapeos_por_revisar">Yapeos por revisar</string>
     <string name="payments_configure_yape">Configurar Yape</string>
-    <string name="payments_configure_bcp">Configurar BCP</string>
+    <string name="payments_configure_bcp">Comprobantes BCP</string>
     <string name="register_add_note">Añadir nota</string>
     <string name="register_hide_note">Ocultar nota</string>
     <string name="settings_bcp">Pagos BCP</string>

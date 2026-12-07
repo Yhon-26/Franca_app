@@ -30,7 +30,7 @@ internal object YapeSentParser {
     data class Result(val status: YapeSentStatus, val payment: Payment? = null)
     data class Payment(val id: String, val amountCents: Long, val occurredAt: Long? = null)
 
-    fun read(parts: List<String>): Result {
+    fun read(parts: List<String>, sharedReceipt: Boolean = false): Result {
         val lines = parts.flatMap { it.lines() }.map { line ->
             spaces.replace(marks.replace(Normalizer.normalize(line, Normalizer.Form.NFD), "")
                 .lowercase(Locale.ROOT), " ").trim()
@@ -38,7 +38,7 @@ internal object YapeSentParser {
         val labels = lines.map { it.trim(' ', '¡', '!') }
         if (labels.none { it in headings }) return Result(YapeSentStatus.YAPE_VISIBLE)
         val hasFinishButton = labels.any { it in finishButtons }
-        if (!hasFinishButton && "cerrar" !in labels) return Result(YapeSentStatus.INCOMPLETE)
+        if (!sharedReceipt && !hasFinishButton && "cerrar" !in labels) return Result(YapeSentStatus.INCOMPLETE)
 
         val amounts = lines.flatMapIndexed { index, line ->
             val value = amountLine.matchEntire(line)?.groupValues?.get(1)
@@ -54,7 +54,7 @@ internal object YapeSentParser {
             match.groups[1]?.value ?: lines.getOrNull(index + 1)?.takeIf(digits::matches)
         }.distinct().singleOrNull() ?: return Result(YapeSentStatus.INCOMPLETE)
         val occurredAt = receiptTime(lines)
-        if (!hasFinishButton && occurredAt == null) return Result(YapeSentStatus.INCOMPLETE)
+        if (!sharedReceipt && !hasFinishButton && occurredAt == null) return Result(YapeSentStatus.INCOMPLETE)
 
         val id = MessageDigest.getInstance("SHA-256").digest("yape-sent:$operation".toByteArray())
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }

@@ -119,29 +119,51 @@ class BcpReceiptTest {
         }
     }
 
-    @Test fun sharedImageSuggestsAmountAndOnlySavesAfterReview() {
+    @Test fun bankImageIsSavedAutomaticallyAndOnlyOnce() {
         val file = fixtureFile("receipt.png")
         try {
             val bitmap = Bitmap.createBitmap(820, 450, Bitmap.Config.ARGB_8888)
             drawReceipt(Canvas(bitmap))
-            file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
-
+            val parsed = runBlocking { SharedReceiptReader(app).read(shareFile(file, "image/png")) }
+            assertNotNull("OCR did not identify the outgoing payment: $parsed", parsed.source)
             ActivityScenario.launch<BcpReceiptActivity>(shareFile(file, "image/png")).use {
-                waitForText("Importe en soles")
-                compose.onNode(hasSetTextAction() and hasText("12.50")).assertExists()
-                assertTrue(runBlocking { db.dao().allTransactions().isEmpty() })
-                waitForText("BCP")
-                compose.onNodeWithText("Guardar gasto").performClick()
                 val saved = awaitSaved()
                 assertEquals(1250L, saved.amountCents)
                 assertEquals(2L, saved.accountId)
-                assertEquals(EntryType.EXPENSE, saved.type)
-                assertNotNull(saved.receiptFingerprint)
             }
             ActivityScenario.launch<BcpReceiptActivity>(shareFile(file, "image/png")).use {
                 waitForText("Esta constancia ya está registrada en Franca.")
                 assertEquals(1, runBlocking { db.dao().allTransactions().size })
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun sharedYapeOfOneSolCreatesOneExpense() {
+        val file = fixtureFile("yape.png")
+        try {
+            val bitmap = Bitmap.createBitmap(850, 520, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.WHITE)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 48f }
+            listOf("¡Yapeaste!", "S/ 1.00", "Número de operación", "12345678").forEachIndexed { i, line ->
+                canvas.drawText(line, 40f, 75f + 100f * i, paint)
+            }
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+            val parsed = runBlocking { SharedReceiptReader(app).read(shareFile(file, "image/png")) }
+            assertNotNull("OCR did not identify the outgoing payment: $parsed", parsed.source)
+            ActivityScenario.launch<BcpReceiptActivity>(shareFile(file, "image/png")).use {
+                val saved = awaitSaved()
+                assertEquals(100L, saved.amountCents)
+                assertEquals(EntryType.EXPENSE, saved.type)
+                assertEquals("Yape", runBlocking { db.dao().allAccounts().single { it.id == saved.accountId }.name })
+            }
+            ActivityScenario.launch<BcpReceiptActivity>(shareFile(file, "image/png")).use {
+                waitForText("Esta constancia ya está registrada en Franca.")
             }
         } finally {
             file.delete()
@@ -235,8 +257,6 @@ class BcpReceiptTest {
         val inbox = BcpMailInbox(db)
         assertTrue(runBlocking { inbox.record(payment) })
         ActivityScenario.launch<BcpReceiptActivity>(sharedText(operation)).use {
-            waitForText("BCP")
-            compose.onNodeWithText("Guardar gasto").performClick()
             assertEquals(payment.id, awaitSaved().bcpOperationFingerprint)
         }
         runBlocking {
@@ -308,8 +328,9 @@ class BcpReceiptTest {
         compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun awaitSaved(): TransactionEntity = runBlocking {
-        withTimeout(10_000) { db.dao().transactions().first { it.isNotEmpty() } }.single()
+    private fun awaitSaved(): TransactionEntity {
+        compose.waitUntil(20_000) { runBlocking { db.dao().allTransactions().isNotEmpty() } }
+        return runBlocking { db.dao().allTransactions().single() }
     }
 
     private fun fixtureFile(name: String) = File(File(app.cacheDir, "receipt-fixtures").apply { mkdirs() }, name)

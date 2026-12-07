@@ -5,11 +5,6 @@
             android:exported="false"
             android:theme="@style/Theme.Franca"
             android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".receipts.BcpReceiptActivity"
-            android:theme="@style/Theme.Franca.PaymentReview"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.receipt-test"

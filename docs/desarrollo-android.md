@@ -23,15 +23,9 @@ la base anterior y valida la copia cifrada antes de retirar los archivos antiguo
 Android Keystore protege la clave local. La copia exportada con contraseña sirve
 para mover el historial a otra instalación.
 
-## Probar pagos BCP por Gmail
+## Probar comprobantes compartidos
 
-1. En [Google Cloud](https://console.cloud.google.com/), crea o abre un proyecto para Franca y habilita la [API de Gmail](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
-2. En Google Auth Platform, configura **Branding** y **Audience** para pruebas externas y agrega la cuenta que recibe los correos de BCP como usuario de prueba. En **Data Access**, añade `https://www.googleapis.com/auth/gmail.readonly`.
-3. En [Clients](https://console.cloud.google.com/auth/clients), configura el cliente **Android** con el paquete `com.grafito.finanzas` y la huella SHA-1 `CB:62:AA:FE:D1:07:D1:51:DA:E2:BE:BC:ED:4E:B9:6D:95:0A:FF:D5` del certificado que firma el APK privado 0.2.8. Para comprobar otro APK, ejecuta `apksigner verify --print-certs archivo.apk` y usa el SHA-1 del certificado (`certificate SHA-1 digest`). [Guía de Android](https://developer.android.com/identity/authorization#set_up_your_google_cloud_console_project)
-4. En el teléfono, abre **Franca → Ajustes → BCP → Respaldo opcional → Configurar → Conectar Gmail** y autoriza en la pantalla de Google. **Buscar ahora** permite consultar las confirmaciones compatibles de los últimos siete días. Android programa las siguientes revisiones cada 15 minutos y puede retrasarlas.
-5. Toca **Revisar y registrar** en un aviso de Franca o abre **Gastos por revisar** en Ajustes. Elige la cuenta y la categoría si corresponde, y confirma.
-
-El piloto reconoce correos autenticados de BCP en soles, incluidos pagos a celular y con QR, cuando puede identificar una operación saliente, un importe, una fecha y hora y un número de operación. Franca usa la fecha y el número de operación para reconocer un pago que ya detectó o registró. **Desactivar correo** borra la conexión local y cancela las consultas; conserva los movimientos pendientes y el servicio de lectura directa. Puedes retirar el permiso de Google desde las [conexiones de tu cuenta de Google](https://myaccount.google.com/connections).
+Consulta la [prueba de Yape y BCP](../PRUEBA_YAPE.md) para verificar el registro y los duplicados.
 
 ## Iniciar en Windows (Android Studio)
 
@@ -63,7 +57,7 @@ Puedes integrar esa rama en la línea de pruebas mientras siguen avanzando otras
 ### Preparar la siguiente entrega
 
 1. Sube `baseVersion` y `versionCode` en `app/build.gradle.kts` para la entrega. La validación de Android corre en los pull requests y al actualizar la rama familiar.
-2. Compila desde el commit elegido en la rama familiar. Conserva el APK anterior con su SHA-256 para verificar la actualización. Usa `-Release` para una instalación firmada con su clave de distribución, o `-FreshInstall` para la edición de prueba **Franca Nueva** con el mismo certificado de pruebas.
+2. Compila desde el commit elegido en la rama familiar. Conserva el APK anterior con su SHA-256 para verificar la actualización. Usa `-Release` para una instalación firmada con su clave de distribución, o `-FreshInstall` para la edición personal de prueba con el mismo certificado de pruebas.
 3. Compara el paquete, el código de versión y el certificado con los de la APK anterior. Prueba instalar la candidata encima en el emulador y abrirla con movimientos de prueba. Si la familia usa **Franca** (`com.grafito.finanzas`) y va a pasar a **Franca Nueva** (`com.grafito.finanzas.nueva`), verifica la exportación y restauración de una copia cifrada.
 4. Guarda el APK y su `.sha256` en un borrador de GitHub Releases con una etiqueta `vX.Y.Z` asociada al commit probado. Añade una nota corta con los cambios de esa entrega.
 5. Cuando Yhon elija compartirla, publica el borrador y pasa el enlace de esa versión concreta. Para un envío directo, usa el mismo APK validado.
@@ -76,7 +70,7 @@ Para ejecutar también las pruebas instrumentadas, usa `.\scripts\validar-entreg
 
 ## Preparar una instalación nueva
 
-Ejecuta `.\scripts\validar-entrega.ps1 -FreshInstall` para generar un APK optimizado con R8 y firmado para pruebas locales. Android lo muestra como **Franca Nueva** e inicia una base vacía en el paquete `com.grafito.finanzas.nueva`. Gmail usa un cliente OAuth de Android registrado para ese paquete y la huella SHA-1 de su certificado.
+Ejecuta .\scripts\validar-entrega.ps1 -FreshInstall para generar un APK optimizado con R8 y firmado para pruebas locales. Desde 0.2.29, Android lo muestra como **Franca** y usa el paquete independiente com.grafito.finanzas.personal. La base histórica 0.2.28 usa com.grafito.finanzas.nueva.
 
 ## Tecnologías del proyecto
 

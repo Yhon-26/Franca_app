@@ -119,7 +119,6 @@ internal fun HomeScreen(
                 }
             }
             if (pendingYape == PendingYapeState.Failed) YapePendingLoadError(onRetryYapeInbox)
-            if (notices.isEmpty()) YapeSentConnectionNotice()
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.3f) 1 else 2

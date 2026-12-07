@@ -66,11 +66,9 @@ import com.grafito.finanzas.model.ActiveYapeReview
 import com.grafito.finanzas.model.PendingYapeState
 import com.grafito.finanzas.model.YapePaymentsViewModel
 import com.grafito.finanzas.model.YapeReviewState
-import com.grafito.finanzas.model.YapeSentStatus
 import com.grafito.finanzas.model.suggestCategory
 import com.grafito.finanzas.notifications.FrancaNotices
 import com.grafito.finanzas.notifications.YapeNotificationListener
-import com.grafito.finanzas.notifications.YapeSentAccessibilityService
 import com.grafito.finanzas.ui.components.francaPageEnter
 import com.grafito.finanzas.ui.components.FrancaCue
 import com.grafito.finanzas.ui.components.LocalFrancaSounds
@@ -104,20 +102,15 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
     val pendingState by payments.pending.collectAsStateWithLifecycle()
     val pending = (pendingState as? PendingYapeState.Available)?.notices.orEmpty()
     val connected by YapeNotificationListener.connected.collectAsStateWithLifecycle()
-    val sentConnection = rememberYapeSentConnection()
-    val sentConnected = sentConnection == YapeSentConnection.CONNECTED
-    val sentStatus by YapeSentAccessibilityService.diagnostics.collectAsStateWithLifecycle()
     var granted by remember { mutableStateOf(false) }
     val notifications = remember(application) { NotificationManagerCompat.from(application) }
     var canPost by remember { mutableStateOf(notifications.areNotificationsEnabled()) }
     var incomeChannelEnabled by remember { mutableStateOf(FrancaNotices.yapeIncome.enabled(application)) }
-    var sentChannelEnabled by remember { mutableStateOf(FrancaNotices.yapeSent.enabled(application)) }
     val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         canPost = notifications.areNotificationsEnabled()
     }
     val enabled = capture.enabledSince > 0
-    val yapeReady = enabled && granted && connected && sentConnected &&
-        canPost && incomeChannelEnabled && sentChannelEnabled
+    val yapeReady = enabled && granted && connected && canPost && incomeChannelEnabled
     val resumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
         .isAtLeast(Lifecycle.State.RESUMED)
     var showYapeReady by remember { mutableStateOf(false) }
@@ -126,7 +119,6 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
         granted = application.packageName in NotificationManagerCompat.getEnabledListenerPackages(application)
         canPost = notifications.areNotificationsEnabled()
         incomeChannelEnabled = FrancaNotices.yapeIncome.enabled(application)
-        sentChannelEnabled = FrancaNotices.yapeSent.enabled(application)
     }
 
     fun perform(action: suspend () -> Unit) {
@@ -209,21 +201,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
             }
         }
         SettingsDivider()
-        SettingsLink(Icons.Outlined.NorthEast, "Yape enviado", when (sentConnection) {
-            YapeSentConnection.CONNECTED -> "Activo"
-            YapeSentConnection.DISCONNECTED -> "Lector desconectado"
-            YapeSentConnection.DISABLED -> "Activar en Accesibilidad"
-            YapeSentConnection.UNAVAILABLE -> "Revisar Accesibilidad"
-        }) {
-            openSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
-                "Busca «Accesibilidad» en Ajustes de Android.")
-        }
-        ReaderLastRead(sentConnected, capture.lastSentReadAt, "Puedes abrir un comprobante «¡Yapeaste!» en Yape.",
-            Modifier.padding(start = 46.dp, end = 14.dp, bottom = 8.dp))
-        if (sentConnection == YapeSentConnection.DISCONNECTED) {
-            Text(YAPE_RECONNECT_GUIDE, Modifier.padding(start = 46.dp, end = 14.dp, bottom = 12.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text("Para registrar un yapeo enviado, comparte su comprobante con Franca.", Modifier.padding(14.dp))
     }
 
     AnimatedVisibility(visible = yapeReady && resumed && showYapeReady) {
@@ -243,8 +221,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
         }
     }
 
-    if ((enabled || sentConnected) &&
-        (!canPost || (enabled && !incomeChannelEnabled) || (sentConnected && !sentChannelEnabled))) {
+    if (enabled && (!canPost || !incomeChannelEnabled)) {
         SettingsCard {
             Text(stringResource(R.string.yape_revisa_los_avisos_de_franca), style = MaterialTheme.typography.titleSmall)
             val needsPermission = Build.VERSION.SDK_INT >= 33 &&
@@ -312,17 +289,6 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
                         Text("Último aviso · ${DateFormat.getDateTimeInstance().format(Date(time))}\n$description",
                             style = MaterialTheme.typography.bodySmall)
                     }
-                }
-                if (sentConnected) {
-                    Text(when (sentStatus) {
-                        null, YapeSentStatus.YAPE_VISIBLE -> "Abre un comprobante «¡Yapeaste!» para probar el lector."
-                        YapeSentStatus.WINDOW_UNAVAILABLE -> "La ventana de Yape no estaba disponible."
-                        YapeSentStatus.UNAVAILABLE -> "Android no entregó texto legible de Yape."
-                        YapeSentStatus.INCOMPLETE -> "No se pudo leer el comprobante completo."
-                        YapeSentStatus.DETECTED -> "Último envío detectado."
-                        YapeSentStatus.DUPLICATE -> "El último envío ya estaba detectado."
-                        YapeSentStatus.ERROR -> "No se pudo leer la última pantalla de Yape."
-                    }, style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = ::openNotificationAccess) { Text(stringResource(R.string.yape_acceso_a_notificaciones)) }
                 Text(stringResource(R.string.yape_si_un_lector_se_desconecta_al_cerrar_franca),

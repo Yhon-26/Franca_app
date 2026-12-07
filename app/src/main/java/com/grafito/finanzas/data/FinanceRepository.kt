@@ -84,10 +84,29 @@ class FinanceRepository(private val database: FinanceDatabase) {
             linked || dao.hasReceipt(fingerprint)
         }
 
+    internal suspend fun saveSharedExpense(
+        fingerprint: String, operation: String, cents: Long, accountName: String, occurredAt: Long
+    ): ReceiptSaveResult = mutex.withLock {
+        database.withTransaction {
+            if (dao.hasReceipt(fingerprint, operation)) return@withTransaction ReceiptSaveResult.DUPLICATE
+            val matching = dao.allAccounts().filter { it.name.trim().equals(accountName, ignoreCase = true) }
+            if (matching.size > 1) return@withTransaction ReceiptSaveResult.INVALID
+            val account = matching.firstOrNull()?.id ?: dao.insertAccount(AccountEntity(name = accountName))
+            insertReceipt(fingerprint, cents, account, null, "Pago con $accountName", null,
+                occurredAt = occurredAt, operationFingerprint = operation)
+        }
+    }
+
     internal suspend fun saveBcpReceipt(fingerprint: String, cents: Long, accountId: Long, destinationId: Long?,
                                         note: String, categoryId: Long? = null,
                                         occurredAt: Long = System.currentTimeMillis(),
                                         operationFingerprint: String? = null): ReceiptSaveResult = mutex.withLock {
+        insertReceipt(fingerprint, cents, accountId, destinationId, note, categoryId, occurredAt, operationFingerprint)
+    }
+
+    private suspend fun insertReceipt(fingerprint: String, cents: Long, accountId: Long, destinationId: Long?,
+                                      note: String, categoryId: Long?, occurredAt: Long,
+                                      operationFingerprint: String?): ReceiptSaveResult =
         database.withTransaction {
             val accounts = dao.allAccounts()
             if (!receiptFingerprintFormat.matches(fingerprint) || cents !in 1..Money.MAX_CENTS ||
@@ -115,7 +134,6 @@ class FinanceRepository(private val database: FinanceDatabase) {
             operationFingerprint?.let { database.bcpMailSuggestions().dismiss(it) }
             ReceiptSaveResult.SAVED
         }
-    }
 
     suspend fun transfer(cents: Long, from: Long, to: Long, note: String): TransactionEntity? = mutex.withLock {
         database.withTransaction {
