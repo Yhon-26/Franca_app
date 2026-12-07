@@ -159,7 +159,8 @@ class FinanceUiTest {
                 image.recycle()
             }
         }
-        compose.waitUntil(6_000) { !notice.isDisplayed() }
+        compose.mainClock.advanceTimeBy(5_000)
+        notice.assertDoesNotExist()
         compose.onNodeWithContentDescription("Cerrar aviso").assertDoesNotExist()
         assertEquals(1, runBlocking { repository.snapshot().transactions.size })
     }
@@ -691,7 +692,8 @@ class FinanceUiTest {
             FinanceMath.accountBalances(after.accounts, after.transactions).values.sum())
 
         compose.onNodeWithContentDescription("Inicio").performClick()
-        compose.waitUntil(6_000) { !compose.onNodeWithText("Transferencia registrada").isDisplayed() }
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.onNodeWithText("Transferencia registrada").assertDoesNotExist()
         compose.onNodeWithText("Transferencia").performClick()
         compose.onNodeWithText("Desde").assertIsDisplayed()
         compose.onNodeWithText("Hacia").assertIsDisplayed()

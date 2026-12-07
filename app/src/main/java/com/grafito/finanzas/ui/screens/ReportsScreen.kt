@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.components.FrancaSkeleton
+import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
@@ -87,7 +89,8 @@ internal fun ReportsScreen(
     val today = LocalDate.now(zone)
     val currentMonth = YearMonth.from(today)
     val latestEntryMonth = remember(data.transactions, zone) {
-        data.transactions.maxOfOrNull { it.occurredAt }?.let { YearMonth.from(Instant.ofEpochMilli(it).atZone(zone)) }
+        // Room delivers the ledger newest first, including when a movement is edited.
+        data.transactions.firstOrNull()?.occurredAt?.let { YearMonth.from(Instant.ofEpochMilli(it).atZone(zone)) }
     }
     val latestMonth = maxOf(currentMonth, latestEntryMonth ?: currentMonth)
     var savedMonth by rememberSaveable { mutableStateOf(currentMonth.toString()) }
@@ -143,7 +146,7 @@ internal fun ReportsScreen(
             }
         }
         if (overview == null) {
-            item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 18.dp)) }
+            item(key = "loading") { FrancaSkeleton(SkeletonLayout.SUMMARY, Modifier.padding(top = 14.dp)) }
         } else {
             val (report, trend) = overview
             item(key = "summary") {

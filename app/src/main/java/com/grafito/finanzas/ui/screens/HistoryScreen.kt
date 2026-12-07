@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.components.FrancaSkeleton
+import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -114,10 +116,20 @@ internal fun HistoryScreen(
                     data.transactions, FinanceMath.monthRange(reportSelection.month, zone), reportSelection.categoryId
                 )
                 val matches = search.filter(settledQuery, type, selectedAccount?.id, period, entries) { ensureActive() }
+                // Consecutive movements usually share a local day. Convert the boundaries once per day.
+                var day = LocalDate.ofEpochDay(0)
+                var dayStart = 0L
+                var nextDayStart = 0L
                 var index = 0
                 matches.groupBy { entry ->
                     if (index++ % 128 == 0) ensureActive()
-                    Instant.ofEpochMilli(entry.occurredAt).atZone(zone).toLocalDate()
+                    val seconds = Math.floorDiv(entry.occurredAt, 1000L)
+                    if (seconds < dayStart || seconds >= nextDayStart) {
+                        day = Instant.ofEpochSecond(seconds).atZone(zone).toLocalDate()
+                        dayStart = day.atStartOfDay(zone).toEpochSecond()
+                        nextDayStart = day.plusDays(1).atStartOfDay(zone).toEpochSecond()
+                    }
+                    day
                 }
             }.also { cache.put(request, it) }
         }
@@ -201,7 +213,7 @@ internal fun HistoryScreen(
                 )
             }
             grouped == null -> item(key = "loading", contentType = "loading") {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 16.dp))
+                FrancaSkeleton(SkeletonLayout.MOVEMENTS, Modifier.padding(top = 16.dp))
             }
             grouped.isEmpty() -> item(key = "no-results", contentType = "no-results") {
                 val description = when {

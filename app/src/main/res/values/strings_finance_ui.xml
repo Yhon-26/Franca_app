@@ -155,4 +155,5 @@
     <string name="receipt_saved_summary">Guardado · %1$s</string>
     <string name="receipt_category_retry">El gasto está guardado. Vuelve a elegir la categoría.</string>
     <string name="receipt_register_payment">Registrar pago</string>
+    <string name="loading_content">Cargando contenido</string>
 </resources>

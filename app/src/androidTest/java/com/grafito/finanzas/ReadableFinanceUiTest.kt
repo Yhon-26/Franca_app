@@ -31,6 +31,8 @@ import com.grafito.finanzas.data.TransactionEntity
 import com.grafito.finanzas.model.FinanceState
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.ui.components.FloatingNavigationBar
+import com.grafito.finanzas.ui.components.FrancaSkeleton
+import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.ui.components.MovementRow
 import com.grafito.finanzas.ui.components.NavigationDestination
 import com.grafito.finanzas.ui.screens.HistoryFilterControls
@@ -50,6 +52,22 @@ class ReadableFinanceUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val account = AccountEntity(1, "Ahorros para gastos familiares y emergencias")
     private val amount = Money.MAX_CENTS
+
+    @Test fun loadingIsOneAccessibleStatusAndLeavesWhenTheContentIsReady() {
+        val loading = mutableStateOf(true)
+        compose.setContent {
+            FrancaTheme(darkTheme = true) {
+                if (loading.value) FrancaSkeleton(SkeletonLayout.SUMMARY)
+                else androidx.compose.material3.Text("Contenido disponible")
+            }
+        }
+        val indicator = compose.onNodeWithContentDescription("Cargando contenido")
+        indicator.assertIsDisplayed().assert(SemanticsMatcher.expectValue(
+            SemanticsProperties.ProgressBarRangeInfo, androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate))
+        compose.runOnIdle { loading.value = false }
+        indicator.assertDoesNotExist()
+        compose.onNodeWithText("Contenido disponible").assertIsDisplayed()
+    }
 
     @Test fun compactWidthAndLargeTextKeepFiltersAndMovementDetailsReadable() {
         val entry = TransactionEntity(1, EntryType.EXPENSE, amount, account.id, note = "Compra", occurredAt = 1)

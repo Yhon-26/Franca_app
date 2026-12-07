@@ -1,6 +1,7 @@
 package com.grafito.finanzas.ui.components
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,13 +15,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -83,17 +82,14 @@ internal fun MovementRow(
         }
         sign + Money.format(entry.amountCents)
     }
-    val highlight by animateColorAsState(
-        if (highlighted) colors.surfaceVariant else Color.Transparent,
-        animationSpec = tween(220), label = "Movimiento destacado"
-    )
+    val highlight = if (highlighted) {
+        val opacity = remember(entry.id) { Animatable(0f) }
+        LaunchedEffect(opacity) { opacity.animateTo(1f, tween(220)) }
+        Modifier.drawBehind { drawRect(colors.surfaceVariant, alpha = opacity.value) }
+    } else Modifier
 
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(MaterialTheme.shapes.small)
-            .drawBehind {
-                val color = highlight
-                if (color.alpha > 0f) drawRect(color)
-            }
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(MaterialTheme.shapes.small).then(highlight)
             .clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

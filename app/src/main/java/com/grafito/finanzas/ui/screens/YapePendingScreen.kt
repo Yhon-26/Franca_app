@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.components.FrancaSkeleton
+import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
@@ -68,7 +70,7 @@ internal fun YapePendingScreen(
             }
         }
         if (pending == PendingYapeState.Loading) item(key = "loading") {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            FrancaSkeleton(SkeletonLayout.MOVEMENTS)
         }
         if (pending == PendingYapeState.Failed) item(key = "error") {
             YapePendingLoadError(onRetry)

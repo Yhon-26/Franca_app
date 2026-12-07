@@ -1,5 +1,7 @@
 package com.grafito.finanzas.receipts
 
+import com.grafito.finanzas.ui.components.FrancaSkeleton
+import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import android.app.Application
@@ -74,21 +76,21 @@ open class BcpReceiptActivity : ComponentActivity() {
         }
         setContent {
             ProvideFrancaSounds {
-                val state by model.state.collectAsStateWithLifecycle()
-                val accounts by model.accounts.collectAsStateWithLifecycle()
-                val categories by model.categories.collectAsStateWithLifecycle()
-                val playSound = LocalFrancaSounds.current
-                BackHandler(enabled = (state as? ReceiptReview.Ready)?.saving == true || (state as? ReceiptReview.ChooseCategory)?.saving == true) {}
-                LaunchedEffect(state) {
-                    if (state == ReceiptReview.Saved) {
-                        playSound(FrancaCue.SAVED)
-                        Toast.makeText(this@BcpReceiptActivity, "Movimiento guardado en Franca", Toast.LENGTH_SHORT).show()
-                        finish()
-                    }
-                    if (state == ReceiptReview.Dismissed) finish()
-                }
                 FrancaWindowTheme(window) {
                     FrancaProtectedContent(this@BcpReceiptActivity) {
+                        val state by model.state.collectAsStateWithLifecycle()
+                        val accounts by model.accounts.collectAsStateWithLifecycle()
+                        val categories by model.categories.collectAsStateWithLifecycle()
+                        val playSound = LocalFrancaSounds.current
+                        BackHandler(enabled = (state as? ReceiptReview.Ready)?.saving == true || (state as? ReceiptReview.ChooseCategory)?.saving == true) {}
+                        LaunchedEffect(state) {
+                            if (state == ReceiptReview.Saved) {
+                                playSound(FrancaCue.SAVED)
+                                Toast.makeText(this@BcpReceiptActivity, "Movimiento guardado en Franca", Toast.LENGTH_SHORT).show()
+                                finish()
+                            }
+                            if (state == ReceiptReview.Dismissed) finish()
+                        }
                         LaunchedEffect(Unit) { model.receive(intent, gmailReview, sourcePackages) }
                         Scaffold(containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) { padding ->
                             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
@@ -114,7 +116,7 @@ open class BcpReceiptActivity : ComponentActivity() {
                                         ScreenTitle(title)
                                         when (review) {
                                             ReceiptReview.Reading -> {
-                                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                                FrancaSkeleton(SkeletonLayout.FORM)
                                                 Text(stringResource(R.string.bcp_leyendo_la_constancia))
                                                 OutlinedButton(onClick = ::finish) { Text(stringResource(R.string.action_cancel)) }
                                             }

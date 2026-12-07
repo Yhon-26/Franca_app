@@ -91,7 +91,9 @@ internal fun FrancaProtectedContent(activity: ComponentActivity, content: @Compo
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center) {
             val height = maxHeight
-            if (enabled == null && !readFailed) CircularProgressIndicator()
+            if (enabled == null && !readFailed) {
+                FrancaSkeleton(SkeletonLayout.COMPACT, Modifier.widthIn(max = 280.dp))
+            }
             else Column(
                 Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()).heightIn(min = height)
                     .padding(vertical = 24.dp),

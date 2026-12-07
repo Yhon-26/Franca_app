@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.components.FrancaSkeleton
+import com.grafito.finanzas.ui.components.SkeletonLayout
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -46,7 +48,7 @@ internal fun BcpPendingPanel(model: BcpPendingViewModel = viewModel(factory = Bc
     SettingsCard(Modifier.fillMaxWidth()) {
         Text("Gastos por revisar", style = MaterialTheme.typography.titleSmall)
         when (val state = pending) {
-            BcpPendingState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
+            BcpPendingState.Loading -> FrancaSkeleton(SkeletonLayout.COMPACT, Modifier.padding(top = 10.dp))
             BcpPendingState.Failed -> {
                 Text("No se pudieron cargar los avisos de BCP.", Modifier.padding(top = 6.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

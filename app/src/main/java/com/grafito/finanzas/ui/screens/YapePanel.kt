@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.components.FrancaSkeleton
+import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import android.Manifest
@@ -361,7 +363,7 @@ internal fun ReviewYape(
                 text = {
                     when {
                         loadError -> Text(stringResource(R.string.main_no_se_pudieron_cargar_tus_datos))
-                        state == YapeReviewState.Loading -> CircularProgressIndicator()
+                        state == YapeReviewState.Loading -> FrancaSkeleton(SkeletonLayout.COMPACT)
                         state == YapeReviewState.LoadFailed -> Text(stringResource(R.string.yape_no_se_pudo_abrir_el_aviso_vuelve_a))
                         else -> Text(stringResource(R.string.yape_este_aviso_ya_no_esta_pendiente))
                     }

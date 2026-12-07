@@ -1,5 +1,7 @@
 package com.grafito.finanzas
 
+import com.grafito.finanzas.ui.components.FrancaSkeleton
+import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.ui.screens.SettingsPage
 import com.grafito.finanzas.ui.components.FrancaBrand
 import android.animation.ValueAnimator
@@ -223,6 +225,8 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
         Scaffold(
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             modifier = (if (isHome) Modifier.widthIn(max = 620.dp) else Modifier).fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             snackbarHost = { SnackbarHost(snackbars) },
@@ -254,8 +258,14 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                             Text(stringResource(R.string.main_no_se_pudieron_cargar_tus_datos))
                             Button(onClick = vm::retryInitialization) { Text(stringResource(R.string.action_retry)) }
                         }
-                        !data.isLoaded || data.accounts.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                        !data.isLoaded || data.accounts.isEmpty() -> {
+                            if (!introVisible) {
+                                val layout = when (currentTab) {
+                                    Tab.HOME, Tab.REPORTS, Tab.ACCOUNTS -> SkeletonLayout.SUMMARY
+                                    else -> SkeletonLayout.MOVEMENTS
+                                }
+                                FrancaSkeleton(layout, page.padding(horizontal = 20.dp, vertical = 12.dp))
+                            }
                         }
                         else -> when (currentTab) {
                             Tab.HOME -> {
