@@ -15,7 +15,11 @@ import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -34,6 +38,13 @@ import java.util.Locale
 private val yapeDate = DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("es-PE"))
 private val yapeTime = DateTimeFormatter.ofPattern("HH:mm")
 
+private enum class YapeDirectionFilter(val label: Int) {
+    ALL(R.string.yape_filtro_todos),
+    RECEIVED(R.string.yape_filtro_recibidos),
+    SENT(R.string.yape_filtro_enviados)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun YapePendingScreen(
     pending: PendingYapeState,
@@ -43,6 +54,14 @@ internal fun YapePendingScreen(
     onRetry: () -> Unit
 ) {
     val notices = (pending as? PendingYapeState.Available)?.notices.orEmpty()
+    var filter by rememberSaveable { mutableStateOf(YapeDirectionFilter.ALL) }
+    val visibleNotices = remember(notices, filter) {
+        when (filter) {
+            YapeDirectionFilter.ALL -> notices
+            YapeDirectionFilter.RECEIVED -> notices.filterNot { it.outgoing }
+            YapeDirectionFilter.SENT -> notices.filter { it.outgoing }
+        }
+    }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     LazyColumn(
@@ -82,14 +101,37 @@ internal fun YapePendingScreen(
                 }
             }
         }
-        itemsIndexed(notices, key = { _, notice -> notice.id }) { index, notice ->
+        if (pending is PendingYapeState.Available && (notices.isNotEmpty() || filter != YapeDirectionFilter.ALL)) {
+            item(key = "filters") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    YapeDirectionFilter.entries.forEach { option ->
+                        FilterChip(
+                            selected = filter == option,
+                            onClick = { filter = option },
+                            label = { Text(stringResource(option.label)) }
+                        )
+                    }
+                }
+            }
+        }
+        if (pending is PendingYapeState.Available && notices.isNotEmpty() && visibleNotices.isEmpty()) {
+            item(key = "no_matches") {
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.yape_filtro_sin_resultados), color = MaterialTheme.colorScheme.onSurface)
+                    TextButton(onClick = { filter = YapeDirectionFilter.ALL }) {
+                        Text(stringResource(R.string.yape_filtro_ver_todos))
+                    }
+                }
+            }
+        }
+        itemsIndexed(visibleNotices, key = { _, notice -> notice.id }) { index, notice ->
             val date = remember(notice.receivedAt, zone, today) {
                 val time = Instant.ofEpochMilli(notice.receivedAt).atZone(zone)
                 val day = if (time.toLocalDate() == today) "Hoy" else yapeDate.format(time)
                 "$day · ${yapeTime.format(time)}"
             }
             PendingYapeRow(notice, date) { onReview(notice.id) }
-            if (index != notices.lastIndex) Spacer(Modifier.height(8.dp))
+            if (index != visibleNotices.lastIndex) Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -121,7 +163,7 @@ private fun PendingYapeRow(notice: YapeSuggestion, date: String, onReview: () ->
                     contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(if (notice.outgoing) "Yape enviado" else "Yape recibido", style = MaterialTheme.typography.titleSmall,
+                Text(if (notice.outgoing) stringResource(R.string.yape_aviso_enviado) else stringResource(R.string.yape_aviso_recibido), style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

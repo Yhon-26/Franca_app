@@ -23,7 +23,7 @@ internal data class YapeConfirmation(val suggestion: YapeSuggestion, val transac
 
 @Dao
 interface YapeSuggestionDao {
-    @Query("SELECT * FROM yape_suggestions WHERE pending = 1 ORDER BY receivedAt DESC LIMIT 20")
+    @Query("SELECT * FROM yape_suggestions WHERE pending = 1 ORDER BY receivedAt DESC, id ASC")
     fun pending(): Flow<List<YapeSuggestion>>
 
     @Query("SELECT * FROM yape_suggestions WHERE id = :id AND pending = 1")

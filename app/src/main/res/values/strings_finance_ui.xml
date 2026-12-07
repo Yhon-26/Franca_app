@@ -152,4 +152,11 @@
     <string name="appearance_light_summary">Blanco y azul eléctrico</string>
     <string name="appearance_dark_summary">Azul sobre fondo oscuro</string>
     <string name="appearance_save_failed">No pudimos guardar la apariencia. Vuelve a intentarlo.</string>
+    <string name="yape_filtro_todos">Todos</string>
+    <string name="yape_filtro_recibidos">Recibidos</string>
+    <string name="yape_filtro_enviados">Enviados</string>
+    <string name="yape_filtro_sin_resultados">No hay yapeos de este tipo por revisar.</string>
+    <string name="yape_filtro_ver_todos">Ver todos</string>
+    <string name="yape_aviso_enviado">Yape enviado</string>
+    <string name="yape_aviso_recibido">Yape recibido</string>
 </resources>
