@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -57,6 +58,7 @@ import com.grafito.finanzas.model.YapePaymentsViewModel
 import com.grafito.finanzas.model.YapeReviewState
 import com.grafito.finanzas.model.suggestCategory
 import com.grafito.finanzas.notifications.FrancaNotices
+import com.grafito.finanzas.notifications.PlinSentService
 import com.grafito.finanzas.notifications.YapeNotificationListener
 import com.grafito.finanzas.ui.components.francaPageEnter
 import com.grafito.finanzas.ui.components.FrancaCue
@@ -88,6 +90,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
     val pendingState by payments.pending.collectAsStateWithLifecycle()
     val pending = (pendingState as? PendingYapeState.Available)?.notices.orEmpty()
     val connected by YapeNotificationListener.connected.collectAsStateWithLifecycle()
+    val plinActive by PlinSentService.connected.collectAsStateWithLifecycle()
     var granted by remember { mutableStateOf(false) }
     val notifications = remember(application) { NotificationManagerCompat.from(application) }
     var canPost by remember { mutableStateOf(notifications.areNotificationsEnabled()) }
@@ -171,6 +174,27 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
                 }
             }
         }
+        SettingsDivider()
+        SettingsRow(
+            icon = Icons.Outlined.NorthEast,
+            title = "Plin enviado",
+            summary = if (plinActive) "Activo en Interbank" else "Desactivado"
+        ) {
+            Switch(
+                checked = plinActive,
+                modifier = Modifier.semantics { contentDescription = "Leer comprobantes de Plin" },
+                onCheckedChange = { enable ->
+                    if (enable) {
+                        openSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+                            "Abre Accesibilidad y activa «Franca · Plin enviado».")
+                    } else {
+                        PlinSentService.disable()
+                    }
+                }
+            )
+        }
+        Text("Activa «Franca · Plin enviado» en Accesibilidad para detectar gastos en la pantalla de pago exitoso de Interbank. Revisa cada gasto antes de guardarlo.",
+            Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
         SettingsDivider()
         Text(stringResource(R.string.yape_share_sent), Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
     }
@@ -352,7 +376,7 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.95f).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(if (candidate.outgoing) "Revisar Yape enviado" else "Revisar ingreso de ${candidate.provider}",
+                Text(if (candidate.outgoing) "Revisar ${candidate.label}" else "Revisar ingreso de ${candidate.provider}",
                     Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 IconButton(onClick = onClose, enabled = !busy) { Icon(Icons.Outlined.Close, stringResource(R.string.yape_cerrar_revision)) }
             }

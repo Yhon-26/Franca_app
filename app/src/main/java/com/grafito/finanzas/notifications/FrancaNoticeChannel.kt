@@ -72,7 +72,7 @@ internal class FrancaNoticeChannel(
 
 internal object FrancaNotices {
     val yapeIncome = FrancaNoticeChannel("yape_income", "Ingresos de Yape y Plin", "yape-recibido", R.raw.franca_yape_received)
-    val yapeSent = FrancaNoticeChannel("yape_sent", "Yapeos enviados", "yape-enviado", R.raw.franca_yape_sent)
+    val yapeSent = FrancaNoticeChannel("yape_sent", "Envíos de Yape y Plin", "yape-enviado", R.raw.franca_yape_sent)
     val bcpExpense = FrancaNoticeChannel("bcp_mail_expenses", "Gastos BCP", "gasto-bcp", R.raw.franca_bcp_expense)
     val channels = listOf(yapeIncome, yapeSent, bcpExpense)
 }

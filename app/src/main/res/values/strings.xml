@@ -5,4 +5,7 @@
     <string name="splash_skip">Omitir animación</string>
     <string name="share_yape_source" translatable="false">com.bcp.innovacxion.yapeapp</string>
     <string name="share_bcp_source" translatable="false">com.bcp.bank.bcp</string>
+    <string name="plin_service_label">Franca · Plin enviado</string>
+    <string name="plin_service_description">Lee comprobantes de Plin en Interbank para sugerir gastos. Procesa el monto, la fecha y el código de operación en tu teléfono. No realiza pagos.</string>
+    <string name="interbank_package" translatable="false">pe.com.interbank.mobilebanking</string>
 </resources>

@@ -75,7 +75,7 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
         val cutoff = System.currentTimeMillis() - RETENTION_MILLIS
         suggestions.prune(cutoff)
         suggestion.receivedAt >= cutoff &&
-            (!suggestion.outgoing || !database.dao().hasReceipt(suggestion.id)) &&
+            (!suggestion.outgoing || !database.dao().hasReceipt(suggestion.id.removePrefix(YapeSuggestion.PLIN_PREFIX))) &&
             suggestions.insert(suggestion) != -1L
     }
 
@@ -115,10 +115,10 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
             categoryId = categoryId,
             note = when (type) {
                 EntryType.INCOME, EntryType.EXPENSE -> candidate.label
-                else -> if (candidate.outgoing) "Transferencia desde Yape" else "Transferencia a ${candidate.provider}"
+                else -> if (candidate.outgoing) "Transferencia desde ${candidate.provider}" else "Transferencia a ${candidate.provider}"
             },
             occurredAt = candidate.receivedAt,
-            receiptFingerprint = id.takeIf { candidate.outgoing }
+            receiptFingerprint = id.removePrefix(YapeSuggestion.PLIN_PREFIX).takeIf { candidate.outgoing }
         )
         YapeConfirmation(candidate, entry.copy(id = dao.insertTransaction(entry)))
     }
