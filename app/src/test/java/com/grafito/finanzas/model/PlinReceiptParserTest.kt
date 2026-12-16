@@ -1,27 +1,33 @@
 package com.grafito.finanzas.model
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PlinReceiptParserTest {
-    @Test fun onlyInterbankReceivedChannel() {
-        val channel = "ibk_plin_received_channel"
-        assertTrue(PlinReceiptParser.accepts("pe.com.interbank.mobilebanking", channel))
-        assertFalse(PlinReceiptParser.accepts("other", channel))
-        assertFalse(PlinReceiptParser.accepts("pe.com.interbank.mobilebanking", "other"))
+    private val income = "Te plinearon S/ 1.00"
+    private val expense = "Plineaste S/ 1.00 a Persona E Prueba C"
+
+    @Test fun distinguishesDirectionsForSameAmount() {
+        assertEquals(PlinReceiptParser.Payment(100, false), PlinReceiptParser.read(listOf(income, income)))
+        assertEquals(PlinReceiptParser.Payment(100, true), PlinReceiptParser.read(listOf(expense, expense)))
+        assertNull(PlinReceiptParser.read(listOf(income, expense)))
     }
 
-    @Test fun extractsOnePaymentFromBothNotificationBodies() {
-        val text = "Te plinearon S/ 1.00"
-        assertEquals(100L, PlinReceiptParser.amountCents(listOf(text, text)))
-        assertEquals(1250L, PlinReceiptParser.amountCents(listOf("Te plinearon S/12,50")))
-        assertNull(PlinReceiptParser.amountCents(listOf(text, "Te plinearon S/ 2.00")))
+    @Test fun acceptsLocalAmountsAndExpandedText() {
+        assertEquals(PlinReceiptParser.Payment(1250, false), PlinReceiptParser.read(listOf("Te plinearon S/12,50")))
+        assertEquals(PlinReceiptParser.Payment(123450, true),
+            PlinReceiptParser.read(listOf("Plineaste S/ 1,234.50 a José M.", "Plineaste S/1,234.50")))
     }
 
-    @Test fun rejectsOtherMessages() {
-        listOf("Plineaste S/ 1.00", "Te plinearon S/ 0.00", "Te plinearon S/ 1.00 pendiente",
-            "Te plinearon S/ 1.00 y S/ 2.00", "Te plinearon S/ 1.001").forEach {
-            assertNull(PlinReceiptParser.amountCents(listOf(it)))
+    @Test fun rejectsOtherMessagesAndConflictingAmounts() {
+        assertNull(PlinReceiptParser.read(listOf(income, "Te plinearon S/ 2.00")))
+        assertNull(PlinReceiptParser.read(listOf(expense, "Plineaste S/ 2.00 a Ana")))
+        listOf("Te plinearon S/ 0.00", "Te plinearon S/ 1.00 pendiente",
+            "Te plinearon S/ 1.00 y S/ 2.00", "Te plinearon S/ 1.001",
+            "Plineaste S/ 1.00 a Ana S/ 2.00", "Plineaste S/ 1.00 a Ana pendiente",
+            "Plineaste S/ 0", "Pagaste S/ 1.00", "Plin enviado · S/ 1.00").forEach {
+            assertNull(PlinReceiptParser.read(listOf(it)))
         }
     }
 }

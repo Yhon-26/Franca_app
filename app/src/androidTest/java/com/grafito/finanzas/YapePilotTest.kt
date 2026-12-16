@@ -191,11 +191,11 @@ class YapePilotTest {
         val channel = FrancaNotices.yapeIncome.ensure(app)
         val originalImportance = notifications.getNotificationChannel(channel)?.importance
         compose.onNodeWithContentDescription("Ajustes").performClick()
-        compose.onNodeWithText("Avisos de ingresos y comprobantes").performClick()
+        compose.onNodeWithText("Notificaciones y comprobantes").performClick()
         compose.onNodeWithText("Ayuda y diagnóstico").assertDoesNotExist()
         compose.onNodeWithText("HyperOS", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Ajustes de batería").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Detectar ingresos de Yape y Plin").performClick()
+        compose.onNodeWithContentDescription("Leer notificaciones de Yape y Plin").performClick()
         runBlocking { withTimeout(10_000) { prefs.yapeCapture.first { it.enabledSince > 0 } } }
         val time = System.currentTimeMillis()
         fun publish(message: String) {

@@ -52,7 +52,7 @@ class YapeNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(event: StatusBarNotification?) {
         if (event == null) return
         val notification = event.notification
-        val plin = PlinReceiptParser.accepts(event.packageName, notification.channelId)
+        val plin = event.packageName == PlinReceiptParser.PACKAGE
         if (!plin && event.packageName != getString(R.string.yape_notification_source)) return
         if (event.packageName == packageName &&
             (FrancaNotices.yapeIncome.matches(notification.channelId) ||
@@ -69,25 +69,32 @@ class YapeNotificationListener : NotificationListenerService() {
             }
             if (enabledSince <= 0 || event.postTime < enabledSince) return@launch
 
+            var outgoing = false
             val outcome = try {
                 val extras = notification.extras
                 val fields = if (plin) listOf(Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
                     else listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
                 val parts = fields
                     .mapNotNull { extras.getCharSequence(it)?.take(600)?.toString() }.distinct()
-                val cents = if (plin) PlinReceiptParser.amountCents(parts) else YapeReceiptParser.amountCents(parts)
+                val cents = if (plin) {
+                    val payment = PlinReceiptParser.read(parts) ?: return@launch
+                    outgoing = payment.outgoing
+                    payment.cents
+                } else YapeReceiptParser.amountCents(parts)
                 if (cents == null) {
                     "unrecognized"
                 } else {
                     // Android's identifier plus its event timestamp. The text and security code are discarded.
                     val eventTime = notification.`when`.takeIf { it in enabledSince..event.postTime } ?: event.postTime
+                    // Preserve existing income IDs across updates and separate opposite directions.
+                    val identity = if (outgoing) "sent:${event.key}:$eventTime" else "${event.key}:$eventTime"
                     val hash = MessageDigest.getInstance("SHA-256")
-                        .digest("${event.key}:$eventTime".toByteArray())
+                        .digest(identity.toByteArray())
                         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
                     if (preferences.yapeCaptureSince() != enabledSince) return@launch
                     val inbox = YapeInbox(FinanceDatabase.get(applicationContext))
                     val id = if (plin) YapeSuggestion.PLIN_PREFIX + hash else hash
-                    val suggestion = YapeSuggestion(id, cents, event.postTime)
+                    val suggestion = YapeSuggestion(id, cents, event.postTime, outgoing = outgoing)
                     if (inbox.record(suggestion)) {
                         YapeAlerts.show(applicationContext, suggestion)
                         "detected"
@@ -99,7 +106,7 @@ class YapeNotificationListener : NotificationListenerService() {
                 "error"
             }
             try {
-                preferences.reportYapeStatus(enabledSince, outcome, event.postTime)
+                preferences.reportYapeStatus(enabledSince, outcome, event.postTime, outgoing)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {

@@ -107,7 +107,7 @@
     <string name="transfer_no_se_pudo_guardar_revisa_las_cuentas_e">No se pudo guardar. Revisa las cuentas e inténtalo de nuevo.</string>
     <string name="transfer_transferir_dinero">Transferir dinero</string>
     <string name="yape_ajustes_de_avisos">Abrir ajustes de notificaciones</string>
-    <string name="yape_android_da_acceso_a_tus_avisos_franca_solo">Android da acceso a tus avisos. Franca lee ingresos de Yape y de Plin en Interbank.</string>
+    <string name="yape_android_da_acceso_a_tus_avisos_franca_solo">Android da acceso a tus avisos. Permite el acceso para detectar pagos.</string>
     <string name="yape_aviso_de_yape">Aviso de pago</string>
     <string name="yape_cerrar_revision">Cerrar revisión</string>
     <string name="yape_comprueba_el_monto_y_elige_como_registrarlo">Comprueba el monto y elige cómo registrarlo.</string>
@@ -153,6 +153,6 @@
     <string name="feedback_undo">Deshacer</string>
     <string name="settings_version">Versión %1$s</string>
     <string name="yape_last_income">Último ingreso detectado · %1$s</string>
-    <string name="yape_share_sent">Para registrar un envío, abre el comprobante en Yape y toca Compartir → Franca.</string>
+    <string name="yape_share_sent">Para registrar un envío de Yape, abre el comprobante y toca Compartir → Franca.</string>
     <string name="bcp_share_payment">Para registrar un pago, abre el comprobante en BCP y toca Compartir → Franca.</string>
 </resources>

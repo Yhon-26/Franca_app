@@ -112,7 +112,7 @@ internal fun SettingsScreen(
                             ) { selectedPage = SettingsPage.APPEARANCE }
                         }
                         SettingsGroup("Detección de pagos") {
-                            SettingsLink(Icons.Outlined.QrCode2, stringResource(SettingsPage.YAPE.label), "Avisos de ingresos y comprobantes") {
+                            SettingsLink(Icons.Outlined.QrCode2, stringResource(SettingsPage.YAPE.label), "Notificaciones y comprobantes") {
                                 selectedPage = SettingsPage.YAPE
                             }
                             SettingsDivider()

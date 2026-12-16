@@ -23,14 +23,10 @@ class UserPreferences(private val context: Context) {
     private val yapeLastStatus = stringPreferencesKey("yape_capture_last_status")
     private val yapeLastTime = longPreferencesKey("yape_capture_last_time")
     private val incomeReadAt = longPreferencesKey("yape_income_read_at")
-    private val sentReadAt = longPreferencesKey("yape_sent_read_at")
+    private val sentReadAt = longPreferencesKey("plin_sent_read_at")
 
     private fun lastIncomeRead(prefs: Preferences): Long? = prefs[incomeReadAt]
         ?: prefs[yapeLastTime]?.takeIf { prefs[yapeLastStatus] in setOf("detected", "duplicate") }
-
-    internal suspend fun reportYapeSentRead() {
-        context.financePreferences.edit { it[sentReadAt] = System.currentTimeMillis() }
-    }
 
     val darkAppearance: Flow<Boolean> = context.financePreferences.data
         .map { it[darkAppearanceKey] ?: false }
@@ -70,9 +66,15 @@ class UserPreferences(private val context: Context) {
 
     internal suspend fun yapeCaptureSince(): Long = yapeCapture.first().enabledSince
 
-    internal suspend fun reportYapeStatus(session: Long, status: String, time: Long) {
+    internal suspend fun reportYapeStatus(session: Long, status: String, time: Long, outgoing: Boolean = false) {
         context.financePreferences.edit {
             if (session <= 0 || it[yapeSince] != session) return@edit
+            if (outgoing) {
+                if (status == "detected" || status == "duplicate") {
+                    it[sentReadAt] = maxOf(it[sentReadAt] ?: 0L, time)
+                }
+                return@edit
+            }
             val previous = lastIncomeRead(it)
             if (status == "detected" || status == "duplicate") {
                 it[incomeReadAt] = maxOf(previous ?: 0, time)
