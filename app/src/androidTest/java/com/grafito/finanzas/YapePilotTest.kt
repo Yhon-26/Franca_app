@@ -226,7 +226,8 @@ class YapePilotTest {
         assertEquals("Yape recibido · S/ 12.50", alert.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals(app.getColor(R.color.franca_brand_blue), alert.notification.color)
         assertTrue(alert.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
-        val review = alert.notification.actions.single()
+        assertTrue(alert.notification.actions.first().title.toString().contains("Dictar"))
+        val review = alert.notification.actions.last()
         assertEquals("Registrar", review.title.toString())
         assertFalse(runBlocking { YapeInbox(db).confirm(suggestion.id, 2, 1250, 22) })
         alert.notification.contentIntent.send()
@@ -306,7 +307,7 @@ class YapePilotTest {
         assertEquals(originalImportance ?: NotificationManager.IMPORTANCE_HIGH,
             notifications.getNotificationChannel(channel).importance)
         assertEquals("Yape enviado · S/ 12.50", alert.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
-        assertEquals("Registrar", alert.notification.actions.single().title.toString())
+        assertEquals("Registrar", alert.notification.actions.last().title.toString())
         assertEquals(app.getColor(R.color.franca_brand_blue), alert.notification.color)
         assertTrue(runBlocking { db.dao().allTransactions().isEmpty() })
         alert.notification.contentIntent.send()

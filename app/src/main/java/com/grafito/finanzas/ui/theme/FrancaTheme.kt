@@ -135,7 +135,7 @@ fun FrancaTheme(darkTheme: Boolean = false, content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun FrancaWindowTheme(window: Window, content: @Composable () -> Unit) {
+internal fun FrancaWindowTheme(window: Window, transparent: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
     val appearance = remember(context) {
         UserPreferences(context).darkAppearance.catch { cause ->
@@ -144,7 +144,7 @@ internal fun FrancaWindowTheme(window: Window, content: @Composable () -> Unit) 
     }
     val darkAppearance by appearance.collectAsStateWithLifecycle(initialValue = false)
     FrancaTheme(darkAppearance) {
-        FrancaSystemBars(window, darkAppearance)
+        if (!transparent) FrancaSystemBars(window, darkAppearance)
         content()
     }
 }

@@ -1,0 +1,180 @@
+package com.grafito.finanzas.notifications
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.SpeechRecognizer
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.grafito.finanzas.model.FinanceState
+import com.grafito.finanzas.model.FinanceViewModel
+import com.grafito.finanzas.model.Money
+import com.grafito.finanzas.model.VoiceCategory
+import com.grafito.finanzas.model.YapePaymentsViewModel
+import com.grafito.finanzas.model.YapeReviewState
+import com.grafito.finanzas.ui.components.FrancaProtectedContent
+import com.grafito.finanzas.ui.components.MovementFeedbackHost
+import com.grafito.finanzas.ui.components.MovementNotice
+import com.grafito.finanzas.ui.theme.FrancaWindowTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+class FrancaVoiceActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val id = intent.data?.schemeSpecificPart ?: run { finish(); return }
+        setContent {
+            FrancaWindowTheme(window, transparent = true) {
+                FrancaProtectedContent(this@FrancaVoiceActivity) {
+                    val vm: FinanceViewModel = viewModel()
+                    val payments: YapePaymentsViewModel = viewModel(factory = YapePaymentsViewModel.Factory)
+                    val data by vm.state.collectAsStateWithLifecycle()
+                    val loadError by vm.loadError.collectAsStateWithLifecycle()
+                    val review by payments.review.collectAsStateWithLifecycle()
+                    val state = review?.state
+                    LaunchedEffect(id) { payments.open(id) }
+                    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(18.dp), contentAlignment = Alignment.Center) {
+                        when {
+                            state is YapeReviewState.Saved -> {
+                                val confirmation = state.confirmation
+                                val scope = rememberCoroutineScope()
+                                var undoing by remember { mutableStateOf(false) }
+                                var undoFailed by remember { mutableStateOf(false) }
+                                val name = data.categories.find { it.id == confirmation.transaction.categoryId }?.name
+                                val feedback = remember(confirmation, undoFailed) {
+                                    if (undoFailed) MovementNotice("No se pudo deshacer", error = true)
+                                    else MovementNotice("Guardado · ${name.orEmpty()}") {
+                                        if (!undoing) {
+                                            undoing = true
+                                            scope.launch {
+                                                if (payments.undo(confirmation)) {
+                                                    YapeAlerts.show(applicationContext, confirmation.suggestion)
+                                                    finish()
+                                                } else undoFailed = true
+                                            }
+                                        }
+                                    }
+                                }
+                                MovementFeedbackHost(feedback, Modifier.align(Alignment.TopCenter), ::finish)
+                            }
+                            loadError || state == YapeReviewState.LoadFailed ->
+                                MovementFeedbackHost(remember { MovementNotice("No se pudo abrir el pago", true) }, onDismiss = ::finish)
+                            state == YapeReviewState.Unavailable ->
+                                MovementFeedbackHost(remember { MovementNotice("Este pago ya se revisó") }, onDismiss = ::finish)
+                            state is YapeReviewState.Ready && data.isLoaded -> {
+                                BackHandler(enabled = state.busy) { }
+                                VoicePrompt(state, data, payments)
+                            }
+                            else -> CircularProgressIndicator()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun VoicePrompt(state: YapeReviewState.Ready, data: FinanceState, payments: YapePaymentsViewModel) {
+        val notice = state.notice
+        val account = VoiceCategory.account(notice.provider, data.accounts)
+        val permission = Manifest.permission.RECORD_AUDIO
+        var allowed by remember { mutableStateOf(checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }
+        var asked by rememberSaveable { mutableStateOf(false) }
+        var attempt by remember { mutableIntStateOf(0) }
+        var listening by remember { mutableStateOf(false) }
+        var failure by remember { mutableStateOf<String?>(null) }
+        val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            allowed = granted
+            if (!granted) failure = "Permite el uso del micrófono para dictar."
+        }
+        val lifecycleState by lifecycle.currentStateAsState()
+        val resumed = lifecycleState == Lifecycle.State.RESUMED
+        val error = when {
+            account == null -> "Elige la cuenta de ${notice.provider} en el formulario."
+            state.error != null -> state.error
+            else -> failure
+        }
+        LaunchedEffect(resumed, allowed, account, attempt, state.busy, error, data.categories) {
+            if (!resumed || account == null || state.busy || error != null) return@LaunchedEffect
+            if (!allowed) {
+                if (!asked) {
+                    asked = true
+                    request.launch(permission)
+                }
+                return@LaunchedEffect
+            }
+            listening = false
+            val result = try {
+                dictate(this@FrancaVoiceActivity) { listening = true }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                Dictation(error = SpeechRecognizer.ERROR_CLIENT)
+            }
+            listening = false
+            val category = VoiceCategory.match(result.phrase.orEmpty(), notice.outgoing, data.categories)
+            if (category != null) {
+                payments.confirm(notice.id, account.id, notice.amountCents, category.id, null)
+            } else {
+                val type = if (notice.outgoing) "gasto" else "ingreso"
+                failure = when (result.error) {
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Revisa tu conexión e inténtalo otra vez."
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permite el uso del micrófono para dictar."
+                    SpeechRecognizer.ERROR_CLIENT -> "El dictado no está disponible."
+                    else -> "No reconocí la categoría de $type."
+                }
+            }
+        }
+        Surface(Modifier.widthIn(max = 360.dp).fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+            Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Franca Voz", style = MaterialTheme.typography.titleMedium)
+                Text("${notice.label} · ${Money.format(notice.amountCents)}", style = MaterialTheme.typography.titleLarge)
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                    Icon(Icons.Outlined.Mic, null, Modifier.padding(16.dp).size(34.dp))
+                }
+                val prompt = when {
+                    state.busy -> "Guardando…"
+                    error != null -> error
+                    listening -> if (notice.outgoing) "Di la categoría del gasto" else "Di la categoría del ingreso"
+                    else -> "Preparando el micrófono…"
+                }
+                Text(prompt, textAlign = TextAlign.Center)
+                if (error != null && account != null && state.error == null) {
+                    Button(onClick = {
+                        failure = null
+                        asked = false
+                        attempt++
+                    }) { Text("Volver a dictar") }
+                }
+                Row {
+                    TextButton(enabled = !state.busy, onClick = { finish() }) { Text("Cerrar") }
+                    TextButton(enabled = !state.busy, onClick = {
+                        startActivity(Intent(this@FrancaVoiceActivity, YapeReviewActivity::class.java)
+                            .setData(intent.data).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        finish()
+                    }) { Text("Registrar a mano") }
+                }
+            }
+        }
+    }
+}

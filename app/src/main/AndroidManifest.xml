@@ -4,7 +4,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <package android:name="com.bcp.innovacxion.yapeapp" />
         <package android:name="com.bcp.bank.bcp" />
     </queries>
@@ -32,6 +36,12 @@
             android:theme="@style/Theme.Franca.PaymentReview"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".notifications.FrancaVoiceActivity"
+            android:theme="@style/Theme.Franca.Voice"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.voice" />
         <activity
             android:name=".notifications.YapeReviewActivity"
             android:theme="@style/Theme.Franca.PaymentReview"
