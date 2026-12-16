@@ -123,7 +123,7 @@ private fun PendingYapeRow(notice: YapeSuggestion, date: String, onReview: () ->
                     contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(if (notice.outgoing) "Yape enviado" else "Yape recibido", style = MaterialTheme.typography.titleSmall,
+                Text(notice.label, style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

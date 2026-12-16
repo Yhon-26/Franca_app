@@ -33,7 +33,7 @@ internal object YapeAlerts {
         val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_franca_notification)
             .setColor(ContextCompat.getColor(context, R.color.franca_brand_blue))
-            .setContentTitle("${if (suggestion.outgoing) "Yape enviado" else "Yape recibido"} · ${Money.format(suggestion.amountCents)}")
+            .setContentTitle("${suggestion.label} · ${Money.format(suggestion.amountCents)}")
             .setContentText("Elige cómo registrar este movimiento")
             .setWhen(suggestion.receivedAt)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

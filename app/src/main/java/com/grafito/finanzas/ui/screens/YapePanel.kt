@@ -82,7 +82,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
     var reviewId by rememberSaveable { mutableStateOf<String?>(null) }
     val capture by remember(preferences) { preferences.yapeCapture.catch {
         failed = true
-        message = "No se pudo leer la configuración de Yape."
+        message = "No se pudo leer la configuración de Yape y Plin."
         emit(YapeCaptureStatus())
     } }.collectAsStateWithLifecycle(YapeCaptureStatus())
     val pendingState by payments.pending.collectAsStateWithLifecycle()
@@ -139,7 +139,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
     SettingsRows {
         SettingsRow(
             icon = Icons.Outlined.SouthWest,
-            title = "Yape recibido",
+            title = "Ingresos de Yape y Plin",
             summary = when {
                 !enabled -> "Desactivado"
                 !granted -> "Permiso pendiente"
@@ -149,7 +149,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         ) {
             Switch(checked = enabled, enabled = !busy,
-                modifier = Modifier.semantics { contentDescription = "Detectar ingresos de Yape" },
+                modifier = Modifier.semantics { contentDescription = "Detectar ingresos de Yape y Plin" },
                 onCheckedChange = { next -> perform { preferences.setYapeCapture(next) } })
         }
         if (enabled) capture.lastIncomeReadAt?.let { time ->
@@ -210,7 +210,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
                 HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (candidate.outgoing) "Enviado" else "Recibido", style = MaterialTheme.typography.labelMedium)
+                        Text(candidate.label, style = MaterialTheme.typography.labelMedium)
                         Text(Money.format(candidate.amountCents), color = if (candidate.outgoing) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.tertiary)
                         Text(DateFormat.getDateTimeInstance().format(Date(candidate.receivedAt)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -306,9 +306,15 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
         mutableStateOf("${candidate.amountCents / 100}.${(candidate.amountCents % 100).toString().padStart(2, '0')}")
     }
     var accountId by rememberSaveable(candidate.id) {
-        mutableStateOf(accounts.firstOrNull { it.name.trim().equals("Yape", ignoreCase = true) }?.id
-            ?: accounts.find { it.id == defaultAccountId }?.id
-            ?: accounts.singleOrNull()?.id)
+        val destination = if (candidate.provider == "Plin") {
+            accounts.singleOrNull { it.name.trim().equals("Plin", ignoreCase = true) }?.id
+                ?: accounts.singleOrNull { it.name.trim().equals("Interbank", ignoreCase = true) }?.id
+        } else {
+            accounts.firstOrNull { it.name.trim().equals("Yape", ignoreCase = true) }?.id
+                ?: accounts.find { it.id == defaultAccountId }?.id
+                ?: accounts.singleOrNull()?.id
+        }
+        mutableStateOf(destination)
     }
     var categoryId by rememberSaveable(candidate.id) { mutableStateOf<Long?>(null) }
     var transfer by rememberSaveable(candidate.id) { mutableStateOf(false) }
@@ -346,7 +352,7 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.95f).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(if (candidate.outgoing) "Revisar Yape enviado" else "Revisar ingreso de Yape",
+                Text(if (candidate.outgoing) "Revisar Yape enviado" else "Revisar ingreso de ${candidate.provider}",
                     Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 IconButton(onClick = onClose, enabled = !busy) { Icon(Icons.Outlined.Close, stringResource(R.string.yape_cerrar_revision)) }
             }
@@ -434,7 +440,7 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
     }
     if (showCategories && !transfer) {
         RegisterCategorySheet(
-            categories, selectedCategory?.id, registrationContext = "Yape · $entryLabel",
+            categories, selectedCategory?.id, registrationContext = "${candidate.provider} · $entryLabel",
             onSelect = { categoryId = it; showCategories = false },
             onDismiss = { showCategories = false },
             suggestion = suggestion

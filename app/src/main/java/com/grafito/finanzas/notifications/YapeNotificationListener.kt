@@ -11,6 +11,7 @@ import com.grafito.finanzas.data.FinanceDatabase
 import com.grafito.finanzas.data.UserPreferences
 import com.grafito.finanzas.data.YapeInbox
 import com.grafito.finanzas.data.YapeSuggestion
+import com.grafito.finanzas.model.PlinReceiptParser
 import com.grafito.finanzas.model.YapeReceiptParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -49,8 +50,10 @@ class YapeNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(event: StatusBarNotification?) {
-        if (event == null || event.packageName != getString(R.string.yape_notification_source)) return
+        if (event == null) return
         val notification = event.notification
+        val plin = PlinReceiptParser.accepts(event.packageName, notification.channelId)
+        if (!plin && event.packageName != getString(R.string.yape_notification_source)) return
         if (event.packageName == packageName &&
             (FrancaNotices.yapeIncome.matches(notification.channelId) ||
                 FrancaNotices.yapeSent.matches(notification.channelId))) return
@@ -68,19 +71,22 @@ class YapeNotificationListener : NotificationListenerService() {
 
             val outcome = try {
                 val extras = notification.extras
-                val parts = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
+                val fields = if (plin) listOf(Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
+                    else listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
+                val parts = fields
                     .mapNotNull { extras.getCharSequence(it)?.take(600)?.toString() }.distinct()
-                val cents = YapeReceiptParser.amountCents(parts)
+                val cents = if (plin) PlinReceiptParser.amountCents(parts) else YapeReceiptParser.amountCents(parts)
                 if (cents == null) {
                     "unrecognized"
                 } else {
                     // Android's identifier plus its event timestamp. The text and security code are discarded.
                     val eventTime = notification.`when`.takeIf { it in enabledSince..event.postTime } ?: event.postTime
-                    val id = MessageDigest.getInstance("SHA-256")
+                    val hash = MessageDigest.getInstance("SHA-256")
                         .digest("${event.key}:$eventTime".toByteArray())
                         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
                     if (preferences.yapeCaptureSince() != enabledSince) return@launch
                     val inbox = YapeInbox(FinanceDatabase.get(applicationContext))
+                    val id = if (plin) YapeSuggestion.PLIN_PREFIX + hash else hash
                     val suggestion = YapeSuggestion(id, cents, event.postTime)
                     if (inbox.record(suggestion)) {
                         YapeAlerts.show(applicationContext, suggestion)

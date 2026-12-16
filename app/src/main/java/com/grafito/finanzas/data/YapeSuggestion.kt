@@ -17,7 +17,15 @@ data class YapeSuggestion(
     val receivedAt: Long,
     val pending: Boolean = true,
     @ColumnInfo(defaultValue = "0") val outgoing: Boolean = false
-)
+) {
+    // Legacy Yape events use bare hashes. Namespace Plin events in the same inbox.
+    val provider: String get() = if (id.startsWith(PLIN_PREFIX)) "Plin" else "Yape"
+    val label: String get() = if (outgoing) "$provider enviado" else "$provider recibido"
+
+    companion object {
+        const val PLIN_PREFIX = "plin-"
+    }
+}
 
 internal data class YapeConfirmation(val suggestion: YapeSuggestion, val transaction: TransactionEntity)
 
@@ -106,9 +114,8 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
             toAccountId = otherAccountId?.let { if (candidate.outgoing) it else yapeAccountId },
             categoryId = categoryId,
             note = when (type) {
-                EntryType.INCOME -> "Yape recibido"
-                EntryType.EXPENSE -> "Yape enviado"
-                else -> if (candidate.outgoing) "Transferencia desde Yape" else "Transferencia a Yape"
+                EntryType.INCOME, EntryType.EXPENSE -> candidate.label
+                else -> if (candidate.outgoing) "Transferencia desde Yape" else "Transferencia a ${candidate.provider}"
             },
             occurredAt = candidate.receivedAt,
             receiptFingerprint = id.takeIf { candidate.outgoing }

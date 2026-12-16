@@ -32,7 +32,13 @@ internal class FrancaNoticeChannel(
     @Synchronized
     fun ensure(context: Context): String {
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(soundChannelId) != null) return soundChannelId
+        manager.getNotificationChannel(soundChannelId)?.let { current ->
+            if (current.name.toString() != title) {
+                current.name = title
+                manager.createNotificationChannel(current)
+            }
+            return soundChannelId
+        }
 
         val legacy = manager.getNotificationChannel(legacyId)
         if (legacy != null && !legacyUsesDefaults(legacy)) return legacyId
@@ -65,7 +71,7 @@ internal class FrancaNoticeChannel(
 }
 
 internal object FrancaNotices {
-    val yapeIncome = FrancaNoticeChannel("yape_income", "Ingresos de Yape", "yape-recibido", R.raw.franca_yape_received)
+    val yapeIncome = FrancaNoticeChannel("yape_income", "Ingresos de Yape y Plin", "yape-recibido", R.raw.franca_yape_received)
     val yapeSent = FrancaNoticeChannel("yape_sent", "Yapeos enviados", "yape-enviado", R.raw.franca_yape_sent)
     val bcpExpense = FrancaNoticeChannel("bcp_mail_expenses", "Gastos BCP", "gasto-bcp", R.raw.franca_bcp_expense)
     val channels = listOf(yapeIncome, yapeSent, bcpExpense)

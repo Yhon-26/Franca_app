@@ -86,7 +86,7 @@ class YapePilotTest {
     @Test fun aSinglePendingYapeOpensTheReviewDirectly() {
         val notice = sentSuggestion().copy(amountCents = 4250, outgoing = false)
         assertTrue(runBlocking { YapeInbox(db).record(notice) })
-        val pending = compose.onNodeWithText("1 yapeo por revisar")
+        val pending = compose.onNodeWithText("Yape por revisar")
         compose.waitUntil(10_000) { pending.isDisplayed() }
         pending.performClick()
         compose.onNodeWithText("Revisar ingreso de Yape").assertIsDisplayed()
@@ -111,11 +111,11 @@ class YapePilotTest {
             assertTrue(inbox.record(older))
             assertTrue(inbox.record(newest))
         }
-        val pending = compose.onNodeWithText("2 yapeos por revisar")
+        val pending = compose.onNodeWithText("2 pagos por revisar")
         compose.waitUntil(10_000) { pending.isDisplayed() }
         pending.performClick()
 
-        compose.onNodeWithText("Yapeos por revisar").assertIsDisplayed()
+        compose.onNodeWithText("Pagos por revisar").assertIsDisplayed()
         val received = compose.onNode(hasText("Yape recibido") and hasText(Money.format(older.amountCents)))
         val sent = compose.onNode(hasText("Yape enviado") and hasText(Money.format(newest.amountCents)))
         received.assertIsDisplayed()
@@ -195,7 +195,7 @@ class YapePilotTest {
         compose.onNodeWithText("Ayuda y diagnóstico").assertDoesNotExist()
         compose.onNodeWithText("HyperOS", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Ajustes de batería").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Detectar ingresos de Yape").performClick()
+        compose.onNodeWithContentDescription("Detectar ingresos de Yape y Plin").performClick()
         runBlocking { withTimeout(10_000) { prefs.yapeCapture.first { it.enabledSince > 0 } } }
         val time = System.currentTimeMillis()
         fun publish(message: String) {
@@ -211,7 +211,7 @@ class YapePilotTest {
         val pending = runBlocking { withTimeout(10_000) { db.yapeSuggestions().pending().first { it.isNotEmpty() } } }
         val suggestion = pending.single()
         assertEquals(1250L, suggestion.amountCents)
-        compose.onNodeWithText("Yapeos por revisar").assertIsDisplayed()
+        compose.onNodeWithText("Pagos por revisar").assertIsDisplayed()
         compose.onNodeWithText("Revisar").performClick()
         compose.onNodeWithText("Revisar ingreso de Yape").assertIsDisplayed()
         assertSaveButtonUsesFrancaBlue("Guardar ingreso")

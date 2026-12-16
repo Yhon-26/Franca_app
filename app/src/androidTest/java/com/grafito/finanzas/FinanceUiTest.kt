@@ -205,7 +205,7 @@ class FinanceUiTest {
 
     @Test fun amountOnlyUsesDefaultAccountAndUndoRestoresBalance() {
         compose.onNodeWithText("Aún no tienes movimientos").assertIsDisplayed()
-        compose.onNodeWithText("Configurar Yape").assertIsDisplayed()
+        compose.onNodeWithText("Configurar Yape y Plin").assertIsDisplayed()
         openRegisterWhenReady()
         compose.onNodeWithText("Desde Yape").assertIsDisplayed()
         compose.onNodeWithText("Nota (opcional)").assertDoesNotExist()
@@ -381,13 +381,13 @@ class FinanceUiTest {
         assertEquals(offset, homeOffset(), 1f)
 
         compose.onNodeWithContentDescription("Ajustes").performClick()
-        compose.onNode(hasText("Yape") and hasText("Avisos de ingresos y comprobantes")).performClick()
-        compose.onNodeWithText("Yape recibido").assertIsDisplayed()
+        compose.onNode(hasText("Yape y Plin") and hasText("Avisos de ingresos y comprobantes")).performClick()
+        compose.onNodeWithText("Ingresos de Yape y Plin").assertIsDisplayed()
         compose.onNodeWithContentDescription("Reportes").performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Ajustes").performClick()
-        compose.onNodeWithText("Yape recibido").assertIsDisplayed()
+        compose.onNodeWithText("Ingresos de Yape y Plin").assertIsDisplayed()
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithText("Yape recibido").assertIsDisplayed()
+        compose.onNodeWithText("Ingresos de Yape y Plin").assertIsDisplayed()
         compose.onNodeWithContentDescription("Inicio").performClick().assertIsSelected()
         recent.assertIsDisplayed()
         assertEquals(offset, homeOffset(), 1f)

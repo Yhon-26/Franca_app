@@ -58,7 +58,7 @@
     <string name="nav_reports">Reportes</string>
     <string name="nav_settings">Ajustes</string>
     <string name="payment_bcp">BCP</string>
-    <string name="payment_yape">Yape</string>
+    <string name="payment_yape">Yape y Plin</string>
     <string name="register_cerrar_cuentas">Cerrar cuentas</string>
     <string name="register_cerrar_registro">Cerrar registro</string>
     <string name="register_editar">Editar</string>
@@ -107,8 +107,8 @@
     <string name="transfer_no_se_pudo_guardar_revisa_las_cuentas_e">No se pudo guardar. Revisa las cuentas e inténtalo de nuevo.</string>
     <string name="transfer_transferir_dinero">Transferir dinero</string>
     <string name="yape_ajustes_de_avisos">Abrir ajustes de notificaciones</string>
-    <string name="yape_android_da_acceso_a_tus_avisos_franca_solo">Android da acceso a tus avisos. Franca solo lee los de Yape.</string>
-    <string name="yape_aviso_de_yape">Aviso de Yape</string>
+    <string name="yape_android_da_acceso_a_tus_avisos_franca_solo">Android da acceso a tus avisos. Franca lee ingresos de Yape y de Plin en Interbank.</string>
+    <string name="yape_aviso_de_yape">Aviso de pago</string>
     <string name="yape_cerrar_revision">Cerrar revisión</string>
     <string name="yape_comprueba_el_monto_y_elige_como_registrarlo">Comprueba el monto y elige cómo registrarlo.</string>
     <string name="yape_conceder_acceso">Conceder acceso</string>
@@ -118,9 +118,9 @@
     <string name="yape_entre_mis_cuentas">Entre mis cuentas</string>
     <string name="yape_estas_al_dia">Estás al día</string>
     <string name="yape_este_aviso_ya_no_esta_pendiente">Este aviso ya no está pendiente.</string>
-    <string name="yape_los_proximos_avisos_de_yape_apareceran_en_inicio">Los próximos avisos de Yape aparecerán en Inicio.</string>
+    <string name="yape_los_proximos_avisos_de_yape_apareceran_en_inicio">Los próximos avisos de Yape y Plin aparecerán en Inicio.</string>
     <string name="yape_monto_en_soles">Monto en soles</string>
-    <string name="yape_no_se_pudieron_cargar_los_avisos_de_yape">No se pudieron cargar los avisos de Yape.</string>
+    <string name="yape_no_se_pudieron_cargar_los_avisos_de_yape">No se pudieron cargar los avisos de Yape y Plin.</string>
     <string name="yape_no_se_pudo_abrir_el_aviso_vuelve_a">No se pudo abrir el aviso. Vuelve a intentarlo.</string>
     <string name="yape_permitir_avisos">Permitir notificaciones</string>
     <string name="yape_reconectar_lector">Reconectar lector</string>
@@ -129,8 +129,8 @@
     <string name="yape_s">S/ </string>
     <string name="yape_se_quitara_de_los_avisos_pendientes_sin_guardar">Se quitará de los avisos pendientes sin guardar un movimiento.</string>
     <string name="yape_volver_a_inicio">Volver a Inicio</string>
-    <string name="yape_yapeos_por_revisar">Yapeos por revisar</string>
-    <string name="payments_configure_yape">Configurar Yape</string>
+    <string name="yape_yapeos_por_revisar">Pagos por revisar</string>
+    <string name="payments_configure_yape">Configurar Yape y Plin</string>
     <string name="payments_configure_bcp">Comprobantes BCP</string>
     <string name="register_add_note">Añadir nota</string>
     <string name="register_hide_note">Ocultar nota</string>

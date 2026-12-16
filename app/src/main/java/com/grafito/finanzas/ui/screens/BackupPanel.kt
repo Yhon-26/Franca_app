@@ -113,7 +113,7 @@ internal fun BackupPanel(onBeforeRestore: () -> Unit, vm: BackupViewModel = view
                     Text("Copia del ${DateFormat.getDateTimeInstance().format(Date(snapshot.createdAt))}")
                     Text("${snapshot.accounts.size} cuentas · ${snapshot.transactions.size} movimientos · ${snapshot.favorites.size} atajos\nSaldo total: ${Money.format(total)}")
                     Text("Restaurar reemplaza tus cuentas, movimientos, categorías y atajos. Crea primero una copia si quieres conservarlos.")
-                    Text("Se descartarán los avisos pendientes de Yape y BCP.")
+                    Text("Se descartarán los avisos pendientes de Yape, Plin y BCP.")
                     state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
