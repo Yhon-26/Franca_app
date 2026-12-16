@@ -14,6 +14,17 @@ class PlinReceiptParserTest {
         assertNull(PlinReceiptParser.read(listOf(income, expense)))
     }
 
+    @Test fun acceptsInterbankIncomeWithSenderAndNoSpaceAfterCurrency() {
+        val named = "Ana María Pérez Ruiz te plineó S/1.00"
+        val expected = PlinReceiptParser.Payment(100, false)
+        assertEquals(expected, PlinReceiptParser.read(listOf(named)))
+        assertEquals(expected, PlinReceiptParser.read(listOf(income, named)))
+        assertEquals(expected, PlinReceiptParser.read(listOf("Ana P. te plineo S/ 1,00")))
+        assertNull(PlinReceiptParser.read(listOf("Ana no te plineó S/1.00")))
+        assertNull(PlinReceiptParser.read(listOf("Ana te plineó S/1.00 pendiente")))
+        assertNull(PlinReceiptParser.read(listOf(named, expense)))
+    }
+
     @Test fun acceptsLocalAmountsAndExpandedText() {
         assertEquals(PlinReceiptParser.Payment(1250, false), PlinReceiptParser.read(listOf("Te plinearon S/12,50")))
         assertEquals(PlinReceiptParser.Payment(123450, true),

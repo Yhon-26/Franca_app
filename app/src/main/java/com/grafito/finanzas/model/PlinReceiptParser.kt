@@ -6,12 +6,16 @@ internal object PlinReceiptParser {
     data class Payment(val cents: Long, val outgoing: Boolean)
 
     private const val AMOUNT = """S/ *(\d+(?:[.,]\d{1,2})?|\d{1,3}(?:,\d{3})+\.\d{2})"""
-    private val received = Regex("""Te +plinearon +$AMOUNT[.!]?""", RegexOption.IGNORE_CASE)
-    private val sent = Regex(
-        """Plineaste +$AMOUNT(?: +a +[\p{L}\p{M}\d*][\p{L}\p{M}\d* .’'…-]*)?[.!]?""",
+    private const val PERSON = """[\p{L}\p{M}\d*][\p{L}\p{M}\d* .’'…-]*"""
+    private val received = Regex(
+        """(?:Te +plinearon|(?:$PERSON +)?te +pline[óo]) +$AMOUNT[.!]?""",
         RegexOption.IGNORE_CASE
     )
-    private val unsuccessful = Regex("""\b(pendiente|rechazado|anulado|revertido|fallido)\b""", RegexOption.IGNORE_CASE)
+    private val sent = Regex(
+        """Plineaste +$AMOUNT(?: +a +$PERSON)?[.!]?""",
+        RegexOption.IGNORE_CASE
+    )
+    private val unsuccessful = Regex("""\b(no|pendiente|rechazado|anulado|revertido|fallido)\b""", RegexOption.IGNORE_CASE)
 
     fun read(bodies: List<String>): Payment? {
         val payments = bodies.map { body ->
