@@ -31,6 +31,13 @@ class PlinReceiptParserTest {
             PlinReceiptParser.read(listOf("Plineaste S/ 1,234.50 a José M.", "Plineaste S/1,234.50")))
     }
 
+    @Test fun acceptsBlankPreviewAndLineBreaksWithoutMergingMultiplePayments() {
+        val expanded = "Ana Pérez\nte plineó\u202fS/ 1.00"
+        assertEquals(PlinReceiptParser.Payment(100, false), PlinReceiptParser.read(listOf(" ", expanded)))
+        assertNull(PlinReceiptParser.read(listOf("$income\n$expense")))
+        assertNull(PlinReceiptParser.read(listOf("", " ")))
+    }
+
     @Test fun rejectsOtherMessagesAndConflictingAmounts() {
         assertNull(PlinReceiptParser.read(listOf(income, "Te plinearon S/ 2.00")))
         assertNull(PlinReceiptParser.read(listOf(expense, "Plineaste S/ 2.00 a Ana")))

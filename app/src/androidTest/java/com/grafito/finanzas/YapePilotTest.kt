@@ -161,6 +161,50 @@ class YapePilotTest {
         pending.assertIsDisplayed()
     }
 
+    @Test fun refreshRecoversVisiblePaymentsAndRespectsReviewedOnes() {
+        fun publish(id: Int, text: String) {
+            notifications.notify(id, Notification.Builder(app, "fixture")
+                .setSmallIcon(android.R.drawable.stat_notify_more)
+                .setContentText(text).build())
+        }
+        publish(710, "Te plinearon S/ 99.00")
+        compose.waitUntil(5_000) { notifications.activeNotifications.any { it.id == 710 } }
+        runBlocking { prefs.setYapeCapture(true) }
+        publish(711, "Persona de prueba te plineó S/1.00")
+        compose.waitUntil(5_000) { notifications.activeNotifications.any { it.id == 711 } }
+        assertTrue(runBlocking { db.yapeSuggestions().pending().first().isEmpty() })
+        shell("cmd notification allow_listener $listener")
+        runBlocking { withTimeout(15_000) { YapeNotificationListener.connected.first { it } } }
+        runBlocking { withTimeout(10_000) { db.yapeSuggestions().pending().first { it.size == 1 } } }
+        publish(712, "Plineaste S/ 1.00 a Persona de prueba")
+        publish(713, "Persona de prueba te envió un pago por S/12,50.")
+        val dao = db.yapeSuggestions()
+        fun awaitPayments() = runBlocking { withTimeout(15_000) { dao.pending().first { it.size == 3 } } }
+        val original = awaitPayments()
+        assertEquals(setOf("Plin recibido", "Plin enviado", "Yape recibido"), original.map { it.label }.toSet())
+        assertEquals(listOf(100L, 100L, 1250L), original.map { it.amountCents }.sorted())
+        // Simulate lost delivery in the isolated validation database while the listener stays bound.
+        runBlocking { dao.prune(Long.MAX_VALUE) }
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        val recovered = awaitPayments()
+        assertEquals(original.map { it.id }.toSet(), recovered.map { it.id }.toSet())
+        val inbox = YapeInbox(db)
+        val income = recovered.single { it.label == "Yape recibido" }
+        val sent = recovered.single { it.outgoing }
+        runBlocking {
+            assertTrue(inbox.confirm(income.id, 2, income.amountCents, 21))
+            assertEquals(1, inbox.discard(sent.id))
+            prefs.reportYapeStatus(prefs.yapeCaptureSince(), "checking", income.receivedAt)
+        }
+        YapeNotificationListener.requestConnection(app)
+        runBlocking {
+            withTimeout(10_000) { prefs.yapeCapture.first { it.lastStatus == "duplicate" } }
+            assertEquals("Plin recibido", dao.pending().first().single().label)
+            assertEquals(1, db.dao().allTransactions().size)
+        }
+    }
+
     @Test fun receivesNewPaymentAfterRemovingFrancaTask() {
         runBlocking { prefs.setYapeCapture(true) }
         shell("cmd notification allow_listener $listener")
@@ -190,8 +234,12 @@ class YapePilotTest {
     @Test fun activeNotificationIsRecoveredOnConnectionAndSavedOnlyOnce() {
         val channel = FrancaNotices.yapeIncome.ensure(app)
         val originalImportance = notifications.getNotificationChannel(channel)?.importance
-        compose.onNodeWithContentDescription("Ajustes").performClick()
-        compose.onNodeWithText("Notificaciones y comprobantes").performClick()
+        val settings = compose.onNodeWithContentDescription("Ajustes")
+        compose.waitUntil(10_000) { settings.isDisplayed() }
+        settings.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        val link = compose.onNodeWithText("Notificaciones y comprobantes")
+        compose.waitUntil(10_000) { link.isDisplayed() }
+        link.performScrollTo().performClick()
         compose.onNodeWithText("Ayuda y diagnóstico").assertDoesNotExist()
         compose.onNodeWithText("HyperOS", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Ajustes de batería").assertDoesNotExist()
@@ -211,8 +259,8 @@ class YapePilotTest {
         val pending = runBlocking { withTimeout(10_000) { db.yapeSuggestions().pending().first { it.isNotEmpty() } } }
         val suggestion = pending.single()
         assertEquals(1250L, suggestion.amountCents)
-        compose.onNodeWithText("Pagos por revisar").assertIsDisplayed()
-        compose.onNodeWithText("Revisar").performClick()
+        compose.onNodeWithText("Pagos por revisar").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Revisar").performScrollTo().performClick()
         compose.onNodeWithText("Revisar ingreso de Yape").assertIsDisplayed()
         assertSaveButtonUsesFrancaBlue("Guardar ingreso")
         compose.onNodeWithContentDescription("Cerrar revisión").performClick()

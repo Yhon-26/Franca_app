@@ -1,4 +1,5 @@
 <resources>
+    <string name="plin_notification_source" translatable="false">pe.com.interbank.mobilebanking</string>
     <string name="app_name">Franca</string>
     <string name="yape_notification_source" translatable="false">com.bcp.innovacxion.yapeapp</string>
     <string name="brand_tagline">Cuentas claras, hogar firme</string>

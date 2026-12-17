@@ -18,7 +18,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
@@ -27,15 +29,26 @@ class YapeNotificationListener : NotificationListenerService() {
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val preferences by lazy { UserPreferences(applicationContext) }
 
+    override fun onCreate() {
+        super.onCreate()
+        worker.launch(start = CoroutineStart.UNDISPATCHED) {
+            refresh.collect {
+                try {
+                    if (connection.value && preferences.yapeCaptureSince() > 0) {
+                        activeNotifications.orEmpty().forEach(::onNotificationPosted)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Android may revoke access during a scan. Keep the next refresh available.
+                }
+            }
+        }
+    }
+
     override fun onListenerConnected() {
         connection.value = true
-        val visible = try {
-            activeNotifications.orEmpty()
-        } catch (_: SecurityException) {
-            // Notification access may have been revoked while Android was binding the service.
-            return
-        }
-        visible.forEach(::onNotificationPosted)
+        refresh.tryEmit(Unit)
     }
 
     override fun onListenerDisconnected() {
@@ -52,8 +65,9 @@ class YapeNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(event: StatusBarNotification?) {
         if (event == null) return
         val notification = event.notification
-        val plin = event.packageName == PlinReceiptParser.PACKAGE
-        if (!plin && event.packageName != getString(R.string.yape_notification_source)) return
+        val plin = event.packageName == getString(R.string.plin_notification_source)
+        val yape = event.packageName == getString(R.string.yape_notification_source)
+        if (!plin && !yape) return
         if (event.packageName == packageName &&
             (FrancaNotices.yapeIncome.matches(notification.channelId) ||
                 FrancaNotices.yapeSent.matches(notification.channelId))) return
@@ -72,15 +86,20 @@ class YapeNotificationListener : NotificationListenerService() {
             var outgoing = false
             val outcome = try {
                 val extras = notification.extras
-                val fields = if (plin) listOf(Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
-                    else listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
-                val parts = fields
+                val bodies = listOf(Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
                     .mapNotNull { extras.getCharSequence(it)?.take(600)?.toString() }.distinct()
-                val cents = if (plin) {
-                    val payment = PlinReceiptParser.read(parts) ?: return@launch
-                    outgoing = payment.outgoing
-                    payment.cents
-                } else YapeReceiptParser.amountCents(parts)
+                val payment = if (plin) PlinReceiptParser.read(bodies) else null
+                val cents = when {
+                    payment != null -> {
+                        outgoing = payment.outgoing
+                        payment.cents
+                    }
+                    yape -> {
+                        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.take(600)?.toString()
+                        YapeReceiptParser.amountCents((listOfNotNull(title) + bodies).distinct())
+                    }
+                    else -> return@launch
+                }
                 if (cents == null) {
                     "unrecognized"
                 } else {
@@ -93,7 +112,7 @@ class YapeNotificationListener : NotificationListenerService() {
                         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
                     if (preferences.yapeCaptureSince() != enabledSince) return@launch
                     val inbox = YapeInbox(FinanceDatabase.get(applicationContext))
-                    val id = if (plin) YapeSuggestion.PLIN_PREFIX + hash else hash
+                    val id = if (payment != null) YapeSuggestion.PLIN_PREFIX + hash else hash
                     val suggestion = YapeSuggestion(id, cents, event.postTime, outgoing = outgoing)
                     if (inbox.record(suggestion)) {
                         YapeAlerts.show(applicationContext, suggestion)
@@ -116,11 +135,15 @@ class YapeNotificationListener : NotificationListenerService() {
     }
 
     companion object {
+        private val refresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         private val connection = MutableStateFlow(false)
         internal val connected = connection.asStateFlow()
 
         internal fun requestConnection(context: Context) {
-            if (connection.value) return
+            if (connection.value) {
+                refresh.tryEmit(Unit)
+                return
+            }
             val component = ComponentName(context, YapeNotificationListener::class.java)
             try {
                 val granted = if (android.os.Build.VERSION.SDK_INT >= 27) {
