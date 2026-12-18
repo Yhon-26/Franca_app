@@ -5,6 +5,9 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import com.grafito.finanzas.data.YapeInbox
+import com.grafito.finanzas.data.CategoryEntity
+import com.grafito.finanzas.data.UserPreferences
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import android.content.Context
@@ -20,9 +23,9 @@ import com.grafito.finanzas.data.YapeSuggestion
 import com.grafito.finanzas.model.Money
 
 internal object YapeAlerts {
-    private const val NOTIFICATION_ID = 1
+    internal const val NOTIFICATION_ID = 1
 
-    private val updates = Mutex()
+    internal val updates = Mutex()
 
     suspend fun refresh(context: Context, inbox: YapeInbox, added: String?) = updates.withLock {
         val active = context.getSystemService(NotificationManager::class.java).activeNotifications
@@ -37,7 +40,7 @@ internal object YapeAlerts {
             val replacing = partner != null && active.containsKey(partner.id)
             val newAlert = current == null && added != null && (added == notice.id || partner?.id == added)
             if (newAlert || notice.id in previouslyPaired || replacing || changed) {
-                show(context, notice, inbox.suggestedCategory(notice)?.name)
+                showPending(context, inbox, notice)
                 if (partner != null) cancel(context, partner.id)
             }
         }
@@ -46,7 +49,15 @@ internal object YapeAlerts {
     private fun titleFor(suggestion: YapeSuggestion) =
         "${suggestion.displayLabel} · ${Money.format(suggestion.amountCents)}"
 
-    fun show(context: Context, suggestion: YapeSuggestion, suggestedCategory: String? = null) {
+    suspend fun showPending(context: Context, inbox: YapeInbox, notice: YapeSuggestion) {
+        val category = inbox.suggestedCategory(notice)
+        val account = if (category != null && !UserPreferences(context.applicationContext).appLockEnabled.first())
+            inbox.quickAccount(notice) else null
+        show(context, notice, category, account)
+    }
+
+    fun show(context: Context, suggestion: YapeSuggestion, suggestedCategory: CategoryEntity? = null,
+             account: Long? = null) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -68,7 +79,7 @@ internal object YapeAlerts {
             .setContentTitle(titleFor(suggestion))
             .setContentText(when {
                 suggestion.suggestedTransfer -> "¿Transferencia entre tus cuentas?"
-                suggestedCategory != null -> "Categoría sugerida · $suggestedCategory"
+                suggestedCategory != null -> "Categoría sugerida · ${suggestedCategory.name}"
                 else -> "Elige cómo registrar este movimiento"
             })
             .apply {
@@ -84,8 +95,12 @@ internal object YapeAlerts {
                 if (suggestion.suggestedTransfer) {
                     addAction(0, "Revisar transferencia", review)
                 } else {
+                    val quick = suggestedCategory != null && account != null
+                    if (suggestedCategory != null && account != null) {
+                        addAction(ExpenseActionReceiver.action(context, suggestion, account, suggestedCategory))
+                    }
                     addAction(android.R.drawable.ic_btn_speak_now, "🎙️ Dictar", voice)
-                    addAction(0, "Registrar", review)
+                    addAction(0, if (quick) "Editar" else "Registrar", review)
                     if (suggestion.provider == "Plin" && !suggestion.outgoing) {
                         val fromYape = PendingIntent.getActivity(context, 1, Intent(context, YapeReviewActivity::class.java)
                             .setData(Uri.fromParts("franca-yape", suggestion.id, null))

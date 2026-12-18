@@ -161,7 +161,7 @@ class YapePilotTest {
         pending.assertIsDisplayed()
     }
 
-    @Test fun plinSuggestsOnlyAfterConfirmedExpense() {
+    private fun learnedPlin(): Pair<YapeSuggestion, Notification> {
         val inbox = YapeInbox(db)
         val account = runBlocking {
             FinanceRepository(db).addAccount("Interbank", 0)
@@ -187,14 +187,92 @@ class YapePilotTest {
         val alert = notifications.activeNotifications.single { it.tag == second.id }.notification
         assertEquals("Categoría sugerida · Transporte", alert.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         assertEquals(1, runBlocking { db.dao().allTransactions().size })
-        alert.contentIntent.send()
+        assertEquals(listOf("✓ Transporte", "🎙️ Dictar", "Editar"), alert.actions.map { it.title.toString() })
+        return second to alert
+    }
+
+    private fun awaitAction(id: String, label: String): Notification.Action {
+        fun find() = notifications.activeNotifications.singleOrNull { it.tag == id }
+            ?.notification?.actions?.firstOrNull { it.title.toString() == label }
+        compose.waitUntil(10_000) { find() != null }
+        return requireNotNull(find())
+    }
+
+    @Test fun quickExpenseSavesOnceAndUndoRestoresBalanceAndAlert() {
+        val (second, alert) = learnedPlin()
+        val action = alert.actions.first().actionIntent
+        action.send()
+        action.send()
+        val undo = awaitAction(second.id, "Deshacer")
+        val inbox = YapeInbox(db)
+        fun checkBalance(count: Int, balance: Long) = runBlocking {
+            val entries = db.dao().allTransactions()
+            val accounts = db.dao().allAccounts()
+            val bank = accounts.single { it.name == "Interbank" }.id
+            assertEquals(count, entries.size)
+            assertTrue(entries.all { it.accountId == bank && it.categoryId == 22L && it.recipientKey == second.recipientKey })
+            assertEquals(balance, FinanceMath.accountBalances(accounts, entries).getValue(bank))
+            assertEquals(count, db.dao().recentRecipientCategories(requireNotNull(second.recipientKey)).size)
+        }
+        checkBalance(2, -400L)
+        assertNull(runBlocking { inbox.findPending(second.id) })
+        undo.actionIntent.send()
+        val restored = awaitAction(second.id, "✓ Transporte")
+        assertNotEquals(action, restored.actionIntent)
+        checkBalance(1, -100L)
+        assertEquals(second, runBlocking { inbox.findPending(second.id) })
+        restored.actionIntent.send()
+        awaitAction(second.id, "Deshacer")
+        checkBalance(2, -400L)
+    }
+
+    @Test fun changedHistoryInvalidatesQuickAction() {
+        val (second, alert) = learnedPlin()
+        runBlocking {
+            val first = db.dao().allTransactions().single()
+            FinanceRepository(db).addEntry(EntryType.EXPENSE, 100, first.accountId, null, "", existing = first)
+        }
+        alert.actions.first().actionIntent.send()
+        awaitAction(second.id, "Registrar")
+        assertEquals(1, runBlocking { db.dao().allTransactions().size })
+        assertNotNull(runBlocking { YapeInbox(db).findPending(second.id) })
+    }
+
+    @Test fun quickUndoNeverDeletesAnEditedExpense() {
+        val (second, alert) = learnedPlin()
+        alert.actions.first().actionIntent.send()
+        val undo = awaitAction(second.id, "Deshacer")
+        runBlocking {
+            val saved = db.dao().allTransactions().first()
+            FinanceRepository(db).addEntry(EntryType.EXPENSE, 350, saved.accountId, 22, "Taxi", existing = saved)
+        }
+        undo.actionIntent.send()
+        compose.waitUntil(10_000) { notifications.activeNotifications.none { it.tag == second.id } }
+        assertEquals("Taxi", runBlocking { db.dao().allTransactions().first().note })
+    }
+
+    @Test fun appLockInvalidatesQuickAction() {
+        val (second, alert) = learnedPlin()
+        try {
+            runBlocking { prefs.setAppLock(true) }
+            alert.actions.first().actionIntent.send()
+            awaitAction(second.id, "Registrar")
+            assertEquals(1, runBlocking { db.dao().allTransactions().size })
+        } finally {
+            runBlocking { prefs.setAppLock(false) }
+        }
+    }
+
+    @Test fun plinSuggestsOnlyAfterConfirmedExpense() {
+        val (second, alert) = learnedPlin()
+        alert.actions.last().actionIntent.send()
         val label = "Sugerida · Transporte"
         compose.waitUntil(10_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(label).performClick()
         compose.onNodeWithText("Guardar gasto").performClick()
         runBlocking {
             val saved = withTimeout(10_000) { db.dao().transactions().first { it.size == 2 } }
-            assertTrue(saved.all { it.categoryId == 22L && it.recipientKey == first.recipientKey })
+            assertTrue(saved.all { it.categoryId == 22L && it.recipientKey == second.recipientKey })
         }
     }
 
@@ -223,6 +301,7 @@ class YapePilotTest {
         val inbox = YapeInbox(db)
         val pair = runBlocking { inbox.pending.first().single { it.outgoing } }
         assertTrue(runBlocking { db.dao().allTransactions().isEmpty() })
+        assertTrue(alerts().all { it.notification.actions.single().title.toString() == "Revisar transferencia" })
         alerts().single { title(it).startsWith("Plin → Yape") }.notification.contentIntent.send()
         val confirm = compose.onNodeWithText("Confirmar transferencia")
         compose.waitUntil(10_000) { confirm.isDisplayed() }

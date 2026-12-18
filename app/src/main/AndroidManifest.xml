@@ -53,6 +53,9 @@
             android:authorities="${applicationId}.tones"
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
+        <receiver
+            android:name=".notifications.ExpenseActionReceiver"
+            android:exported="false" />
         <service
             android:name=".notifications.YapeNotificationListener"
             android:exported="false"

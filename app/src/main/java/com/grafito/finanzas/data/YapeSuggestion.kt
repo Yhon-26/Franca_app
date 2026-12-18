@@ -104,6 +104,21 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
     suspend fun suggestedCategory(notice: YapeSuggestion): CategoryEntity? =
         if (notice.outgoing && !notice.suggestedTransfer) database.dao().recipientSuggestion(notice.recipientKey) else null
 
+    internal suspend fun quickAccount(notice: YapeSuggestion): Long? {
+        if (notice.provider != "Plin" || !notice.outgoing || notice.suggestedTransfer) return null
+        return com.grafito.finanzas.model.VoiceCategory.account(notice.provider, database.dao().allAccounts())?.id
+    }
+
+    internal suspend fun confirmSuggested(id: String, cents: Long, receivedAt: Long, account: Long,
+                                          category: Long, name: String): YapeConfirmation? = database.withTransaction {
+        val current = findPending(id)?.takeIf { it.id == id && it.amountCents == cents && it.receivedAt == receivedAt }
+            ?: return@withTransaction null
+        if (quickAccount(current) != account) return@withTransaction null
+        val learned = suggestedCategory(current) ?: return@withTransaction null
+        if (learned.id != category || learned.name != name) return@withTransaction null
+        confirmForReview(id, account, cents, category, otherAccountId = null)
+    }
+
     suspend fun grouped() = OwnTransfers.group(suggestions.payments())
 
     suspend fun record(suggestion: YapeSuggestion): Boolean = database.withTransaction {
