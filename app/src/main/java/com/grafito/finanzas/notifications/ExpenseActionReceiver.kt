@@ -68,7 +68,7 @@ class ExpenseActionReceiver : BroadcastReceiver() {
             // Rebuild the original snapshot, never the current (possibly edited) transaction.
             val notice = YapeSuggestion(id, cents, time, outgoing = true)
             val entry = TransactionEntity(id = entryId, type = EntryType.EXPENSE, amountCents = cents,
-                accountId = account, categoryId = category, note = notice.label, occurredAt = time,
+                accountId = account, categoryId = category, note = intent.getStringExtra("merchant") ?: notice.label, occurredAt = time,
                 receiptFingerprint = id.removePrefix(YapeSuggestion.PLIN_PREFIX),
                 recipientKey = intent.getStringExtra("recipient"))
             if (!inbox.undoConfirmation(YapeConfirmation(notice, entry))) {
@@ -125,6 +125,7 @@ class ExpenseActionReceiver : BroadcastReceiver() {
                 .putExtra("category", category.id).putExtra("name", category.name)
             if (entry != 0L) {
                 intent.putExtra("entry", entry).putExtra("recipient", notice.recipientKey)
+                    .putExtra("merchant", notice.merchantName)
                     .putExtra("until", SystemClock.elapsedRealtime() + UNDO_MS)
             }
             val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)

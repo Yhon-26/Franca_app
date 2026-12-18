@@ -219,6 +219,90 @@ class YapePilotTest {
         pending.assertIsDisplayed()
     }
 
+    private fun prepareMerchantPayments(): Long {
+        val bank = runBlocking {
+            FinanceRepository(db).addAccount("Interbank", 0)
+            db.dao().insertCategory(CategoryEntity(23, "Compras", ""))
+            db.dao().insertCategory(CategoryEntity(24, "Alimentación", ""))
+            prefs.setYapeCapture(true)
+            db.dao().allAccounts().single { it.name == "Interbank" }.id
+        }
+        shell("cmd notification allow_listener $listener")
+        runBlocking { withTimeout(15_000) { YapeNotificationListener.connected.first { it } } }
+        return bank
+    }
+
+    private fun merchantPayment(id: Int, name: String, soles: Int): YapeSuggestion {
+        notifications.notify(id, Notification.Builder(app, "fixture")
+            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setContentText("Plineaste S/ $soles.00 a $name").build())
+        val notice = runBlocking { withTimeout(15_000) {
+            YapeInbox(db).pending.first { rows -> rows.any { it.amountCents == soles * 100L } }
+                .single { it.amountCents == soles * 100L }
+        } }
+        compose.waitUntil(10_000) { notifications.activeNotifications.any { it.tag == notice.id } }
+        return notice
+    }
+
+    @Test fun merchantLearnsAcrossBranchesAndUndoRestoresAlert() {
+        val bank = prepareMerchantPayments()
+        val inbox = YapeInbox(db)
+        val first = merchantPayment(761, "Tambo+ - Tienda 34", 5)
+        assertEquals("Tambo", first.merchantName)
+        awaitAction(first.id, "Registrar")
+        runBlocking {
+            assertNull(inbox.suggestedCategory(first))
+            assertTrue(inbox.confirm(first.id, bank, 500, 23))
+            assertEquals("Tambo", db.dao().allTransactions().single().note)
+        }
+        YapeAlerts.cancel(app, first.id)
+        val second = merchantPayment(762, "TAMBO MIRAFLORES", 9)
+        assertEquals(first.recipientKey, second.recipientKey)
+        val alert = notifications.activeNotifications.single { it.tag == second.id }.notification
+        assertEquals("Plin · Tambo · S/ 9.00", alert.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("Categoría sugerida · Compras", alert.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        awaitAction(second.id, "✓ Compras").actionIntent.send()
+        val undo = awaitAction(second.id, "Deshacer")
+        val rows = runBlocking { db.dao().allTransactions() }
+        assertEquals(2, rows.size)
+        assertTrue(rows.all { it.categoryId == 23L && it.note == "Tambo" && it.accountId == bank })
+        undo.actionIntent.send()
+        awaitAction(second.id, "✓ Compras")
+        assertEquals(1, runBlocking { db.dao().allTransactions().size })
+        val other = merchantPayment(763, "OXXO #123", 11)
+        awaitAction(other.id, "Registrar")
+        assertEquals("OXXO", other.merchantName)
+        assertNull(runBlocking { inbox.suggestedCategory(other) })
+    }
+
+    @Test fun restaurantSharesHistoryWithYapeAndRespectsCorrections() {
+        val bank = prepareMerchantPayments()
+        val first = merchantPayment(764, "Pollería El Sol - Sede Norte", 18)
+        val inbox = YapeInbox(db)
+        runBlocking {
+            assertNotNull(inbox.confirmForReview(first.id, bank, 1800, 24, null, concept = "Almuerzo con mamá"))
+            assertEquals("Almuerzo con mamá", db.dao().allTransactions().single().note)
+            val receipt = com.grafito.finanzas.receipts.SharedReceiptReader(app).fromText("b".repeat(64),
+                "¡Yapeaste!\nS/ 25.00\nPolleria El Sol Sucursal Sur\nNúmero de operación\n12345678")
+            assertEquals("Polleria El Sol Sucursal Sur", receipt.merchantName)
+            assertEquals(first.recipientKey, receipt.recipientKey)
+            assertEquals(24L, db.dao().recipientSuggestion(receipt.recipientKey)?.id)
+            val repo = FinanceRepository(db)
+            assertEquals(ReceiptSaveResult.SAVED, repo.saveSharedExpense(receipt.fingerprint,
+                requireNotNull(receipt.operationFingerprint), 2500, "Yape", first.receivedAt + 1,
+                receipt.recipientKey, receipt.merchantName))
+            assertEquals(1, db.dao().categorizeSharedExpense(receipt.fingerprint, 23))
+            assertNull(inbox.suggestedCategory(first))
+            val entry = db.dao().allTransactions().first()
+            assertEquals(receipt.merchantName, entry.note)
+            repo.addEntry(EntryType.EXPENSE, 2500, entry.accountId, 24, entry.note, existing = entry)
+            repo.restore(BackupSnapshot.decode(repo.snapshot().encode()))
+            assertEquals(24L, db.dao().recipientSuggestion(first.recipientKey)?.id)
+        }
+        val next = merchantPayment(765, "Pollería El Sol", 22)
+        awaitAction(next.id, "✓ Alimentación")
+    }
+
     private fun learnedPlin(): Pair<YapeSuggestion, Notification> {
         val inbox = YapeInbox(db)
         val account = runBlocking {

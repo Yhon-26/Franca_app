@@ -117,9 +117,9 @@ class YapeNotificationListener : NotificationListenerService() {
                     val inbox = YapeInbox(FinanceDatabase.get(applicationContext))
                     val id = if (payment != null) YapeSuggestion.PLIN_PREFIX + hash else hash
                     val party = OwnTransfers.partyKey(bodies, payment != null, outgoing)
-                    val recipient = if (outgoing) RecipientHistory.plin(bodies) else null
+                    val recipient = if (outgoing) RecipientHistory.plinRecipient(bodies) else null
                     val suggestion = YapeSuggestion(id, cents, event.postTime, outgoing = outgoing,
-                        partyKey = party, recipientKey = recipient)
+                        partyKey = party, recipientKey = recipient?.key, merchantName = recipient?.merchantName)
                     val inserted = inbox.record(suggestion)
                     // Both banks can report the same transfer a second apart. Persist immediately,
                     // then give the other side time to arrive before posting a single alert.

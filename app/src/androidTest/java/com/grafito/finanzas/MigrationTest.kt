@@ -31,6 +31,7 @@ class MigrationTest {
 
     @Test fun versionEightKeepsPendingPayments() = validateMigration(8)
 
+    @Test fun versionTenKeepsPendingPayments() = validateMigration(10)
     @Test fun versionNineKeepsMovementsWithoutRecipientHistory() = validateMigration(9)
 
     private fun validateMigration(source: Int) {
@@ -75,7 +76,7 @@ class MigrationTest {
         fun openRoom() = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
             .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
             .addMigrations(FinanceDatabase.MIGRATION_1_2, FinanceDatabase.MIGRATION_2_3, FinanceDatabase.MIGRATION_3_4,
-                FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7, FinanceDatabase.MIGRATION_7_8, FinanceDatabase.MIGRATION_8_9, FinanceDatabase.MIGRATION_9_10).build()
+                FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7, FinanceDatabase.MIGRATION_7_8, FinanceDatabase.MIGRATION_8_9, FinanceDatabase.MIGRATION_9_10, FinanceDatabase.MIGRATION_10_11).build()
         val migrated = openRoom()
         try {
             migrated.openHelper.writableDatabase.apply {
@@ -92,13 +93,14 @@ class MigrationTest {
                     assertEquals("Pasaje", it.getString(0))
                     if (source == 1) assertTrue(it.isNull(1)) else assertEquals(7, it.getLong(1))
                 }
-                query("SELECT id, amountCents, outgoing, pending FROM yape_suggestions").use {
+                query("SELECT id, amountCents, outgoing, pending, merchantName FROM yape_suggestions").use {
                     if (source >= 6) {
                         assertTrue(it.moveToNext())
                         assertEquals("legacy-yape", it.getString(0))
                         assertEquals(1250L, it.getLong(1))
                         assertEquals(0, it.getInt(2))
                         assertEquals(1, it.getInt(3))
+                        assertTrue(it.isNull(4))
                     }
                     assertFalse(it.moveToNext())
                 }

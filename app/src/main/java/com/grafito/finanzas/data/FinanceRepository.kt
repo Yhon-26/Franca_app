@@ -87,14 +87,14 @@ class FinanceRepository(private val database: FinanceDatabase) {
 
     internal suspend fun saveSharedExpense(
         fingerprint: String, operation: String, cents: Long, accountName: String, occurredAt: Long,
-        recipientKey: String? = null
+        recipientKey: String? = null, merchantName: String? = null
     ): ReceiptSaveResult = mutex.withLock {
         database.withTransaction {
             if (dao.hasReceipt(fingerprint, operation)) return@withTransaction ReceiptSaveResult.DUPLICATE
             val matching = dao.allAccounts().filter { it.name.trim().equals(accountName, ignoreCase = true) }
             if (matching.size > 1) return@withTransaction ReceiptSaveResult.INVALID
             val account = matching.firstOrNull()?.id ?: dao.insertAccount(AccountEntity(name = accountName))
-            insertReceipt(fingerprint, cents, account, null, "Pago con $accountName", null,
+            insertReceipt(fingerprint, cents, account, null, merchantName ?: "Pago con $accountName", null,
                 occurredAt = occurredAt, operationFingerprint = operation, recipientKey = recipientKey)
         }
     }

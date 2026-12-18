@@ -388,6 +388,7 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
                 Text(when {
                     candidate.counterpart != null && transfer -> "Envío e ingreso por el mismo monto. Confirma para registrar una sola transferencia."
                     candidate.counterpart != null -> "El ingreso de Yape quedará pendiente para revisarlo por separado."
+                    !transfer && candidate.merchantName != null -> "Comercio · ${candidate.merchantName}"
                     candidate.fromYape && transfer -> "Confirma si el dinero salió de tu Yape."
                     else -> stringResource(R.string.yape_comprueba_el_monto_y_elige_como_registrarlo)
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

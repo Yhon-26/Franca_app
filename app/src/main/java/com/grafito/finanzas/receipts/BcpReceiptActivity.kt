@@ -194,11 +194,11 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
                     val operation = receipt.operationFingerprint
                     if (source != null && reader.isFrom(source, intent, sourcePackages) && cents != null && operation != null) {
                         when (repository.saveSharedExpense(receipt.fingerprint, operation, cents, source.account,
-                            receipt.occurredAt ?: System.currentTimeMillis(), receipt.recipientKey)) {
+                            receipt.occurredAt ?: System.currentTimeMillis(), receipt.recipientKey, receipt.merchantName)) {
                             ReceiptSaveResult.SAVED -> {
                                 if (source == PaymentSource.BCP) BcpMailAlerts.cancel(getApplication(), operation)
                                 ReceiptReview.ChooseCategory(receipt.fingerprint,
-                                    "Pago con ${source.account} · ${Money.format(cents)}", suggestion = learned)
+                                    "${receipt.merchantName ?: "Pago con ${source.account}"} · ${Money.format(cents)}", suggestion = learned)
                             }
                             ReceiptSaveResult.DUPLICATE -> ReceiptReview.Duplicate
                             ReceiptSaveResult.INVALID -> ReceiptReview.Ready(receipt, suggestion = learned)
@@ -222,7 +222,7 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
                 val mail = current.mail
                 val result = if (mail != null) inbox.confirm(mail.id, cents, from, to, note, category)
                 else repository.saveBcpReceipt(current.receipt.fingerprint, cents, from, to, note.ifBlank {
-                    if (to != null) "Transferencia" else current.receipt.source?.let { "Pago con ${it.account}" } ?: "Pago"
+                    if (to != null) "Transferencia" else current.receipt.merchantName ?: current.receipt.source?.let { "Pago con ${it.account}" } ?: "Pago"
                 }, categoryId = category,
                     occurredAt = current.receipt.occurredAt ?: System.currentTimeMillis(), operationFingerprint = current.receipt.operationFingerprint,
                     recipientKey = current.receipt.recipientKey)
@@ -346,6 +346,7 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!transfer) review.receipt.merchantName?.let { Text("Comercio · $it") }
                     if (review.receipt.suggestedCents == null) {
                         Text(stringResource(R.string.bcp_escribe_el_importe_en_soles), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

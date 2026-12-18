@@ -8,7 +8,7 @@ import androidx.room.withTransaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [AccountEntity::class, CategoryEntity::class, TransactionEntity::class, FavoriteEntity::class, SettingsEntity::class, YapeSuggestion::class, BcpMailSuggestion::class, MonthlyBudgetEntity::class], version = 10, exportSchema = true)
+@Database(entities = [AccountEntity::class, CategoryEntity::class, TransactionEntity::class, FavoriteEntity::class, SettingsEntity::class, YapeSuggestion::class, BcpMailSuggestion::class, MonthlyBudgetEntity::class], version = 11, exportSchema = true)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun dao(): FinanceDao
     abstract fun yapeSuggestions(): YapeSuggestionDao
@@ -80,11 +80,16 @@ abstract class FinanceDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE yape_suggestions ADD COLUMN recipientKey TEXT")
             }
         }
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE yape_suggestions ADD COLUMN merchantName TEXT")
+            }
+        }
         @Volatile private var instance: FinanceDatabase? = null
         fun get(context: Context): FinanceDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, FinanceDatabase::class.java, "grafito_finances.db")
                 .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build().also { instance = it }
         }
     }

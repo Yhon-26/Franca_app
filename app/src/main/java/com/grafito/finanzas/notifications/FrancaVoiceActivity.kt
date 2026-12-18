@@ -169,7 +169,7 @@ class FrancaVoiceActivity : ComponentActivity() {
             Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Franca Voz", style = MaterialTheme.typography.titleMedium)
-                Text("${notice.label} · ${Money.format(notice.amountCents)}", style = MaterialTheme.typography.titleLarge)
+                Text("${notice.displayLabel} · ${Money.format(notice.amountCents)}", style = MaterialTheme.typography.titleLarge)
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
                     Icon(Icons.Outlined.Mic, null, Modifier.padding(16.dp).size(34.dp))
                 }

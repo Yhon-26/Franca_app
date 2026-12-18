@@ -39,7 +39,8 @@ internal data class SharedReceipt(
     val operationFingerprint: String? = null,
     val source: PaymentSource? = null,
     val occurredAt: Long? = null,
-    val recipientKey: String? = null
+    val recipientKey: String? = null,
+    val merchantName: String? = null
 )
 
 internal class SharedReceiptReader(private val context: Context) {
@@ -90,8 +91,9 @@ internal class SharedReceiptReader(private val context: Context) {
         if (ambiguousStatus.containsMatchIn(content)) return SharedReceipt(fingerprint, null)
         val yape = com.grafito.finanzas.model.YapeSentParser.read(content.lines(), sharedReceipt = true).payment
         if (yape != null && amount == yape.amountCents) {
+            val recipient = RecipientHistory.yapeRecipient(content.lines())
             return SharedReceipt(fingerprint, amount, yape.id, PaymentSource.YAPE, yape.occurredAt,
-                RecipientHistory.yape(content.lines()))
+                recipient?.key, recipient?.merchantName)
         }
         val bcp = BcpScreenParser.read(content.lines()).payment
         if (bcp != null && (amount == null || bcp.amountCents == amount)) {

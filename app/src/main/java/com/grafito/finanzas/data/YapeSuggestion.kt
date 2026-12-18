@@ -22,16 +22,17 @@ data class YapeSuggestion @Ignore constructor(
     val partyKey: String? = null,
     @ColumnInfo(defaultValue = "0") val ownTransfer: Boolean = false,
     val recipientKey: String? = null,
+    val merchantName: String? = null,
     @Ignore val counterpart: YapeSuggestion? = null,
     @Ignore val fromYape: Boolean = false
 ) {
     constructor(id: String, amountCents: Long, receivedAt: Long, pending: Boolean, outgoing: Boolean,
-                partyKey: String?, ownTransfer: Boolean, recipientKey: String?) :
-        this(id, amountCents, receivedAt, pending, outgoing, partyKey, ownTransfer, recipientKey, null, false)
+                partyKey: String?, ownTransfer: Boolean, recipientKey: String?, merchantName: String?) :
+        this(id, amountCents, receivedAt, pending, outgoing, partyKey, ownTransfer, recipientKey, merchantName, null, false)
 
     val suggestedTransfer: Boolean get() = counterpart != null || fromYape
     val route: String get() = if (outgoing) "Plin → Yape" else "Yape → Plin"
-    val displayLabel: String get() = if (suggestedTransfer) route else label
+    val displayLabel: String get() = if (suggestedTransfer) route else merchantName?.let { "$provider · $it" } ?: label
 
     // Legacy Yape events use bare hashes. Namespace Plin events in the same inbox.
     val provider: String get() = if (id.startsWith(PLIN_PREFIX)) "Plin" else "Yape"
@@ -79,7 +80,7 @@ interface YapeSuggestionDao {
     """)
     suspend fun reopen(id: String, amountCents: Long, receivedAt: Long, outgoing: Boolean): Int
 
-    @Query("UPDATE yape_suggestions SET pending = 0, amountCents = 0, ownTransfer = 0, partyKey = NULL, recipientKey = NULL")
+    @Query("UPDATE yape_suggestions SET pending = 0, amountCents = 0, ownTransfer = 0, partyKey = NULL, recipientKey = NULL, merchantName = NULL")
     suspend fun dismissAll()
 
     @Query("DELETE FROM yape_suggestions WHERE receivedAt < :cutoff")
@@ -174,7 +175,7 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
             toAccountId = otherAccountId?.let { if (candidate.outgoing) it else yapeAccountId },
             categoryId = categoryId,
             note = when (type) {
-                EntryType.INCOME, EntryType.EXPENSE -> concept?.trim()?.takeIf { it.length in 1..160 } ?: candidate.label
+                EntryType.INCOME, EntryType.EXPENSE -> concept?.trim()?.takeIf { it.length in 1..160 } ?: candidate.merchantName ?: candidate.label
                 else -> if (ownRoute) candidate.route
                     else if (candidate.outgoing) "Transferencia desde ${candidate.provider}" else "Transferencia a ${candidate.provider}"
             },

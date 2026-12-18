@@ -11,7 +11,7 @@ internal object PlinReceiptParser {
         RegexOption.IGNORE_CASE
     )
     private val sent = Regex(
-        """Plineaste +$AMOUNT(?: +a +$PERSON)?[.!]?""",
+        """Plineaste +$AMOUNT(?: +a +[\p{L}\p{M}\d*][\p{L}\p{M}\d* .’'…&+#°º–—-]*)?[.!]?""",
         RegexOption.IGNORE_CASE
     )
     private val unsuccessful = Regex("""\b(no|pendiente|rechazado|anulado|revertido|fallido)\b""", RegexOption.IGNORE_CASE)
