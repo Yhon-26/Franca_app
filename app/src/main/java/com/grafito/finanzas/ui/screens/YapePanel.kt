@@ -246,7 +246,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
 internal fun ReviewYape(
     id: String, payments: YapePaymentsViewModel, accounts: List<AccountEntity>, categories: List<CategoryEntity>,
     defaultAccountId: Long?, transactions: List<TransactionEntity>, loadError: Boolean = false,
-    onSaved: ((YapeConfirmation) -> Unit)? = null, fromYape: Boolean = false, onFinish: (String?) -> Unit
+    onSaved: ((YapeConfirmation) -> Unit)? = null, fromYape: Boolean = false, voiceTransfer: Boolean = false, onFinish: (String?) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val playSound = LocalFrancaSounds.current
@@ -277,7 +277,7 @@ internal fun ReviewYape(
                 state.notice.copy(fromYape = true) else state.notice
             val entryType = if (suggestion.outgoing) EntryType.EXPENSE else EntryType.INCOME
             YapeForm(suggestion, accounts, categories.filter { it.type == entryType }, defaultAccountId, transactions,
-                state.busy, state.error, onClose = ::close, onDiscard = { payments.discard(id) },
+                state.busy, state.error, voiceTransfer = voiceTransfer, onClose = ::close, onDiscard = { payments.discard(id) },
                 onConfirm = { account, amount, category, other -> payments.confirm(id, account, amount, category, other) })
         } else {
             AlertDialog(
@@ -311,7 +311,7 @@ internal fun ReviewYape(
 internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, categories: List<CategoryEntity>,
                            defaultAccountId: Long?, transactions: List<TransactionEntity>,
                            busy: Boolean, error: String?, onClose: () -> Unit, onDiscard: () -> Unit,
-                           onConfirm: (Long, Long, Long?, Long?) -> Unit) {
+                           voiceTransfer: Boolean = false, onConfirm: (Long, Long, Long?, Long?) -> Unit) {
     var amount by rememberSaveable(candidate.id) {
         mutableStateOf("${candidate.amountCents / 100}.${(candidate.amountCents % 100).toString().padStart(2, '0')}")
     }
@@ -327,9 +327,13 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
         mutableStateOf(destination)
     }
     var categoryId by rememberSaveable(candidate.id) { mutableStateOf<Long?>(null) }
-    var transfer by rememberSaveable(candidate.id) { mutableStateOf(candidate.suggestedTransfer) }
+    var transfer by rememberSaveable(candidate.id) { mutableStateOf(candidate.suggestedTransfer || voiceTransfer) }
     var otherAccountId by rememberSaveable(candidate.id) {
-        mutableStateOf(if (candidate.provider == "Plin") VoiceCategory.account("Yape", accounts)?.id else null)
+        mutableStateOf(when {
+            candidate.provider == "Plin" -> VoiceCategory.account("Yape", accounts)?.id
+            voiceTransfer -> VoiceCategory.account("Plin", accounts)?.id
+            else -> null
+        })
     }
     var accountPicker by rememberSaveable(candidate.id) { mutableStateOf<PaymentAccountField?>(null) }
     var showCategories by rememberSaveable(candidate.id) { mutableStateOf(false) }

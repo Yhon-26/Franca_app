@@ -91,7 +91,7 @@ internal interface YapeReviewRepository {
     suspend fun expireOld()
     suspend fun discard(id: String): Int
     suspend fun confirmForReview(id: String, yapeAccountId: Long, amountCents: Long,
-                                 categoryId: Long?, otherAccountId: Long?, partnerId: String? = null): YapeConfirmation?
+                                 categoryId: Long?, otherAccountId: Long?, partnerId: String? = null, concept: String? = null): YapeConfirmation?
     suspend fun undoConfirmation(confirmation: YapeConfirmation): Boolean
 }
 
@@ -121,7 +121,7 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
         confirmForReview(id, yapeAccountId, amountCents, categoryId, otherAccountId) != null
 
     override suspend fun confirmForReview(id: String, yapeAccountId: Long, amountCents: Long, categoryId: Long?,
-                                         otherAccountId: Long?, partnerId: String?): YapeConfirmation? = database.withTransaction {
+                                         otherAccountId: Long?, partnerId: String?, concept: String?): YapeConfirmation? = database.withTransaction {
         if (amountCents !in 1..com.grafito.finanzas.model.Money.MAX_CENTS) return@withTransaction null
         val candidate = findPending(id)?.takeIf { it.id == id } ?: return@withTransaction null
         val partner = candidate.counterpart.takeIf { otherAccountId != null }
@@ -155,7 +155,7 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
             toAccountId = otherAccountId?.let { if (candidate.outgoing) it else yapeAccountId },
             categoryId = categoryId,
             note = when (type) {
-                EntryType.INCOME, EntryType.EXPENSE -> candidate.label
+                EntryType.INCOME, EntryType.EXPENSE -> concept?.trim()?.takeIf { it.length in 1..160 } ?: candidate.label
                 else -> if (ownRoute) candidate.route
                     else if (candidate.outgoing) "Transferencia desde ${candidate.provider}" else "Transferencia a ${candidate.provider}"
             },

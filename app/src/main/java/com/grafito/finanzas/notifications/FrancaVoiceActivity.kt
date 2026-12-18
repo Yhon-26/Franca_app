@@ -29,6 +29,7 @@ import com.grafito.finanzas.model.FinanceState
 import com.grafito.finanzas.model.FinanceViewModel
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.model.VoiceCategory
+import com.grafito.finanzas.model.VoiceIntent
 import com.grafito.finanzas.model.YapePaymentsViewModel
 import com.grafito.finanzas.model.YapeReviewState
 import com.grafito.finanzas.ui.components.FrancaProtectedContent
@@ -108,6 +109,7 @@ class FrancaVoiceActivity : ComponentActivity() {
         var attempt by remember { mutableIntStateOf(0) }
         var listening by remember { mutableStateOf(false) }
         var failure by remember { mutableStateOf<String?>(null) }
+        var transcript by remember { mutableStateOf<String?>(null) }
         val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             allowed = granted
             if (!granted) failure = "Permite el uso del micrófono para dictar."
@@ -137,16 +139,25 @@ class FrancaVoiceActivity : ComponentActivity() {
                 Dictation(error = SpeechRecognizer.ERROR_CLIENT)
             }
             listening = false
-            val category = VoiceCategory.match(result.phrase.orEmpty(), notice.outgoing, data.categories)
-            if (category != null) {
-                payments.confirm(notice.id, account.id, notice.amountCents, category.id, null)
-            } else {
-                val type = if (notice.outgoing) "gasto" else "ingreso"
-                failure = when (result.error) {
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Revisa tu conexión e inténtalo otra vez."
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permite el uso del micrófono para dictar."
-                    SpeechRecognizer.ERROR_CLIENT -> "El dictado no está disponible."
-                    else -> "No reconocí la categoría de $type."
+            transcript = result.phrase
+            when (val heard = VoiceCategory.interpret(result.phrase.orEmpty(), notice.outgoing, data.categories)) {
+                is VoiceIntent.Record -> payments.confirm(notice.id, account.id, notice.amountCents,
+                    heard.category.id, null, heard.concept)
+                VoiceIntent.Cancel -> finish()
+                VoiceIntent.Transfer -> {
+                    startActivity(Intent(this@FrancaVoiceActivity, YapeReviewActivity::class.java)
+                        .setData(intent.data).putExtra("voiceTransfer", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    finish()
+                }
+                VoiceIntent.Ambiguous -> failure = "Dime solo una categoría para este movimiento."
+                VoiceIntent.Unknown -> {
+                    val type = if (notice.outgoing) "gasto" else "ingreso"
+                    failure = when (result.error) {
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Revisa tu conexión e inténtalo otra vez."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permite el uso del micrófono para dictar."
+                        SpeechRecognizer.ERROR_CLIENT -> "El dictado no está disponible."
+                        else -> "No reconocí la categoría de $type."
+                    }
                 }
             }
         }
@@ -161,12 +172,16 @@ class FrancaVoiceActivity : ComponentActivity() {
                 val prompt = when {
                     state.busy -> "Guardando…"
                     error != null -> error
-                    listening -> if (notice.outgoing) "Di la categoría del gasto" else "Di la categoría del ingreso"
+                    listening -> if (notice.outgoing) "¿En qué gastaste?" else "¿Por qué recibiste este pago?"
                     else -> "Preparando el micrófono…"
                 }
                 Text(prompt, textAlign = TextAlign.Center)
                 if (error != null && account != null && state.error == null) {
+                    transcript?.takeIf { it.isNotBlank() }?.let {
+                        Text("«$it»", style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                    }
                     Button(onClick = {
+                        transcript = null
                         failure = null
                         asked = false
                         attempt++

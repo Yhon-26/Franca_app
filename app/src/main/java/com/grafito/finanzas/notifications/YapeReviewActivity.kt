@@ -48,7 +48,8 @@ class YapeReviewActivity : ComponentActivity() {
                         val loadError by vm.loadError.collectAsStateWithLifecycle()
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                             if (loadError || data.isLoaded) {
-                                ReviewYape(id, yape, data.accounts, data.categories, data.defaultAccountId, data.transactions, loadError = loadError, fromYape = intent.getBooleanExtra("fromYape", false)) { message ->
+                                ReviewYape(id, yape, data.accounts, data.categories, data.defaultAccountId, data.transactions, loadError = loadError, fromYape = intent.getBooleanExtra("fromYape", false),
+                                    voiceTransfer = intent.getBooleanExtra("voiceTransfer", false)) { message ->
                                     if (message == null) finish() else result = message
                                 }
                             } else {

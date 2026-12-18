@@ -102,9 +102,9 @@ internal class YapePaymentsViewModel(
 
     fun consumeResult(result: ActiveYapeReview): Boolean = activeReview.compareAndSet(result, null)
 
-    fun confirm(id: String, account: Long, amount: Long, category: Long?, other: Long?) = complete(id) {
+    fun confirm(id: String, account: Long, amount: Long, category: Long?, other: Long?, concept: String? = null) = complete(id) {
         val partnerId = it.counterpart?.id.takeIf { other != null }
-        repository.confirmForReview(it.id, account, amount, category, other, partnerId)?.let { saved ->
+        repository.confirmForReview(it.id, account, amount, category, other, partnerId, concept)?.let { saved ->
             YapeReviewState.Saved(saved)
         }
     }

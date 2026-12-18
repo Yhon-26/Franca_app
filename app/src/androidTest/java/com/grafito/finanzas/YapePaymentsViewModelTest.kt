@@ -116,7 +116,7 @@ class YapePaymentsViewModelTest {
         override suspend fun discard(id: String): Int = error("Discard must not run during confirmation")
 
         override suspend fun confirmForReview(id: String, yapeAccountId: Long, amountCents: Long,
-                                              categoryId: Long?, otherAccountId: Long?, partnerId: String?): YapeConfirmation? {
+                                              categoryId: Long?, otherAccountId: Long?, partnerId: String?, concept: String?): YapeConfirmation? {
             confirmCalls++
             return confirmResult.await()
         }
