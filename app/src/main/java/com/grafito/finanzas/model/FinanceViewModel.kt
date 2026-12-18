@@ -35,6 +35,7 @@ private data class LedgerOverview(
 
 class FinanceViewModel(application: Application) : AndroidViewModel(application) {
     private val database = FinanceDatabase.get(application)
+    internal val budgets = database.budgets
     private val dao = database.dao()
     private val preferences = UserPreferences(application)
     private val repository = database.repository

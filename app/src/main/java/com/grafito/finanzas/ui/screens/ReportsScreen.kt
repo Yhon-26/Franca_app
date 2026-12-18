@@ -46,6 +46,7 @@ import com.grafito.finanzas.data.FinanceDatabase
 import com.grafito.finanzas.model.FinanceMath
 import com.grafito.finanzas.model.FinanceState
 import com.grafito.finanzas.model.Money
+import com.grafito.finanzas.model.SmartBudget
 import com.grafito.finanzas.model.MonthlyReport
 import com.grafito.finanzas.model.MonthlyTotals
 import com.grafito.finanzas.model.ReportExpenseSelection
@@ -83,6 +84,7 @@ internal fun ReportsScreen(
     modifier: Modifier = Modifier,
     highlightedEntryId: Long? = null,
     navigationCache: ScreenResultCache<ReportRequest, ReportOverview>? = null,
+    budget: SmartBudget? = null,
     onSelect: (TransactionEntity) -> Unit
 ) {
     val zone = ZoneId.systemDefault()
@@ -152,6 +154,19 @@ internal fun ReportsScreen(
             item(key = "summary") {
                 MonthlyBalance(report.totals, Modifier.padding(top = 14.dp))
             }
+            val insights = budget?.takeIf { it.month == month && month == currentMonth }
+            val prominent = insights != null && (insights.alerts.isNotEmpty() || insights.suggested != null || insights.level > 0)
+            if (prominent && insights != null) {
+                item(key = "smart-budget") {
+                    MonthlyBudget(month, report.totals.expenses, Modifier.padding(top = 14.dp), insights)
+                }
+                items(insights.alerts, key = { "alert-${it.category}" }) { alert ->
+                    CategoryWarning(alert) {
+                        categoryId = alert.category
+                        showMovements = true
+                    }
+                }
+            }
             item(key = "categories-heading") {
                 Column(Modifier.padding(top = 26.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -181,7 +196,9 @@ internal fun ReportsScreen(
                 HorizontalDivider(Modifier.padding(start = 50.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
             item(key = "trend") { SpendingTrendCard(trend, Modifier.padding(top = 22.dp)) }
-            item(key = "budget") { MonthlyBudget(month, report.totals.expenses, Modifier.padding(top = 18.dp)) }
+            if (!prominent) item(key = "budget") {
+                MonthlyBudget(month, report.totals.expenses, Modifier.padding(top = 18.dp), insights)
+            }
         }
     }
 
@@ -433,7 +450,7 @@ private fun SpendingTrendCard(trend: SpendingTrend, modifier: Modifier) {
 }
 
 @Composable
-private fun MonthlyBudget(month: YearMonth, expenses: Long, modifier: Modifier) {
+private fun MonthlyBudget(month: YearMonth, expenses: Long, modifier: Modifier, insights: SmartBudget?) {
     val context = LocalContext.current.applicationContext
     val db = remember(context) { FinanceDatabase.get(context) }
     val flow = remember(db, month) { db.dao().monthlyBudget(month.toString()) }
@@ -466,6 +483,11 @@ private fun MonthlyBudget(month: YearMonth, expenses: Long, modifier: Modifier) 
             Text(stringResource(R.string.reports_presupuesto_del_mes), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             val limit = budget
             if (limit != null) {
+                TextButton(onClick = {
+                    amount = java.math.BigDecimal.valueOf(limit, 2).toPlainString()
+                    failed = false
+                    editing = true
+                }) { Text(stringResource(R.string.budget_edit)) }
                 val remaining = limit - expenses
                 Text(stringResource(R.string.budget_usage, Money.format(expenses), Money.format(limit)))
                 LinearProgressIndicator(
@@ -476,11 +498,35 @@ private fun MonthlyBudget(month: YearMonth, expenses: Long, modifier: Modifier) 
                 Text(if (remaining < 0) stringResource(R.string.budget_over, Money.format(-remaining)) else stringResource(R.string.budget_available, Money.format(remaining)),
                     color = if (remaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            TextButton(onClick = {
-                amount = limit?.let { java.math.BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty()
-                failed = false
-                editing = true
-            }) { Text(if (limit == null) stringResource(R.string.budget_define) else stringResource(R.string.budget_edit)) }
+            if (insights != null && insights.limit == limit) {
+                val suggested = insights.suggested
+                if (limit == null && suggested != null) {
+                    Text("Promedio de ${insights.historyMonths} meses anteriores · ${Money.format(suggested)}",
+                        style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = {
+                        amount = java.math.BigDecimal.valueOf(suggested, 2).toPlainString()
+                        failed = false
+                        editing = true
+                    }) { Text("Usar promedio") }
+                } else if (limit != null) {
+                    val forecast = insights.forecast
+                    if (expenses < limit) {
+                        Text("Desde hoy · ${Money.format(insights.daily ?: 0)} al día",
+                            style = MaterialTheme.typography.bodyMedium)
+                        if (forecast != null && forecast > limit) {
+                            Text("A este ritmo cerrarías el mes en ${Money.format(forecast)}, ${Money.format(forecast - limit)} por encima del límite.",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+            if (limit == null) {
+                TextButton(onClick = {
+                    amount = ""
+                    failed = false
+                    editing = true
+                }) { Text(stringResource(R.string.budget_define)) }
+            }
         }
     }
     if (editing) {

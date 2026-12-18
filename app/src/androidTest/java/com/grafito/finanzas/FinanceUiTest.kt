@@ -1,5 +1,8 @@
 package com.grafito.finanzas
 
+import android.app.Notification
+import android.app.NotificationManager
+import com.grafito.finanzas.notifications.BudgetMonitor
 import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation.ActivityResult
@@ -652,6 +655,87 @@ class FinanceUiTest {
         compose.onNodeWithText("Fecha").assertIsNotSelected()
         compose.onNodeWithText("Cuenta").assertIsNotSelected()
         compose.onNodeWithText("Todos").assertIsSelected()
+    }
+
+    private fun prepareBudgetAlerts(): NotificationManager {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        check(app.packageName.endsWith(".validation"))
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                app.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        app.getSharedPreferences("budget_alerts", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        return app.getSystemService(NotificationManager::class.java).also { it.cancel(BudgetMonitor.ID) }
+    }
+
+    private fun NotificationManager.budgetNotice() = activeNotifications.firstOrNull { it.id == BudgetMonitor.ID }?.notification
+
+    @Test fun smartCategoryOpensMatchingMovementsAndRespectsCorrections() {
+        val manager = prepareBudgetAlerts()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val zone = ZoneId.systemDefault()
+        val month = YearMonth.now(zone)
+        fun date(ago: Long) = month.minusMonths(ago).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val current = TransactionEntity(4, EntryType.EXPENSE, 14_000, 1, categoryId = 1, note = "Taxi al trabajo", occurredAt = date(0))
+        runBlocking {
+            val initial = repository.snapshot()
+            repository.restore(initial.copy(transactions = listOf(
+                current.copy(id = 1, amountCents = 8_000, occurredAt = date(3)),
+                current.copy(id = 2, amountCents = 10_000, occurredAt = date(2)),
+                current.copy(id = 3, amountCents = 12_000, occurredAt = date(1)), current,
+                TransactionEntity(5, EntryType.INCOME, 90000, 2, categoryId = 2, occurredAt = date(0)),
+                TransactionEntity(6, EntryType.TRANSFER, 50000, 2, toAccountId = 1, occurredAt = date(0))
+            )))
+        }
+        val home = compose.onNodeWithText("Transporte · S/ 40.00 más de lo habitual")
+        compose.waitUntil(15_000) { home.isDisplayed() && manager.budgetNotice() != null }
+        val notice = requireNotNull(manager.budgetNotice())
+        assertTrue(notice.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("S/ 40.00"))
+        assertFalse(notice.publicVersion.extras.toString().contains("Transporte"))
+        capturePreview(app, "presupuesto-inicio.png")
+        notice.contentIntent.send()
+        val detail = compose.onNodeWithText("Transporte · S/ 40.00 más")
+        compose.waitUntil(12_000) { detail.isDisplayed() }
+        compose.onNodeWithText("Promedio de 3 meses anteriores · S/ 100.00").assertIsDisplayed()
+        capturePreview(app, "presupuesto-detalle.png")
+        compose.onNodeWithText("Usar promedio").performClick()
+        compose.onNodeWithText("100.00").assertExists()
+        compose.onNodeWithText("Cancelar").performClick()
+        assertTrue(runBlocking { repository.snapshot().budgets.isEmpty() })
+        detail.performClick()
+        compose.waitUntil(10_000) { compose.onNodeWithText("Taxi al trabajo").isDisplayed() }
+        compose.onNodeWithText("Transporte · ${reportMonthLabel(month)}").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Volver a Reportes").performClick()
+        runBlocking { repository.addEntry(EntryType.EXPENSE, 9500, 1, 1, "Taxi", existing = current) }
+        compose.waitUntil(10_000) { manager.budgetNotice() == null && !detail.isDisplayed() }
+    }
+
+    @Test fun budgetThresholdsAreNotRepeatedAndUndoClearsTheNotice() {
+        val manager = prepareBudgetAlerts()
+        val month = YearMonth.now()
+        val expense = runBlocking {
+            repository.setMonthlyBudget(month, 10000)
+            requireNotNull(repository.addEntry(EntryType.EXPENSE, 8000, 1, 1, "Pasajes"))
+        }
+        fun message() = manager.budgetNotice()?.extras?.getCharSequence(Notification.EXTRA_TEXT).toString()
+        compose.waitUntil(12_000) { message().contains("80 %") }
+        assertTrue(message().contains("S/ 20.00"))
+        val home = compose.onNodeWithText("Quedan S/ 20.00 para el mes")
+        home.performClick()
+        compose.waitUntil(10_000) { compose.onNodeWithText("Desde hoy ·", substring = true).isDisplayed() }
+        manager.cancel(BudgetMonitor.ID)
+        runBlocking {
+            repository.addEntry(EntryType.EXPENSE, 8500, 1, 1, "Pasajes", existing = expense)
+            kotlinx.coroutines.delay(2200)
+        }
+        assertNull(manager.budgetNotice())
+        runBlocking { repository.addEntry(EntryType.EXPENSE, 10000, 1, 1, "Pasajes", existing = expense) }
+        compose.waitUntil(10_000) { message().contains("Alcanzaste") }
+        val edited = runBlocking { requireNotNull(repository.addEntry(EntryType.EXPENSE, 11300, 1, 1, "Pasajes", existing = expense)) }
+        compose.waitUntil(10_000) { message().contains("S/ 13.00") }
+        runBlocking { repository.deleteEntry(edited) }
+        compose.waitUntil(10_000) { manager.budgetNotice() == null }
+        assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
     }
 
     @Test fun reportsSaveMonthlyBudgetAndKeepItInTheEncryptedExport() {

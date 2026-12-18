@@ -66,6 +66,7 @@ import java.util.Locale
 internal fun HomeScreen(
     data: FinanceState,
     pendingYape: PendingYapeState,
+    budget: SmartBudget?, onBudget: () -> Unit,
     highlightedEntryId: Long?,
     modifier: Modifier = Modifier,
     showYapeInbox: Boolean,
@@ -111,6 +112,7 @@ internal fun HomeScreen(
     ) {
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BalanceCard(data.accounts, data.balances, incomes, expenses, onOpenAccounts)
+            if (budget != null && budget.month == month) BudgetWarning(budget, onBudget)
             SectionTitle(stringResource(R.string.home_avisos_de_pagos))
             val notices = (pendingYape as? PendingYapeState.Available)?.notices.orEmpty()
             notices.firstOrNull()?.let { latest ->

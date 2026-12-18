@@ -14,6 +14,7 @@ abstract class FinanceDatabase : RoomDatabase() {
     abstract fun yapeSuggestions(): YapeSuggestionDao
     abstract fun bcpMailSuggestions(): BcpMailDao
 
+    internal val budgets by lazy { com.grafito.finanzas.notifications.BudgetMonitor(dao()) }
     internal val repository by lazy { FinanceRepository(this) }
 
     /** Sin datos ficticios: solo la cuenta Efectivo con saldo 0 y categorías. */
@@ -90,7 +91,7 @@ abstract class FinanceDatabase : RoomDatabase() {
             instance ?: Room.databaseBuilder(context.applicationContext, FinanceDatabase::class.java, "grafito_finances.db")
                 .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
-                .build().also { instance = it }
+                .build().also { it.budgets.start(context.applicationContext); instance = it }
         }
     }
 }

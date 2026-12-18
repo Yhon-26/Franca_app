@@ -6,6 +6,8 @@ import com.grafito.finanzas.ui.screens.SettingsPage
 import com.grafito.finanzas.ui.components.FrancaBrand
 import android.animation.ValueAnimator
 import android.os.Bundle
+import android.content.Intent
+import com.grafito.finanzas.notifications.BudgetMonitor
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -58,6 +60,13 @@ import androidx.lifecycle.lifecycleScope
 private enum class Tab { HOME, HISTORY, ACCOUNTS, REPORTS, SETTINGS }
 
 class MainActivity : ComponentActivity() {
+    private var openBudget by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == BudgetMonitor.OPEN) openBudget = true
+    }
+
     override fun onResume() {
         super.onResume()
         YapeNotificationListener.requestConnection(this)
@@ -65,6 +74,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) openBudget = intent.action == BudgetMonitor.OPEN
         lifecycleScope.launch {
             UserPreferences(applicationContext).yapeCapture.map { it.enabledSince > 0 }
                 .distinctUntilChanged().catch { if (it !is java.io.IOException) throw it }
@@ -85,7 +95,7 @@ class MainActivity : ComponentActivity() {
                                 Modifier.clearAndSetSemantics { hideFromAccessibility() }
                             } else Modifier
                             Box(Modifier.fillMaxSize().then(screenSemantics)) {
-                                MainApp(vm, yape, introVisible = showIntro)
+                                MainApp(vm, yape, showIntro, openBudget) { openBudget = false }
                             }
                             if (showIntro) {
                                 SideEffect { introStarted = true }
@@ -100,7 +110,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisible: Boolean) {
+private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisible: Boolean,
+                    budgetRequested: Boolean, consumed: () -> Unit) {
+    val budget by vm.budgets.state.collectAsStateWithLifecycle()
+    androidx.lifecycle.compose.LifecycleResumeEffect(vm) {
+        vm.budgets.refreshDate()
+        onPauseOrDispose { }
+    }
     val data by vm.state.collectAsStateWithLifecycle()
     val pendingYape by yape.pending.collectAsStateWithLifecycle()
     val openQuickOnLaunch by vm.openQuickOnLaunch.collectAsStateWithLifecycle()
@@ -141,6 +157,18 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     val haptic = LocalHapticFeedback.current
     val playSound = LocalFrancaSounds.current
     var checkedLaunch by rememberSaveable { mutableStateOf(false) }
+    var budgetVisit by rememberSaveable { mutableIntStateOf(0) }
+    fun openReportBudget() {
+        checkedLaunch = true
+        budgetVisit++
+        currentTab = Tab.REPORTS
+    }
+    LaunchedEffect(budgetRequested) {
+        if (budgetRequested) {
+            openReportBudget()
+            consumed()
+        }
+    }
     val isHome = currentTab == Tab.HOME
     LaunchedEffect(vm) { vm.errors.collect { notice = MovementNotice(it, error = true) } }
     val generation by vm.dataGeneration.collectAsStateWithLifecycle()
@@ -165,7 +193,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     LaunchedEffect(data.isLoaded, data.accounts.size, openQuickOnLaunch, introVisible) {
         if (!introVisible && data.isLoaded && data.accounts.isNotEmpty() && openQuickOnLaunch != null && !checkedLaunch) {
             checkedLaunch = true
-            if (openQuickOnLaunch == true) showQuick = true
+            if (openQuickOnLaunch == true && !budgetRequested) showQuick = true
         }
     }
 
@@ -278,6 +306,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                 HomeScreen(
                                     data = data,
                                     pendingYape = pendingYape,
+                                    budget = budget, onBudget = ::openReportBudget,
                                     highlightedEntryId = highlightedEntryId,
                                     modifier = page,
                                     showYapeInbox = showYapeInbox,
@@ -316,8 +345,10 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                     }
                                 }
                             )
-                            Tab.REPORTS -> ReportsScreen(data, page, highlightedEntryId = highlightedEntryId,
-                                navigationCache = reportCache, onSelect = { openEdit(it) })
+                            Tab.REPORTS -> key(budgetVisit) {
+                                ReportsScreen(data, page, highlightedEntryId = highlightedEntryId,
+                                    navigationCache = reportCache, budget = budget, onSelect = { openEdit(it) })
+                            }
                             Tab.SETTINGS -> SettingsScreen(
                                 data = data,
                                 openQuickOnLaunch = openQuickOnLaunch ?: true,
