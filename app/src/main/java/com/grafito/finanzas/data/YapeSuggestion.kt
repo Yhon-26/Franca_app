@@ -4,6 +4,8 @@ import androidx.room.Dao
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Insert
+import androidx.room.Ignore
+import kotlinx.coroutines.flow.map
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
@@ -11,13 +13,25 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "yape_suggestions")
-data class YapeSuggestion(
+data class YapeSuggestion @Ignore constructor(
     @PrimaryKey val id: String,
     val amountCents: Long,
     val receivedAt: Long,
     val pending: Boolean = true,
-    @ColumnInfo(defaultValue = "0") val outgoing: Boolean = false
+    @ColumnInfo(defaultValue = "0") val outgoing: Boolean = false,
+    val partyKey: String? = null,
+    @ColumnInfo(defaultValue = "0") val ownTransfer: Boolean = false,
+    @Ignore val counterpart: YapeSuggestion? = null,
+    @Ignore val fromYape: Boolean = false
 ) {
+    constructor(id: String, amountCents: Long, receivedAt: Long, pending: Boolean, outgoing: Boolean,
+                partyKey: String?, ownTransfer: Boolean) :
+        this(id, amountCents, receivedAt, pending, outgoing, partyKey, ownTransfer, null, false)
+
+    val suggestedTransfer: Boolean get() = counterpart != null || fromYape
+    val route: String get() = if (outgoing) "Plin → Yape" else "Yape → Plin"
+    val displayLabel: String get() = if (suggestedTransfer) route else label
+
     // Legacy Yape events use bare hashes. Namespace Plin events in the same inbox.
     val provider: String get() = if (id.startsWith(PLIN_PREFIX)) "Plin" else "Yape"
     val label: String get() = if (outgoing) "$provider enviado" else "$provider recibido"
@@ -27,7 +41,7 @@ data class YapeSuggestion(
     }
 }
 
-internal data class YapeConfirmation(val suggestion: YapeSuggestion, val transaction: TransactionEntity)
+internal data class YapeConfirmation(val suggestion: YapeSuggestion, val transaction: TransactionEntity, val counterpart: YapeSuggestion? = null)
 
 @Dao
 interface YapeSuggestionDao {
@@ -37,6 +51,21 @@ interface YapeSuggestionDao {
     @Query("SELECT * FROM yape_suggestions WHERE id = :id AND pending = 1")
     suspend fun findPending(id: String): YapeSuggestion?
 
+    @Query("SELECT * FROM yape_suggestions WHERE pending = 1 OR ownTransfer = 1 ORDER BY receivedAt DESC, id")
+    fun observedPayments(): Flow<List<YapeSuggestion>>
+
+    @Query("SELECT * FROM yape_suggestions WHERE pending = 1 OR ownTransfer = 1 ORDER BY receivedAt DESC, id")
+    suspend fun payments(): List<YapeSuggestion>
+
+    @Query("SELECT COUNT(*) FROM yape_suggestions WHERE id IN (:ids) AND pending = 0 AND amountCents = 0")
+    suspend fun closedCount(ids: List<String>): Int
+
+    @Query("UPDATE yape_suggestions SET partyKey = :key WHERE id = :id AND pending = 1 AND partyKey IS NULL")
+    suspend fun identify(id: String, key: String): Int
+
+    @Query("UPDATE yape_suggestions SET ownTransfer = 1 WHERE id = :id")
+    suspend fun rememberTransfer(id: String)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(suggestion: YapeSuggestion): Long
 
@@ -44,12 +73,12 @@ interface YapeSuggestionDao {
     suspend fun dismiss(id: String): Int
 
     @Query("""
-        UPDATE yape_suggestions SET pending = 1, amountCents = :amountCents
+        UPDATE yape_suggestions SET pending = 1, ownTransfer = 0, amountCents = :amountCents
         WHERE id = :id AND pending = 0 AND amountCents = 0 AND receivedAt = :receivedAt AND outgoing = :outgoing
     """)
     suspend fun reopen(id: String, amountCents: Long, receivedAt: Long, outgoing: Boolean): Int
 
-    @Query("UPDATE yape_suggestions SET pending = 0, amountCents = 0 WHERE pending = 1")
+    @Query("UPDATE yape_suggestions SET pending = 0, amountCents = 0, ownTransfer = 0, partyKey = NULL")
     suspend fun dismissAll()
 
     @Query("DELETE FROM yape_suggestions WHERE receivedAt < :cutoff")
@@ -62,21 +91,25 @@ internal interface YapeReviewRepository {
     suspend fun expireOld()
     suspend fun discard(id: String): Int
     suspend fun confirmForReview(id: String, yapeAccountId: Long, amountCents: Long,
-                                 categoryId: Long?, otherAccountId: Long?): YapeConfirmation?
+                                 categoryId: Long?, otherAccountId: Long?, partnerId: String? = null): YapeConfirmation?
     suspend fun undoConfirmation(confirmation: YapeConfirmation): Boolean
 }
 
 internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepository {
     private val suggestions = database.yapeSuggestions()
-    override val pending = suggestions.pending()
-    override suspend fun findPending(id: String) = suggestions.findPending(id)
+    override val pending = suggestions.observedPayments().map { OwnTransfers.group(it).take(20) }
+    override suspend fun findPending(id: String) = grouped().firstOrNull { it.id == id || it.counterpart?.id == id }
+
+    suspend fun grouped() = OwnTransfers.group(suggestions.payments())
 
     suspend fun record(suggestion: YapeSuggestion): Boolean = database.withTransaction {
         val cutoff = System.currentTimeMillis() - RETENTION_MILLIS
         suggestions.prune(cutoff)
-        suggestion.receivedAt >= cutoff &&
-            (!suggestion.outgoing || !database.dao().hasReceipt(suggestion.id.removePrefix(YapeSuggestion.PLIN_PREFIX))) &&
-            suggestions.insert(suggestion) != -1L
+        if (suggestion.receivedAt < cutoff || (suggestion.outgoing &&
+                database.dao().hasReceipt(suggestion.id.removePrefix(YapeSuggestion.PLIN_PREFIX)))) return@withTransaction false
+        val inserted = suggestions.insert(suggestion) != -1L
+        // Upgrade pending notices created before the transfer matcher was installed.
+        inserted || (suggestion.partyKey != null && suggestions.identify(suggestion.id, suggestion.partyKey) == 1)
     }
 
     override suspend fun discard(id: String) = suggestions.dismiss(id)
@@ -88,9 +121,13 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
         confirmForReview(id, yapeAccountId, amountCents, categoryId, otherAccountId) != null
 
     override suspend fun confirmForReview(id: String, yapeAccountId: Long, amountCents: Long, categoryId: Long?,
-                                         otherAccountId: Long?): YapeConfirmation? = database.withTransaction {
+                                         otherAccountId: Long?, partnerId: String?): YapeConfirmation? = database.withTransaction {
         if (amountCents !in 1..com.grafito.finanzas.model.Money.MAX_CENTS) return@withTransaction null
-        val candidate = suggestions.findPending(id) ?: return@withTransaction null
+        val candidate = findPending(id)?.takeIf { it.id == id } ?: return@withTransaction null
+        val partner = candidate.counterpart.takeIf { otherAccountId != null }
+        if (partner?.id != partnerId || (partner != null && amountCents != candidate.amountCents)) {
+            return@withTransaction null
+        }
         val dao = database.dao()
         val accounts = dao.allAccounts()
         if (accounts.none { it.id == yapeAccountId }) return@withTransaction null
@@ -107,6 +144,10 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
             return@withTransaction null
         }
         if (suggestions.dismiss(id) != 1) return@withTransaction null
+        if (partner != null) check(suggestions.dismiss(partner.id) == 1)
+        val ownRoute = type == EntryType.TRANSFER && candidate.provider == "Plin" &&
+            accounts.any { it.id == otherAccountId && it.name.trim().equals("Yape", ignoreCase = true) }
+        if (ownRoute && candidate.partyKey != null) suggestions.rememberTransfer(id)
         val entry = TransactionEntity(
             type = type,
             amountCents = amountCents,
@@ -115,12 +156,13 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
             categoryId = categoryId,
             note = when (type) {
                 EntryType.INCOME, EntryType.EXPENSE -> candidate.label
-                else -> if (candidate.outgoing) "Transferencia desde ${candidate.provider}" else "Transferencia a ${candidate.provider}"
+                else -> if (ownRoute) candidate.route
+                    else if (candidate.outgoing) "Transferencia desde ${candidate.provider}" else "Transferencia a ${candidate.provider}"
             },
             occurredAt = candidate.receivedAt,
             receiptFingerprint = id.removePrefix(YapeSuggestion.PLIN_PREFIX).takeIf { candidate.outgoing }
         )
-        YapeConfirmation(candidate, entry.copy(id = dao.insertTransaction(entry)))
+        YapeConfirmation(candidate, entry.copy(id = dao.insertTransaction(entry)), partner)
     }
 
     override suspend fun undoConfirmation(confirmation: YapeConfirmation): Boolean = database.withTransaction {
@@ -128,8 +170,10 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
         val original = confirmation.suggestion
         val dao = database.dao()
         if (dao.transaction(entry.id) != entry) return@withTransaction false
-        if (suggestions.reopen(original.id, original.amountCents, original.receivedAt, original.outgoing) != 1) {
-            return@withTransaction false
+        val notices = listOfNotNull(original, confirmation.counterpart)
+        if (suggestions.closedCount(notices.map { it.id }) != notices.size) return@withTransaction false
+        for (notice in notices) {
+            check(suggestions.reopen(notice.id, notice.amountCents, notice.receivedAt, notice.outgoing) == 1)
         }
         dao.deleteTransaction(entry)
         true

@@ -82,7 +82,13 @@ class FrancaVoiceActivity : ComponentActivity() {
                                 MovementFeedbackHost(remember { MovementNotice("Este pago ya se revisó") }, onDismiss = ::finish)
                             state is YapeReviewState.Ready && data.isLoaded -> {
                                 BackHandler(enabled = state.busy) { }
-                                VoicePrompt(state, data, payments)
+                                if (state.notice.suggestedTransfer) {
+                                    LaunchedEffect(id) {
+                                        startActivity(Intent(this@FrancaVoiceActivity, YapeReviewActivity::class.java)
+                                            .setData(intent.data).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        finish()
+                                    }
+                                } else VoicePrompt(state, data, payments)
                             }
                             else -> CircularProgressIndicator()
                         }

@@ -45,6 +45,7 @@ internal data class ActiveYapeReview(val id: String, val state: YapeReviewState)
 
 internal class YapePaymentsViewModel(
     private val repository: YapeReviewRepository,
+    private val restoreAlert: (YapeSuggestion) -> Unit = {},
     private val cancelAlert: (String) -> Unit
 ) : ViewModel() {
     private val pendingRefresh = MutableStateFlow(0)
@@ -102,20 +103,23 @@ internal class YapePaymentsViewModel(
     fun consumeResult(result: ActiveYapeReview): Boolean = activeReview.compareAndSet(result, null)
 
     fun confirm(id: String, account: Long, amount: Long, category: Long?, other: Long?) = complete(id) {
-        repository.confirmForReview(id, account, amount, category, other)?.let { YapeReviewState.Saved(it) }
+        val partnerId = it.counterpart?.id.takeIf { other != null }
+        repository.confirmForReview(it.id, account, amount, category, other, partnerId)?.let { saved ->
+            YapeReviewState.Saved(saved)
+        }
     }
 
-    fun discard(id: String) = complete(id) {
-        YapeReviewState.Discarded.takeIf { repository.discard(id) == 1 }
+    fun discard(id: String) = complete(id) { notice ->
+        YapeReviewState.Discarded.takeIf { repository.discard(notice.id) == 1 }
     }
 
-    private fun complete(id: String, operation: suspend () -> YapeReviewState?) {
+    private fun complete(id: String, operation: suspend (YapeSuggestion) -> YapeReviewState?) {
         val current = activeReview.value?.takeIf { it.id == id }?.state as? YapeReviewState.Ready ?: return
         if (current.busy) return
         activeReview.value = ActiveYapeReview(id, current.copy(busy = true, error = null))
         viewModelScope.launch {
             val state = try {
-                operation() ?: if (repository.findPending(id) == null) YapeReviewState.Unavailable
+                operation(current.notice) ?: if (repository.findPending(id) == null) YapeReviewState.Unavailable
                     else current.copy(error = "Revisa el aviso, las cuentas o la categoría seleccionadas.")
             } catch (error: CancellationException) {
                 throw error
@@ -124,7 +128,15 @@ internal class YapePaymentsViewModel(
             }
             if (state is YapeReviewState.Saved || state == YapeReviewState.Discarded) {
                 // The transaction already succeeded, even if Android cannot remove the notification.
-                runCatching { cancelAlert(id) }
+                runCatching { cancelAlert(current.notice.id) }
+                val consumed = (state as? YapeReviewState.Saved)?.confirmation?.counterpart
+                if (consumed != null) {
+                    runCatching { cancelAlert(consumed.id) }
+                } else {
+                    current.notice.counterpart?.let { remaining ->
+                        runCatching { repository.findPending(remaining.id)?.let(restoreAlert) }
+                    }
+                }
             }
             activeReview.value = ActiveYapeReview(id, state)
         }
@@ -143,7 +155,9 @@ internal class YapePaymentsViewModel(
             initializer {
                 val application = checkNotNull(this[APPLICATION_KEY])
                 val inbox = YapeInbox(FinanceDatabase.get(application))
-                YapePaymentsViewModel(inbox) { id -> YapeAlerts.cancel(application, id) }
+                YapePaymentsViewModel(inbox, { YapeAlerts.show(application, it) }) { id ->
+                    YapeAlerts.cancel(application, id)
+                }
             }
         }
     }

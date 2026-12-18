@@ -51,6 +51,7 @@ import com.grafito.finanzas.data.YapeCaptureStatus
 import com.grafito.finanzas.data.YapeConfirmation
 import com.grafito.finanzas.data.YapeSuggestion
 import com.grafito.finanzas.model.Money
+import com.grafito.finanzas.model.VoiceCategory
 import com.grafito.finanzas.model.ActiveYapeReview
 import com.grafito.finanzas.model.PendingYapeState
 import com.grafito.finanzas.model.YapePaymentsViewModel
@@ -218,7 +219,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
                 HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(candidate.label, style = MaterialTheme.typography.labelMedium)
+                        Text(candidate.displayLabel, style = MaterialTheme.typography.labelMedium)
                         Text(Money.format(candidate.amountCents), color = if (candidate.outgoing) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.tertiary)
                         Text(DateFormat.getDateTimeInstance().format(Date(candidate.receivedAt)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -245,7 +246,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
 internal fun ReviewYape(
     id: String, payments: YapePaymentsViewModel, accounts: List<AccountEntity>, categories: List<CategoryEntity>,
     defaultAccountId: Long?, transactions: List<TransactionEntity>, loadError: Boolean = false,
-    onSaved: ((YapeConfirmation) -> Unit)? = null, onFinish: (String?) -> Unit
+    onSaved: ((YapeConfirmation) -> Unit)? = null, fromYape: Boolean = false, onFinish: (String?) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val playSound = LocalFrancaSounds.current
@@ -272,7 +273,8 @@ internal fun ReviewYape(
             if (payments.consumeResult(current)) onFinish("Aviso descartado.")
         }
         else -> if (!loadError && state is YapeReviewState.Ready) {
-            val suggestion = state.notice
+            val suggestion = if (fromYape && !state.notice.outgoing && state.notice.provider == "Plin")
+                state.notice.copy(fromYape = true) else state.notice
             val entryType = if (suggestion.outgoing) EntryType.EXPENSE else EntryType.INCOME
             YapeForm(suggestion, accounts, categories.filter { it.type == entryType }, defaultAccountId, transactions,
                 state.busy, state.error, onClose = ::close, onDiscard = { payments.discard(id) },
@@ -325,8 +327,10 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
         mutableStateOf(destination)
     }
     var categoryId by rememberSaveable(candidate.id) { mutableStateOf<Long?>(null) }
-    var transfer by rememberSaveable(candidate.id) { mutableStateOf(false) }
-    var otherAccountId by rememberSaveable(candidate.id) { mutableStateOf<Long?>(null) }
+    var transfer by rememberSaveable(candidate.id) { mutableStateOf(candidate.suggestedTransfer) }
+    var otherAccountId by rememberSaveable(candidate.id) {
+        mutableStateOf(if (candidate.provider == "Plin") VoiceCategory.account("Yape", accounts)?.id else null)
+    }
     var accountPicker by rememberSaveable(candidate.id) { mutableStateOf<PaymentAccountField?>(null) }
     var showCategories by rememberSaveable(candidate.id) { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable(candidate.id) { mutableStateOf(false) }
@@ -360,13 +364,18 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.95f).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(if (candidate.outgoing) "Revisar ${candidate.label}" else "Revisar ingreso de ${candidate.provider}",
+                Text(if (transfer && candidate.suggestedTransfer) candidate.route else if (candidate.outgoing) "Revisar ${candidate.label}" else "Revisar ingreso de ${candidate.provider}",
                     Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 IconButton(onClick = onClose, enabled = !busy) { Icon(Icons.Outlined.Close, stringResource(R.string.yape_cerrar_revision)) }
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.yape_comprueba_el_monto_y_elige_como_registrarlo), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(when {
+                    candidate.counterpart != null && transfer -> "Envío e ingreso por el mismo monto. Confirma para registrar una sola transferencia."
+                    candidate.counterpart != null -> "El ingreso de Yape quedará pendiente para revisarlo por separado."
+                    candidate.fromYape && transfer -> "Confirma si el dinero salió de tu Yape."
+                    else -> stringResource(R.string.yape_comprueba_el_monto_y_elige_como_registrarlo)
+                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(value = amount, onValueChange = { amount = it.take(12) },
                     modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                     textStyle = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
@@ -375,14 +384,19 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
                         unfocusedTextColor = amountColor,
                         errorTextColor = amountColor),
                     prefix = { Text(stringResource(R.string.yape_s), color = amountColor) },
-                    label = { Text(stringResource(R.string.yape_monto_en_soles)) }, singleLine = true, enabled = !busy,
+                    label = { Text(stringResource(R.string.yape_monto_en_soles)) }, singleLine = true, enabled = !busy, readOnly = transfer && candidate.counterpart != null,
                     isError = cents == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done))
                 if (accounts.size > 1 || transfer) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = !transfer, onClick = { transfer = false }, enabled = !busy,
                             label = { Text(entryLabel) })
-                        FilterChip(selected = transfer, onClick = { transfer = true }, enabled = !busy && accounts.size > 1,
+                        FilterChip(selected = transfer, onClick = {
+                            if (candidate.counterpart != null) {
+                                amount = "${candidate.amountCents / 100}.${(candidate.amountCents % 100).toString().padStart(2, '0')}"
+                            }
+                            transfer = true
+                        }, enabled = !busy && accounts.size > 1,
                             label = { Text(stringResource(R.string.yape_entre_mis_cuentas)) })
                     }
                 }
@@ -420,7 +434,7 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
                             onConfirm(account.id, cents, selectedCategory?.id.takeUnless { transfer }, otherAccount?.id.takeIf { transfer })
                         }
                     }) {
-                    Text(if (busy) "Guardando…" else if (transfer) "Guardar transferencia"
+                    Text(if (busy) "Guardando…" else if (transfer && candidate.suggestedTransfer) "Confirmar transferencia" else if (transfer) "Guardar transferencia"
                         else if (candidate.outgoing) "Guardar gasto" else "Guardar ingreso")
                 }
                 (missing ?: error)?.let {

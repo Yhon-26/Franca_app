@@ -161,6 +161,75 @@ class YapePilotTest {
         pending.assertIsDisplayed()
     }
 
+    @Test fun ownTransferCombinesAlertsAndSavesBothDirectionsOnce() {
+        runBlocking {
+            FinanceRepository(db).addAccount("Interbank", 0)
+            prefs.setYapeCapture(true)
+        }
+        shell("cmd notification allow_listener $listener")
+        runBlocking { withTimeout(15_000) { YapeNotificationListener.connected.first { it } } }
+        fun publish(id: Int, message: String) {
+            notifications.notify(id, Notification.Builder(app, "fixture")
+                .setSmallIcon(android.R.drawable.stat_notify_more).setContentText(message).build())
+        }
+        publish(721, "Ana María Pérez Ríos te plineó S/1.00")
+        publish(722, "Yape! ANA PEREZ te envió un pago por S/ 1")
+        runBlocking { withTimeout(10_000) { db.yapeSuggestions().pending().first { it.size == 2 } } }
+        publish(723, "Plineaste S/ 1.00 a Ana M Pérez R")
+        fun alerts() = notifications.activeNotifications.filter { it.tag != null && it.id == 1 }
+        fun title(alert: android.service.notification.StatusBarNotification) =
+            alert.notification.extras.getString(Notification.EXTRA_TITLE).orEmpty()
+        compose.waitUntil(15_000) {
+            val titles = alerts().map(::title)
+            titles.size == 2 && titles.any { it.startsWith("Plin → Yape") } && titles.any { it.startsWith("Yape → Plin") }
+        }
+        val inbox = YapeInbox(db)
+        val pair = runBlocking { inbox.pending.first().single { it.outgoing } }
+        assertTrue(runBlocking { db.dao().allTransactions().isEmpty() })
+        alerts().single { title(it).startsWith("Plin → Yape") }.notification.contentIntent.send()
+        val confirm = compose.onNodeWithText("Confirmar transferencia")
+        compose.waitUntil(10_000) { confirm.isDisplayed() }
+        confirm.performClick()
+        compose.waitUntil(10_000) { alerts().size == 1 }
+        val bank = runBlocking { db.dao().allAccounts().single { it.name == "Interbank" }.id }
+        runBlocking {
+            val entry = db.dao().allTransactions().single()
+            assertEquals(EntryType.TRANSFER, entry.type)
+            assertEquals(bank, entry.accountId)
+            assertEquals(2L, entry.toAccountId)
+            assertNull(inbox.findPending(pair.id))
+            assertNull(inbox.findPending(requireNotNull(pair.counterpart).id))
+            assertFalse(inbox.confirm(pair.id, bank, 100))
+        }
+        compose.waitUntil(10_000) { !confirm.isDisplayed() }
+        alerts().single().notification.contentIntent.send()
+        compose.waitUntil(10_000) { confirm.isDisplayed() }
+        confirm.performClick()
+        compose.waitUntil(10_000) { alerts().isEmpty() }
+        val entries = runBlocking { db.dao().allTransactions() }
+        assertEquals(2, entries.size)
+        assertTrue(entries.all { it.type == EntryType.TRANSFER && it.amountCents == 100L && it.categoryId == null })
+        assertTrue(entries.any { it.accountId == 2L && it.toAccountId == bank })
+    }
+
+    @Test fun pairedTransferCanBeUndoneAndCannotConsumeAChangedMatch() = runBlocking {
+        val inbox = YapeInbox(db)
+        val sent = sentSuggestion().copy(id = "plin-" + "9".repeat(64))
+        val income = sent.copy(id = "income", outgoing = false)
+        assertTrue(inbox.record(sent))
+        assertTrue(inbox.record(income))
+        assertNull(inbox.confirmForReview(sent.id, 1, 1250, null, 2, "wrong"))
+        val saved = requireNotNull(inbox.confirmForReview(sent.id, 1, 1250, null, 2, income.id))
+        assertTrue(inbox.pending.first().isEmpty())
+        assertTrue(inbox.undoConfirmation(saved))
+        assertFalse(inbox.undoConfirmation(saved))
+        assertEquals(income.id, inbox.pending.first().single().counterpart?.id)
+        assertEquals(2, db.yapeSuggestions().pending().first().size)
+        assertTrue(db.dao().allTransactions().isEmpty())
+        assertTrue(inbox.confirm(sent.id, 1, 1250))
+        assertEquals(income, inbox.pending.first().single())
+    }
+
     @Test fun refreshRecoversVisiblePaymentsAndRespectsReviewedOnes() {
         fun publish(id: Int, text: String) {
             notifications.notify(id, Notification.Builder(app, "fixture")

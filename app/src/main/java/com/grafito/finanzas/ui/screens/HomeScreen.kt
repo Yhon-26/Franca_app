@@ -170,11 +170,12 @@ internal fun HomeScreen(
 @Composable
 private fun HomePendingYape(latest: YapeSuggestion, count: Int, onClick: () -> Unit) {
     val title = when {
+        count == 1 && latest.suggestedTransfer -> "¿Transferencia entre tus cuentas?"
         count == 1 -> "${latest.provider} por revisar"
         count < 20 -> "$count pagos por revisar"
         else -> "Pagos por revisar"
     }
-    val direction = if (latest.outgoing) "Enviado" else "Recibido"
+    val direction = if (latest.suggestedTransfer) latest.route else if (latest.outgoing) "Enviado" else "Recibido"
     val detail = if (count == 1) remember(direction, latest.amountCents) {
         "$direction · ${Money.format(latest.amountCents)}"
     } else "Elige cuál revisar"

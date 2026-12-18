@@ -9,6 +9,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.grafito.finanzas.R
 import com.grafito.finanzas.data.FinanceDatabase
 import com.grafito.finanzas.data.UserPreferences
+import com.grafito.finanzas.data.OwnTransfers
 import com.grafito.finanzas.data.YapeInbox
 import com.grafito.finanzas.data.YapeSuggestion
 import com.grafito.finanzas.model.PlinReceiptParser
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.security.MessageDigest
 
 class YapeNotificationListener : NotificationListenerService() {
@@ -113,11 +115,18 @@ class YapeNotificationListener : NotificationListenerService() {
                     if (preferences.yapeCaptureSince() != enabledSince) return@launch
                     val inbox = YapeInbox(FinanceDatabase.get(applicationContext))
                     val id = if (payment != null) YapeSuggestion.PLIN_PREFIX + hash else hash
-                    val suggestion = YapeSuggestion(id, cents, event.postTime, outgoing = outgoing)
-                    if (inbox.record(suggestion)) {
-                        YapeAlerts.show(applicationContext, suggestion)
-                        "detected"
-                    } else "duplicate"
+                    val party = OwnTransfers.partyKey(bodies, payment != null, outgoing)
+                    val suggestion = YapeSuggestion(id, cents, event.postTime, outgoing = outgoing, partyKey = party)
+                    val inserted = inbox.record(suggestion)
+                    // Both banks can report the same transfer a second apart. Persist immediately,
+                    // then give the other side time to arrive before posting a single alert.
+                    if (inserted && (outgoing || payment == null) && inbox.findPending(id)?.counterpart == null) {
+                        delay(1_500)
+                    }
+                    if (preferences.yapeCaptureSince() == enabledSince) {
+                        YapeAlerts.refresh(applicationContext, inbox, if (inserted) id else null)
+                    }
+                    if (inserted) "detected" else "duplicate"
                 }
             } catch (error: CancellationException) {
                 throw error

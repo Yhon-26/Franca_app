@@ -29,6 +29,8 @@ class MigrationTest {
     @Test fun versionSixPreservesYapeIncomeSuggestions() = validateMigration(6)
     @Test fun versionSevenPlaintextIsEncryptedAndCanBeReopened() = validateMigration(7)
 
+    @Test fun versionEightKeepsPendingPayments() = validateMigration(8)
+
     private fun validateMigration(source: Int) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val name = "grafito-migration-test-$source-" + UUID.randomUUID()
@@ -71,7 +73,7 @@ class MigrationTest {
         fun openRoom() = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
             .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
             .addMigrations(FinanceDatabase.MIGRATION_1_2, FinanceDatabase.MIGRATION_2_3, FinanceDatabase.MIGRATION_3_4,
-                FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7, FinanceDatabase.MIGRATION_7_8).build()
+                FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7, FinanceDatabase.MIGRATION_7_8, FinanceDatabase.MIGRATION_8_9).build()
         val migrated = openRoom()
         try {
             migrated.openHelper.writableDatabase.apply {

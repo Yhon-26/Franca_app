@@ -1,7 +1,12 @@
 package com.grafito.finanzas.notifications
 
 import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
+import com.grafito.finanzas.data.YapeInbox
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,6 +21,30 @@ import com.grafito.finanzas.model.Money
 
 internal object YapeAlerts {
     private const val NOTIFICATION_ID = 1
+
+    private val updates = Mutex()
+
+    suspend fun refresh(context: Context, inbox: YapeInbox, added: String?) = updates.withLock {
+        val active = context.getSystemService(NotificationManager::class.java).activeNotifications
+            .filter { it.id == NOTIFICATION_ID && it.tag != null }.associateBy { it.tag }
+        val pending = inbox.grouped()
+        val previouslyPaired = active.values.mapNotNull { it.notification.extras.getString("franca.partner") }.toSet()
+        for (notice in pending) {
+            val partner = notice.counterpart
+            val current = active[notice.id]
+            val title = current?.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+            val changed = current != null && title != titleFor(notice)
+            val replacing = partner != null && active.containsKey(partner.id)
+            val newAlert = current == null && added != null && (added == notice.id || partner?.id == added)
+            if (newAlert || notice.id in previouslyPaired || replacing || changed) {
+                show(context, notice)
+                if (partner != null) cancel(context, partner.id)
+            }
+        }
+    }
+
+    private fun titleFor(suggestion: YapeSuggestion) =
+        "${suggestion.displayLabel} · ${Money.format(suggestion.amountCents)}"
 
     fun show(context: Context, suggestion: YapeSuggestion) {
         val manager = NotificationManagerCompat.from(context)
@@ -36,14 +65,31 @@ internal object YapeAlerts {
         val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_franca_notification)
             .setColor(ContextCompat.getColor(context, R.color.franca_brand_blue))
-            .setContentTitle("${suggestion.label} · ${Money.format(suggestion.amountCents)}")
-            .setContentText("Elige cómo registrar este movimiento")
+            .setContentTitle(titleFor(suggestion))
+            .setContentText(if (suggestion.suggestedTransfer) "¿Transferencia entre tus cuentas?" else "Elige cómo registrar este movimiento")
+            .apply {
+                suggestion.counterpart?.let { partner ->
+                    addExtras(android.os.Bundle().apply { putString("franca.partner", partner.id) })
+                }
+            }
             .setWhen(suggestion.receivedAt)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .setContentIntent(review)
-            .addAction(android.R.drawable.ic_btn_speak_now, "🎙️ Dictar", voice)
-            .addAction(0, "Registrar", review)
+            .apply {
+                if (suggestion.suggestedTransfer) {
+                    addAction(0, "Revisar transferencia", review)
+                } else {
+                    addAction(android.R.drawable.ic_btn_speak_now, "🎙️ Dictar", voice)
+                    addAction(0, "Registrar", review)
+                    if (suggestion.provider == "Plin" && !suggestion.outgoing) {
+                        val fromYape = PendingIntent.getActivity(context, 1, Intent(context, YapeReviewActivity::class.java)
+                            .setData(Uri.fromParts("franca-yape", suggestion.id, null))
+                            .putExtra("fromYape", true), PendingIntent.FLAG_IMMUTABLE)
+                        addAction(0, "Desde mi Yape", fromYape)
+                    }
+                }
+            }
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(24 * 60 * 60 * 1000L)
             .build()
