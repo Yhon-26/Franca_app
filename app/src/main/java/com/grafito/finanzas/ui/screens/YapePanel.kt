@@ -346,8 +346,19 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
     val amountColor = if (candidate.outgoing) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.tertiary
     val entryLabel = if (candidate.outgoing) "Gasto" else "Ingreso"
     val entryType = if (candidate.outgoing) EntryType.EXPENSE else EntryType.INCOME
-    val suggestion = remember(transactions, cents, entryType, categoryId, categories) {
-        if (categoryId == null) suggestCategory(transactions, categories, entryType, cents) else null
+    val suggestion = remember(candidate.recipientKey, transactions, cents, entryType, categoryId, categories) {
+        val key = candidate.recipientKey
+        when {
+            categoryId != null -> null
+            key == null -> suggestCategory(transactions, categories, entryType, cents)
+            else -> {
+                val recent = transactions.asSequence()
+                    .filter { it.type == EntryType.EXPENSE && it.recipientKey == key }
+                    .mapNotNull { it.categoryId }.take(5).toList()
+                val id = com.grafito.finanzas.data.RecipientHistory.predict(recent)
+                categories.firstOrNull { it.id == id }
+            }
+        }
     }
     val selectedCategory = categories.find { it.id == categoryId }
     val missing = when {
@@ -422,6 +433,12 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
                             focus.clearFocus()
                             keyboard?.hide()
                             showCategories = true
+                        }
+                        suggestion?.takeIf { candidate.recipientKey != null }?.let { learned ->
+                            androidx.compose.material3.SuggestionChip(
+                                onClick = { categoryId = learned.id }, enabled = !busy,
+                                label = { Text("Sugerida · ${learned.name}") }
+                            )
                         }
                     }
                 }

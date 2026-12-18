@@ -161,6 +161,43 @@ class YapePilotTest {
         pending.assertIsDisplayed()
     }
 
+    @Test fun plinSuggestsOnlyAfterConfirmedExpense() {
+        val inbox = YapeInbox(db)
+        val account = runBlocking {
+            FinanceRepository(db).addAccount("Interbank", 0)
+            prefs.setYapeCapture(true)
+            db.dao().allAccounts().single { it.name == "Interbank" }.id
+        }
+        shell("cmd notification allow_listener $listener")
+        runBlocking { withTimeout(15_000) { YapeNotificationListener.connected.first { it } } }
+        fun pay(id: Int, amount: String): YapeSuggestion {
+            notifications.notify(id, Notification.Builder(app, "fixture")
+                .setSmallIcon(android.R.drawable.stat_notify_more)
+                .setContentText("Plineaste S/ $amount a Ana Maria Perez").build())
+            return runBlocking { withTimeout(15_000) { inbox.pending.first { it.size == 1 }.single() } }
+        }
+        val first = pay(741, "1.00")
+        runBlocking {
+            assertNotNull(first.recipientKey)
+            assertNull(inbox.suggestedCategory(first))
+            assertTrue(inbox.confirm(first.id, account, 100, 22))
+        }
+        val second = pay(742, "3.00")
+        compose.waitUntil(15_000) { notifications.activeNotifications.any { it.tag == second.id } }
+        val alert = notifications.activeNotifications.single { it.tag == second.id }.notification
+        assertEquals("Categoría sugerida · Transporte", alert.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(1, runBlocking { db.dao().allTransactions().size })
+        alert.contentIntent.send()
+        val label = "Sugerida · Transporte"
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(label).performClick()
+        compose.onNodeWithText("Guardar gasto").performClick()
+        runBlocking {
+            val saved = withTimeout(10_000) { db.dao().transactions().first { it.size == 2 } }
+            assertTrue(saved.all { it.categoryId == 22L && it.recipientKey == first.recipientKey })
+        }
+    }
+
     @Test fun ownTransferCombinesAlertsAndSavesBothDirectionsOnce() {
         runBlocking {
             FinanceRepository(db).addAccount("Interbank", 0)

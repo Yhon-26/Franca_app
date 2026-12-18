@@ -49,7 +49,8 @@ data class TransactionEntity(
     val note: String = "",
     val occurredAt: Long = System.currentTimeMillis(),
     val receiptFingerprint: String? = null,
-    val bcpOperationFingerprint: String? = null
+    val bcpOperationFingerprint: String? = null,
+    val recipientKey: String? = null
 )
 
 @Entity(tableName = "favorites", indices = [Index("categoryId"), Index("accountId")], foreignKeys = [

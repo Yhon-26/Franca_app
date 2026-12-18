@@ -36,7 +36,9 @@ internal object YapeSentParser {
                 .lowercase(Locale.ROOT), " ").trim()
         }.filter(String::isNotBlank)
         val labels = lines.map { it.trim(' ', '¡', '!') }
-        if (labels.none { it in headings }) return Result(YapeSentStatus.YAPE_VISIBLE)
+        // OCR can mistake the initial inverted exclamation mark for a letter.
+        val sharedHeading = sharedReceipt && labels.any { it == "iyapeaste" || it == "jyapeaste" || it == "lyapeaste" }
+        if (!sharedHeading && labels.none { it in headings }) return Result(YapeSentStatus.YAPE_VISIBLE)
         val hasFinishButton = labels.any { it in finishButtons }
         if (!sharedReceipt && !hasFinishButton && "cerrar" !in labels) return Result(YapeSentStatus.INCOMPLETE)
 

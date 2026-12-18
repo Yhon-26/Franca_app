@@ -30,6 +30,7 @@ data class BackupSnapshot(
         val fingerprints = transactions.flatMap { listOfNotNull(it.receiptFingerprint, it.bcpOperationFingerprint) }
         require(fingerprints.toSet().size == fingerprints.size && fingerprints.all(receiptFingerprintFormat::matches))
         transactions.forEach {
+            require(it.recipientKey == null || receiptFingerprintFormat.matches(it.recipientKey))
             require(it.bcpOperationFingerprint == null || it.receiptFingerprint != null)
             require(it.amountCents in 1..Money.MAX_CENTS && it.accountId in accountIds && it.occurredAt >= 0 && it.note.length <= 160)
             require(it.type in listOf(EntryType.EXPENSE, EntryType.INCOME, EntryType.TRANSFER))
@@ -56,7 +57,7 @@ data class BackupSnapshot(
             "categories" to array(categories.map { obj("id" to it.id, "name" to it.name, "emoji" to it.emoji, "type" to it.type) }),
             "transactions" to array(transactions.map { obj("id" to it.id, "type" to it.type, "amount" to it.amountCents, "account" to it.accountId,
                 "destination" to it.toAccountId, "category" to it.categoryId, "note" to it.note, "occurredAt" to it.occurredAt,
-                "receiptFingerprint" to it.receiptFingerprint, "bcpOperationFingerprint" to it.bcpOperationFingerprint) }),
+                "recipientKey" to it.recipientKey, "receiptFingerprint" to it.receiptFingerprint, "bcpOperationFingerprint" to it.bcpOperationFingerprint) }),
             "favorites" to array(favorites.map { obj("id" to it.id, "title" to it.title, "amount" to it.amountCents, "category" to it.categoryId, "account" to it.accountId) }),
             "budgets" to array(budgets.map { obj("month" to it.month, "amount" to it.amountCents) })
         ).toString().toByteArray(Charsets.UTF_8)
@@ -85,7 +86,8 @@ data class BackupSnapshot(
                 list("transactions") { TransactionEntity(it.number("id"), it.string("type"), it.number("amount"), it.number("account"),
                     it.optionalNumber("destination"), it.optionalNumber("category"), it.string("note"), it.number("occurredAt"),
                     if (it.isNull("receiptFingerprint")) null else it.string("receiptFingerprint"),
-                    if (it.isNull("bcpOperationFingerprint")) null else it.string("bcpOperationFingerprint")) },
+                    if (it.isNull("bcpOperationFingerprint")) null else it.string("bcpOperationFingerprint"),
+                    if (it.isNull("recipientKey")) null else it.string("recipientKey")) },
                 list("favorites") { FavoriteEntity(it.number("id"), it.string("title"), it.number("amount"), it.optionalNumber("category"), it.optionalNumber("account")) },
                 root.optionalNumber("defaultAccountId"), root.number("createdAt"),
                 if (root.has("budgets")) list("budgets") { MonthlyBudgetEntity(it.string("month"), it.number("amount")) } else emptyList()

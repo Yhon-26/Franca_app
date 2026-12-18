@@ -1,5 +1,7 @@
 package com.grafito.finanzas.receipts
 
+import com.grafito.finanzas.data.RecipientHistory
+
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -36,7 +38,8 @@ internal data class SharedReceipt(
     val suggestedCents: Long?,
     val operationFingerprint: String? = null,
     val source: PaymentSource? = null,
-    val occurredAt: Long? = null
+    val occurredAt: Long? = null,
+    val recipientKey: String? = null
 )
 
 internal class SharedReceiptReader(private val context: Context) {
@@ -87,7 +90,8 @@ internal class SharedReceiptReader(private val context: Context) {
         if (ambiguousStatus.containsMatchIn(content)) return SharedReceipt(fingerprint, null)
         val yape = com.grafito.finanzas.model.YapeSentParser.read(content.lines(), sharedReceipt = true).payment
         if (yape != null && amount == yape.amountCents) {
-            return SharedReceipt(fingerprint, amount, yape.id, PaymentSource.YAPE, yape.occurredAt)
+            return SharedReceipt(fingerprint, amount, yape.id, PaymentSource.YAPE, yape.occurredAt,
+                RecipientHistory.yape(content.lines()))
         }
         val bcp = BcpScreenParser.read(content.lines()).payment
         if (bcp != null && (amount == null || bcp.amountCents == amount)) {

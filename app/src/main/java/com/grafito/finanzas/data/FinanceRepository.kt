@@ -49,7 +49,8 @@ class FinanceRepository(private val database: FinanceDatabase) {
             val entry = TransactionEntity(id = old?.id ?: 0, type = type, amountCents = cents,
                 accountId = accountId, categoryId = category?.id, note = note.trim().take(160),
                 occurredAt = old?.occurredAt ?: System.currentTimeMillis(), receiptFingerprint = old?.receiptFingerprint,
-                bcpOperationFingerprint = old?.bcpOperationFingerprint)
+                bcpOperationFingerprint = old?.bcpOperationFingerprint,
+                recipientKey = old?.recipientKey?.takeIf { type == EntryType.EXPENSE })
             val saved = if (old == null) entry.copy(id = dao.insertTransaction(entry))
                         else entry.also { dao.updateTransaction(it) }
             if (old == null && type == EntryType.EXPENSE && favoriteTitle != null && sourceFavoriteId == null) {
@@ -85,7 +86,8 @@ class FinanceRepository(private val database: FinanceDatabase) {
         }
 
     internal suspend fun saveSharedExpense(
-        fingerprint: String, operation: String, cents: Long, accountName: String, occurredAt: Long
+        fingerprint: String, operation: String, cents: Long, accountName: String, occurredAt: Long,
+        recipientKey: String? = null
     ): ReceiptSaveResult = mutex.withLock {
         database.withTransaction {
             if (dao.hasReceipt(fingerprint, operation)) return@withTransaction ReceiptSaveResult.DUPLICATE
@@ -93,20 +95,21 @@ class FinanceRepository(private val database: FinanceDatabase) {
             if (matching.size > 1) return@withTransaction ReceiptSaveResult.INVALID
             val account = matching.firstOrNull()?.id ?: dao.insertAccount(AccountEntity(name = accountName))
             insertReceipt(fingerprint, cents, account, null, "Pago con $accountName", null,
-                occurredAt = occurredAt, operationFingerprint = operation)
+                occurredAt = occurredAt, operationFingerprint = operation, recipientKey = recipientKey)
         }
     }
 
     internal suspend fun saveBcpReceipt(fingerprint: String, cents: Long, accountId: Long, destinationId: Long?,
                                         note: String, categoryId: Long? = null,
                                         occurredAt: Long = System.currentTimeMillis(),
-                                        operationFingerprint: String? = null): ReceiptSaveResult = mutex.withLock {
-        insertReceipt(fingerprint, cents, accountId, destinationId, note, categoryId, occurredAt, operationFingerprint)
+                                        operationFingerprint: String? = null,
+                                        recipientKey: String? = null): ReceiptSaveResult = mutex.withLock {
+        insertReceipt(fingerprint, cents, accountId, destinationId, note, categoryId, occurredAt, operationFingerprint, recipientKey)
     }
 
     private suspend fun insertReceipt(fingerprint: String, cents: Long, accountId: Long, destinationId: Long?,
                                       note: String, categoryId: Long?, occurredAt: Long,
-                                      operationFingerprint: String?): ReceiptSaveResult =
+                                      operationFingerprint: String?, recipientKey: String?): ReceiptSaveResult =
         database.withTransaction {
             val accounts = dao.allAccounts()
             if (!receiptFingerprintFormat.matches(fingerprint) || cents !in 1..Money.MAX_CENTS ||
@@ -129,7 +132,8 @@ class FinanceRepository(private val database: FinanceDatabase) {
                 note = note.trim().take(160).ifBlank { if (destinationId == null) "Pago BCP" else "Transferencia BCP" },
                 occurredAt = occurredAt,
                 receiptFingerprint = fingerprint,
-                bcpOperationFingerprint = operationFingerprint
+                bcpOperationFingerprint = operationFingerprint,
+                recipientKey = recipientKey?.takeIf { destinationId == null }
             ))
             operationFingerprint?.let { database.bcpMailSuggestions().dismiss(it) }
             ReceiptSaveResult.SAVED

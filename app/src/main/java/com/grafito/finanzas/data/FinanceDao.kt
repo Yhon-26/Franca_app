@@ -27,6 +27,13 @@ interface FinanceDao {
     @Query("DELETE FROM monthly_budgets")
     suspend fun clearBudgets()
 
+    @Query("""
+        SELECT categoryId FROM transactions
+        WHERE recipientKey = :key AND type = 'EXPENSE' AND categoryId IS NOT NULL
+        ORDER BY occurredAt DESC, id DESC LIMIT 5
+    """)
+    suspend fun recentRecipientCategories(key: String): List<Long>
+
     @Query("SELECT * FROM accounts ORDER BY id") suspend fun allAccounts(): List<AccountEntity>
     @Query("SELECT * FROM categories ORDER BY id") suspend fun allCategories(): List<CategoryEntity>
     @Query("SELECT * FROM transactions ORDER BY occurredAt DESC, id DESC") suspend fun allTransactions(): List<TransactionEntity>

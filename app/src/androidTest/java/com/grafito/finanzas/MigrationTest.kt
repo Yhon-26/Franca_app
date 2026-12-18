@@ -31,6 +31,8 @@ class MigrationTest {
 
     @Test fun versionEightKeepsPendingPayments() = validateMigration(8)
 
+    @Test fun versionNineKeepsMovementsWithoutRecipientHistory() = validateMigration(9)
+
     private fun validateMigration(source: Int) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val name = "grafito-migration-test-$source-" + UUID.randomUUID()
@@ -73,16 +75,17 @@ class MigrationTest {
         fun openRoom() = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
             .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
             .addMigrations(FinanceDatabase.MIGRATION_1_2, FinanceDatabase.MIGRATION_2_3, FinanceDatabase.MIGRATION_3_4,
-                FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7, FinanceDatabase.MIGRATION_7_8, FinanceDatabase.MIGRATION_8_9).build()
+                FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7, FinanceDatabase.MIGRATION_7_8, FinanceDatabase.MIGRATION_8_9, FinanceDatabase.MIGRATION_9_10).build()
         val migrated = openRoom()
         try {
             migrated.openHelper.writableDatabase.apply {
-                query("SELECT amountCents, accountId, receiptFingerprint, bcpOperationFingerprint FROM transactions WHERE id=8").use {
+                query("SELECT amountCents, accountId, receiptFingerprint, bcpOperationFingerprint, recipientKey FROM transactions WHERE id=8").use {
                     assertTrue(it.moveToFirst())
                     assertEquals(150, it.getLong(0))
                     assertEquals(7, it.getLong(1))
                     if (source == 5) assertEquals("a".repeat(64), it.getString(2)) else assertTrue(it.isNull(2))
                     assertTrue(it.isNull(3))
+                    assertTrue(it.isNull(4))
                 }
                 query("SELECT title, accountId FROM favorites WHERE id=9").use {
                     assertTrue(it.moveToFirst())

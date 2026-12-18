@@ -10,6 +10,7 @@ import com.grafito.finanzas.R
 import com.grafito.finanzas.data.FinanceDatabase
 import com.grafito.finanzas.data.UserPreferences
 import com.grafito.finanzas.data.OwnTransfers
+import com.grafito.finanzas.data.RecipientHistory
 import com.grafito.finanzas.data.YapeInbox
 import com.grafito.finanzas.data.YapeSuggestion
 import com.grafito.finanzas.model.PlinReceiptParser
@@ -116,7 +117,9 @@ class YapeNotificationListener : NotificationListenerService() {
                     val inbox = YapeInbox(FinanceDatabase.get(applicationContext))
                     val id = if (payment != null) YapeSuggestion.PLIN_PREFIX + hash else hash
                     val party = OwnTransfers.partyKey(bodies, payment != null, outgoing)
-                    val suggestion = YapeSuggestion(id, cents, event.postTime, outgoing = outgoing, partyKey = party)
+                    val recipient = if (outgoing) RecipientHistory.plin(bodies) else null
+                    val suggestion = YapeSuggestion(id, cents, event.postTime, outgoing = outgoing,
+                        partyKey = party, recipientKey = recipient)
                     val inserted = inbox.record(suggestion)
                     // Both banks can report the same transfer a second apart. Persist immediately,
                     // then give the other side time to arrive before posting a single alert.

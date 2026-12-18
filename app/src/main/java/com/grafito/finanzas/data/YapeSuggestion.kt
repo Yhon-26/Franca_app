@@ -21,12 +21,13 @@ data class YapeSuggestion @Ignore constructor(
     @ColumnInfo(defaultValue = "0") val outgoing: Boolean = false,
     val partyKey: String? = null,
     @ColumnInfo(defaultValue = "0") val ownTransfer: Boolean = false,
+    val recipientKey: String? = null,
     @Ignore val counterpart: YapeSuggestion? = null,
     @Ignore val fromYape: Boolean = false
 ) {
     constructor(id: String, amountCents: Long, receivedAt: Long, pending: Boolean, outgoing: Boolean,
-                partyKey: String?, ownTransfer: Boolean) :
-        this(id, amountCents, receivedAt, pending, outgoing, partyKey, ownTransfer, null, false)
+                partyKey: String?, ownTransfer: Boolean, recipientKey: String?) :
+        this(id, amountCents, receivedAt, pending, outgoing, partyKey, ownTransfer, recipientKey, null, false)
 
     val suggestedTransfer: Boolean get() = counterpart != null || fromYape
     val route: String get() = if (outgoing) "Plin → Yape" else "Yape → Plin"
@@ -78,7 +79,7 @@ interface YapeSuggestionDao {
     """)
     suspend fun reopen(id: String, amountCents: Long, receivedAt: Long, outgoing: Boolean): Int
 
-    @Query("UPDATE yape_suggestions SET pending = 0, amountCents = 0, ownTransfer = 0, partyKey = NULL")
+    @Query("UPDATE yape_suggestions SET pending = 0, amountCents = 0, ownTransfer = 0, partyKey = NULL, recipientKey = NULL")
     suspend fun dismissAll()
 
     @Query("DELETE FROM yape_suggestions WHERE receivedAt < :cutoff")
@@ -99,6 +100,9 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
     private val suggestions = database.yapeSuggestions()
     override val pending = suggestions.observedPayments().map { OwnTransfers.group(it).take(20) }
     override suspend fun findPending(id: String) = grouped().firstOrNull { it.id == id || it.counterpart?.id == id }
+
+    suspend fun suggestedCategory(notice: YapeSuggestion): CategoryEntity? =
+        if (notice.outgoing && !notice.suggestedTransfer) database.dao().recipientSuggestion(notice.recipientKey) else null
 
     suspend fun grouped() = OwnTransfers.group(suggestions.payments())
 
@@ -160,6 +164,7 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
                     else if (candidate.outgoing) "Transferencia desde ${candidate.provider}" else "Transferencia a ${candidate.provider}"
             },
             occurredAt = candidate.receivedAt,
+            recipientKey = candidate.recipientKey.takeIf { type == EntryType.EXPENSE },
             receiptFingerprint = id.removePrefix(YapeSuggestion.PLIN_PREFIX).takeIf { candidate.outgoing }
         )
         YapeConfirmation(candidate, entry.copy(id = dao.insertTransaction(entry)), partner)

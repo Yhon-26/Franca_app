@@ -145,6 +145,60 @@ class BcpReceiptTest {
         }
     }
 
+    @Test fun yapeLearnsFromEditedExpenseAndForgetsDeletedPayments() {
+        val file = fixtureFile("recipient.png")
+        fun receipt(operation: String, amount: String): Intent {
+            val bitmap = Bitmap.createBitmap(850, 580, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.WHITE)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 48f }
+            listOf("¡Yapeaste!", "S/ $amount", "Ana Maria Perez", "Número de operación", operation).forEachIndexed { i, line ->
+                canvas.drawText(line, 40f, 75f + 100f * i, paint)
+            }
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+            return shareFile(file, "image/png")
+        }
+        val repo = FinanceRepository(db)
+        try {
+            val first = receipt("12345678", "1.00")
+            val parsed = runBlocking { SharedReceiptReader(app).read(first) }
+            if (parsed.recipientKey == null) {
+                val image = com.google.mlkit.vision.common.InputImage.fromFilePath(app, android.net.Uri.fromFile(file))
+                val client = com.google.mlkit.vision.text.TextRecognition.getClient(
+                    com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS)
+                try {
+                    fail("Synthetic receipt OCR: " + com.google.android.gms.tasks.Tasks.await(client.process(image)).text)
+                } finally {
+                    client.close()
+                }
+            }
+            ActivityScenario.launch<BcpReceiptActivity>(first).use {
+                val saved = awaitSaved()
+                assertNotNull(saved.recipientKey)
+                runBlocking {
+                    repo.addEntry(EntryType.EXPENSE, 100, saved.accountId, 1, "", existing = saved)
+                    val backup = repo.snapshot().encode()
+                    assertFalse(backup.decodeToString().contains("Ana Maria Perez"))
+                    repo.restore(BackupSnapshot.decode(backup))
+                    assertEquals(1L, db.dao().recipientSuggestion(saved.recipientKey)?.id)
+                }
+            }
+            ActivityScenario.launch<BcpReceiptActivity>(receipt("87654321", "3.00")).use {
+                val label = "Sugerida · Alimentación"
+                waitForText(label)
+                compose.onNodeWithText(label).performClick()
+                runBlocking {
+                    val rows = withTimeout(10_000) { db.dao().transactions().first { it.size == 2 && it.all { row -> row.categoryId == 1L } } }
+                    rows.forEach { repo.deleteEntry(it) }
+                    assertNull(db.dao().recipientSuggestion(rows.first().recipientKey))
+                }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun sharedYapeOfOneSolCreatesOneExpense() {
         val file = fixtureFile("yape.png")
         try {

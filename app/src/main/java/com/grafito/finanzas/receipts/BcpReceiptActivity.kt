@@ -50,6 +50,7 @@ import com.grafito.finanzas.ui.components.ProvideFrancaSounds
 import com.grafito.finanzas.ui.components.ScreenTitle
 import com.grafito.finanzas.ui.screens.PaymentAccountField
 import com.grafito.finanzas.ui.screens.RegisterAccountSheet
+import com.grafito.finanzas.data.recipientSuggestion
 import com.grafito.finanzas.ui.screens.RegisterCategoryField
 import com.grafito.finanzas.ui.screens.RegisterPaymentAccountField
 import com.grafito.finanzas.ui.screens.RegisterCategoryPicker
@@ -105,7 +106,7 @@ open class BcpReceiptActivity : ComponentActivity() {
                                         else RegisterCategoryPicker(
                                             categories.filter { it.type == EntryType.EXPENSE }, null,
                                             stringResource(R.string.receipt_saved_summary, review.label), model::categorize, ::finish,
-                                            Modifier.fillMaxSize(), backLabel = stringResource(R.string.transfer_cerrar)
+                                            Modifier.fillMaxSize(), suggestion = review.suggestion, backLabel = stringResource(R.string.transfer_cerrar)
                                         )
                                     }
                                     is ReceiptReview.Ready -> ReceiptForm(
@@ -150,11 +151,12 @@ internal sealed interface ReceiptReview {
     data object Duplicate : ReceiptReview
     data object Unavailable : ReceiptReview
     data class ChooseCategory(val fingerprint: String, val label: String, val saving: Boolean = false,
-                              val error: Boolean = false) : ReceiptReview
+                              val error: Boolean = false, val suggestion: CategoryEntity? = null) : ReceiptReview
     data object Saved : ReceiptReview
     data object Dismissed : ReceiptReview
     data class Ready(val receipt: SharedReceipt, val mail: BcpMailSuggestion? = null,
-                     val saving: Boolean = false, val error: String? = null) : ReceiptReview
+                     val saving: Boolean = false, val error: String? = null,
+                     val suggestion: CategoryEntity? = null) : ReceiptReview
 }
 
 internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(application) {
@@ -182,6 +184,7 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
                     return@launch
                 }
                 val receipt = reader.read(intent)
+                val learned = database.dao().recipientSuggestion(receipt.recipientKey)
                 state.value = if (repository.isDuplicateSharedReceipt(receipt.fingerprint, receipt.operationFingerprint)) {
                     receipt.operationFingerprint?.let { if (inbox.findPending(it) == null) BcpMailAlerts.cancel(getApplication(), it) }
                     ReceiptReview.Duplicate
@@ -191,16 +194,16 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
                     val operation = receipt.operationFingerprint
                     if (source != null && reader.isFrom(source, intent, sourcePackages) && cents != null && operation != null) {
                         when (repository.saveSharedExpense(receipt.fingerprint, operation, cents, source.account,
-                            receipt.occurredAt ?: System.currentTimeMillis())) {
+                            receipt.occurredAt ?: System.currentTimeMillis(), receipt.recipientKey)) {
                             ReceiptSaveResult.SAVED -> {
                                 if (source == PaymentSource.BCP) BcpMailAlerts.cancel(getApplication(), operation)
                                 ReceiptReview.ChooseCategory(receipt.fingerprint,
-                                    "Pago con ${source.account} · ${Money.format(cents)}")
+                                    "Pago con ${source.account} · ${Money.format(cents)}", suggestion = learned)
                             }
                             ReceiptSaveResult.DUPLICATE -> ReceiptReview.Duplicate
-                            ReceiptSaveResult.INVALID -> ReceiptReview.Ready(receipt)
+                            ReceiptSaveResult.INVALID -> ReceiptReview.Ready(receipt, suggestion = learned)
                         }
-                    } else ReceiptReview.Ready(receipt)
+                    } else ReceiptReview.Ready(receipt, suggestion = learned)
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -221,7 +224,8 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
                 else repository.saveBcpReceipt(current.receipt.fingerprint, cents, from, to, note.ifBlank {
                     if (to != null) "Transferencia" else current.receipt.source?.let { "Pago con ${it.account}" } ?: "Pago"
                 }, categoryId = category,
-                    occurredAt = current.receipt.occurredAt ?: System.currentTimeMillis(), operationFingerprint = current.receipt.operationFingerprint)
+                    occurredAt = current.receipt.occurredAt ?: System.currentTimeMillis(), operationFingerprint = current.receipt.operationFingerprint,
+                    recipientKey = current.receipt.recipientKey)
                 val operation = mail?.id ?: current.receipt.operationFingerprint
                 if (operation != null && result != ReceiptSaveResult.INVALID && inbox.findPending(operation) == null)
                     BcpMailAlerts.cancel(getApplication(), operation)
@@ -374,6 +378,12 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
                                 finishEditing()
                                 showCategories = true
                             }
+                            review.suggestion?.takeIf { selectedCategory == null }?.let { learned ->
+                                androidx.compose.material3.SuggestionChip(
+                                    onClick = { categoryId = learned.id }, enabled = !review.saving,
+                                    label = { Text("Sugerida · ${learned.name}") }
+                                )
+                            }
                         }
                     }
                     OutlinedTextField(value = note, onValueChange = { note = it.take(160) }, modifier = Modifier.fillMaxWidth(),
@@ -444,7 +454,7 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
         RegisterCategorySheet(
             expenseCategories, selectedCategory?.id, registrationContext = (review.receipt.source?.account ?: if (review.mail != null) "BCP" else "Pago") + " · Gasto",
             onSelect = { categoryId = it; showCategories = false },
-            onDismiss = { showCategories = false }
+            suggestion = review.suggestion, onDismiss = { showCategories = false }
         )
     }
 }

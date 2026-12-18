@@ -37,7 +37,7 @@ internal object YapeAlerts {
             val replacing = partner != null && active.containsKey(partner.id)
             val newAlert = current == null && added != null && (added == notice.id || partner?.id == added)
             if (newAlert || notice.id in previouslyPaired || replacing || changed) {
-                show(context, notice)
+                show(context, notice, inbox.suggestedCategory(notice)?.name)
                 if (partner != null) cancel(context, partner.id)
             }
         }
@@ -46,7 +46,7 @@ internal object YapeAlerts {
     private fun titleFor(suggestion: YapeSuggestion) =
         "${suggestion.displayLabel} · ${Money.format(suggestion.amountCents)}"
 
-    fun show(context: Context, suggestion: YapeSuggestion) {
+    fun show(context: Context, suggestion: YapeSuggestion, suggestedCategory: String? = null) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -66,7 +66,11 @@ internal object YapeAlerts {
             .setSmallIcon(R.drawable.ic_franca_notification)
             .setColor(ContextCompat.getColor(context, R.color.franca_brand_blue))
             .setContentTitle(titleFor(suggestion))
-            .setContentText(if (suggestion.suggestedTransfer) "¿Transferencia entre tus cuentas?" else "Elige cómo registrar este movimiento")
+            .setContentText(when {
+                suggestion.suggestedTransfer -> "¿Transferencia entre tus cuentas?"
+                suggestedCategory != null -> "Categoría sugerida · $suggestedCategory"
+                else -> "Elige cómo registrar este movimiento"
+            })
             .apply {
                 suggestion.counterpart?.let { partner ->
                     addExtras(android.os.Bundle().apply { putString("franca.partner", partner.id) })
