@@ -20,6 +20,8 @@ import com.grafito.finanzas.data.*
 import com.grafito.finanzas.ui.theme.FrancaLightColors
 import com.grafito.finanzas.model.FinanceMath
 import com.grafito.finanzas.model.Money
+import com.grafito.finanzas.model.VoiceCategory
+import com.grafito.finanzas.model.VoiceIntent
 import com.grafito.finanzas.notifications.YapeAlerts
 import com.grafito.finanzas.notifications.FrancaNotices
 import com.grafito.finanzas.notifications.YapeNotificationListener
@@ -82,6 +84,62 @@ class YapePilotTest {
     }
 
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
+
+    private fun voiceNotice(outgoing: Boolean): YapeSuggestion {
+        runBlocking {
+            FinanceRepository(db).addAccount("Interbank", 0)
+            prefs.setYapeCapture(true)
+        }
+        shell("cmd notification allow_listener $listener")
+        runBlocking { withTimeout(15_000) { YapeNotificationListener.connected.first { it } } }
+        val message = if (outgoing) "Plineaste S/ 3.50 a Ana Maria Perez"
+            else "Persona de prueba te envió un pago por S/12,50. El cód. de seguridad es:000."
+        notifications.notify(754, Notification.Builder(app, "fixture")
+            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setContentTitle("Prueba de Franca Voz").setContentText(message).build())
+        val notice = runBlocking { withTimeout(15_000) { YapeInbox(db).pending.first { it.size == 1 }.single() } }
+        assertEquals(outgoing, notice.outgoing)
+        assertEquals(if (outgoing) "Plin" else "Yape", notice.provider)
+        awaitAction(notice.id, "🎙️ Dictar")
+        return notice
+    }
+
+    private fun verifyVoice(outgoing: Boolean, expected: String) = runBlocking {
+        val entry = withTimeout(120_000) { db.dao().transactions().first { it.isNotEmpty() }.single() }
+        assertEquals(if (outgoing) 350L else 1250L, entry.amountCents)
+        assertEquals(if (outgoing) EntryType.EXPENSE else EntryType.INCOME, entry.type)
+        assertEquals(if (outgoing) "Interbank" else "Yape", db.dao().allAccounts().single { it.id == entry.accountId }.name)
+        assertEquals(if (outgoing) 22L else 21L, entry.categoryId)
+        assertEquals(categoryNameKey(expected), categoryNameKey(entry.note))
+        assertEquals(outgoing, entry.recipientKey != null)
+        assertTrue(YapeInbox(db).pending.first().isEmpty())
+    }
+
+    private fun simulatedSpeech(outgoing: Boolean, expected: String, vararg phrases: String) {
+        val notice = voiceNotice(outgoing)
+        runBlocking {
+            val categories = db.dao().allCategories()
+            val account = requireNotNull(VoiceCategory.account(notice.provider, db.dao().allAccounts()))
+            var concept: String? = null
+            for (phrase in phrases) {
+                when (val answer = VoiceCategory.interpret(phrase, outgoing, categories, concept)) {
+                    is VoiceIntent.AskCategory -> {
+                        concept = answer.concept
+                        assertTrue(db.dao().allTransactions().isEmpty())
+                    }
+                    is VoiceIntent.Record -> assertNotNull(YapeInbox(db).confirmForReview(notice.id,
+                        account.id, notice.amountCents, answer.category.id, null, concept = answer.concept))
+                    else -> fail("Unexpected response: $answer")
+                }
+            }
+        }
+        verifyVoice(outgoing, expected)
+    }
+
+    @Test fun conversationalPlin() = simulatedSpeech(true, "Taxi al trabajo", "Fue un taxi al trabajo")
+    @Test fun conversationalYape() = simulatedSpeech(false, "Venta de libros", "Me pagaron por la venta de libros")
+    @Test fun conversationalFollowUp() = simulatedSpeech(true, "Carrera al aeropuerto",
+        "Fue una carrera al aeropuerto", "Transporte")
 
     @Test fun aSinglePendingYapeOpensTheReviewDirectly() {
         val notice = sentSuggestion().copy(amountCents = 4250, outgoing = false)

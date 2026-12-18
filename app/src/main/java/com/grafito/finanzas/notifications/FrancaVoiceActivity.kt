@@ -63,7 +63,9 @@ class FrancaVoiceActivity : ComponentActivity() {
                                 val name = data.categories.find { it.id == confirmation.transaction.categoryId }?.name
                                 val feedback = remember(confirmation, undoFailed) {
                                     if (undoFailed) MovementNotice("No se pudo deshacer", error = true)
-                                    else MovementNotice("Guardado · ${name.orEmpty()}") {
+                                    else MovementNotice(listOfNotNull("Guardado", name,
+                                        confirmation.transaction.note.takeIf { it != confirmation.suggestion.label })
+                                        .joinToString(" · ")) {
                                         if (!undoing) {
                                             undoing = true
                                             scope.launch {
@@ -109,6 +111,7 @@ class FrancaVoiceActivity : ComponentActivity() {
         var attempt by remember { mutableIntStateOf(0) }
         var listening by remember { mutableStateOf(false) }
         var failure by remember { mutableStateOf<String?>(null) }
+        var pendingConcept by rememberSaveable(notice.id) { mutableStateOf<String?>(null) }
         var transcript by remember { mutableStateOf<String?>(null) }
         val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             allowed = granted
@@ -121,7 +124,7 @@ class FrancaVoiceActivity : ComponentActivity() {
             state.error != null -> state.error
             else -> failure
         }
-        LaunchedEffect(resumed, allowed, account, attempt, state.busy, error, data.categories) {
+        LaunchedEffect(resumed, allowed, account, attempt, pendingConcept, state.busy, error, data.categories) {
             if (!resumed || account == null || state.busy || error != null) return@LaunchedEffect
             if (!allowed) {
                 if (!asked) {
@@ -140,9 +143,10 @@ class FrancaVoiceActivity : ComponentActivity() {
             }
             listening = false
             transcript = result.phrase
-            when (val heard = VoiceCategory.interpret(result.phrase.orEmpty(), notice.outgoing, data.categories)) {
+            when (val heard = VoiceCategory.interpret(result.phrase.orEmpty(), notice.outgoing, data.categories, pendingConcept)) {
                 is VoiceIntent.Record -> payments.confirm(notice.id, account.id, notice.amountCents,
                     heard.category.id, null, heard.concept)
+                is VoiceIntent.AskCategory -> pendingConcept = heard.concept
                 VoiceIntent.Cancel -> finish()
                 VoiceIntent.Transfer -> {
                     startActivity(Intent(this@FrancaVoiceActivity, YapeReviewActivity::class.java)
@@ -172,10 +176,19 @@ class FrancaVoiceActivity : ComponentActivity() {
                 val prompt = when {
                     state.busy -> "Guardando…"
                     error != null -> error
+                    pendingConcept != null -> if (listening) "¿Qué categoría le ponemos?" else "Preparando el micrófono…"
                     listening -> if (notice.outgoing) "¿En qué gastaste?" else "¿Por qué recibiste este pago?"
                     else -> "Preparando el micrófono…"
                 }
+                pendingConcept?.let {
+                    Text("«$it»", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                }
                 Text(prompt, textAlign = TextAlign.Center)
+                if (error == null && listening && pendingConcept == null) {
+                    Text(if (notice.outgoing) "Por ejemplo, «Fue un taxi al trabajo»"
+                        else "Por ejemplo, «Me pagaron por la venta de libros»",
+                        style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                }
                 if (error != null && account != null && state.error == null) {
                     transcript?.takeIf { it.isNotBlank() }?.let {
                         Text("«$it»", style = MaterialTheme.typography.bodySmall, maxLines = 2)
@@ -188,6 +201,14 @@ class FrancaVoiceActivity : ComponentActivity() {
                     }) { Text("Volver a dictar") }
                 }
                 Row {
+                    if (pendingConcept != null) {
+                        TextButton(enabled = !state.busy, onClick = {
+                            pendingConcept = null
+                            failure = null
+                            transcript = null
+                            attempt++
+                        }) { Text("Reiniciar") }
+                    }
                     TextButton(enabled = !state.busy, onClick = { finish() }) { Text("Cerrar") }
                     TextButton(enabled = !state.busy, onClick = {
                         startActivity(Intent(this@FrancaVoiceActivity, YapeReviewActivity::class.java)
