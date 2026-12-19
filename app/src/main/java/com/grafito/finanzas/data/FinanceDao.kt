@@ -20,6 +20,13 @@ interface FinanceDao {
         WHERE type = 'EXPENSE' AND occurredAt >= :start AND occurredAt < :end""")
     fun budgetExpenses(start: Long, end: Long): Flow<List<com.grafito.finanzas.model.BudgetExpense>>
 
+    @Query("""SELECT COALESCE(SUM(CASE type WHEN 'EXPENSE' THEN -amountCents
+        WHEN 'INCOME' THEN amountCents ELSE 0 END), 0) FROM transactions WHERE occurredAt < :start""")
+    suspend fun netBefore(start: Long): Long
+
+    @Query("SELECT * FROM transactions WHERE occurredAt >= :start AND occurredAt <= :through ORDER BY id")
+    suspend fun dailyEntries(start: Long, through: Long): List<TransactionEntity>
+
     @Query("SELECT amountCents FROM monthly_budgets WHERE month = :month")
     fun monthlyBudget(month: String): Flow<Long?>
     @Query("SELECT * FROM monthly_budgets ORDER BY month")

@@ -72,6 +72,7 @@ internal fun HistoryScreen(
     modifier: Modifier = Modifier,
     highlightedEntryId: Long? = null,
     reportSelection: ReportExpenseSelection? = null,
+    initialDay: Long? = null,
     onBackToReport: () -> Unit = {},
     navigationCache: ScreenResultCache<HistoryRequest, Map<LocalDate, List<TransactionEntity>>>? = null,
     onSelect: (TransactionEntity) -> Unit
@@ -79,9 +80,9 @@ internal fun HistoryScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf<String?>(null) }
     var accountId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var dateFilter by rememberSaveable { mutableStateOf(MovementDateFilter.ALL) }
-    var startDay by rememberSaveable { mutableStateOf<Long?>(null) }
-    var endDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var dateFilter by rememberSaveable { mutableStateOf(if (initialDay == null) MovementDateFilter.ALL else MovementDateFilter.CUSTOM) }
+    var startDay by rememberSaveable { mutableStateOf(initialDay) }
+    var endDay by rememberSaveable { mutableStateOf(initialDay) }
     var panel by rememberSaveable { mutableStateOf<HistoryFilterPanel?>(null) }
     val focus = LocalFocusManager.current
     val accounts = remember(data.accounts) { data.accounts.associateBy { it.id } }

@@ -16,6 +16,9 @@ internal val Context.financePreferences by preferencesDataStore(name = "grafito_
 
 class UserPreferences(private val context: Context) {
     private val darkAppearanceKey = booleanPreferencesKey("dark_appearance")
+    private val dailyEnabled = booleanPreferencesKey("daily_summary_enabled")
+    private val dailyMinute = androidx.datastore.preferences.core.intPreferencesKey("daily_summary_minute")
+    private val lastSummary = longPreferencesKey("last_daily_summary")
     private val appLockKey = booleanPreferencesKey("app_lock_enabled")
     private val openQuickKey = booleanPreferencesKey("open_quick_on_launch")
     private val interfaceSoundsKey = booleanPreferencesKey("interface_sounds")
@@ -36,9 +39,27 @@ class UserPreferences(private val context: Context) {
         context.financePreferences.edit { it[darkAppearanceKey] = enabled }
     }
 
+    internal val dailySummary = context.financePreferences.data.map {
+        com.grafito.finanzas.model.DailySchedule(it[dailyEnabled] ?: true, it[dailyMinute] ?: 1200)
+    }.distinctUntilChanged()
+
+    internal suspend fun setDailySummary(value: com.grafito.finanzas.model.DailySchedule) {
+        context.financePreferences.edit {
+            it[dailyEnabled] = value.enabled
+            it[dailyMinute] = value.minute
+        }
+    }
+
+    internal suspend fun lastSummaryDay() = context.financePreferences.data.first()[lastSummary]
+    internal suspend fun markSummaryDay(day: Long) {
+        context.financePreferences.edit { it[lastSummary] = day }
+    }
+
     val appLockEnabled: Flow<Boolean> = context.financePreferences.data.map { it[appLockKey] ?: false }
     suspend fun setAppLock(enabled: Boolean) {
         context.financePreferences.edit { it[appLockKey] = enabled }
+        if (enabled) context.getSystemService(android.app.NotificationManager::class.java)
+            .cancel(com.grafito.finanzas.notifications.DailySummaryWorker.ID)
     }
 
     val openQuickOnLaunch: Flow<Boolean> = context.financePreferences.data.map { it[openQuickKey] ?: true }

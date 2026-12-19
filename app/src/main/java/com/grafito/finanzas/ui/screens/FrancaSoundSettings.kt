@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 
 @Composable
-internal fun FrancaSoundSettings() {
+internal fun FrancaSoundSettings(data: com.grafito.finanzas.model.FinanceState) {
     val context = LocalContext.current
     val app = context.applicationContext
     val prefs = remember(app) { UserPreferences(app) }
@@ -74,6 +74,7 @@ internal fun FrancaSoundSettings() {
                 modifier = Modifier.clickable(role = Role.Button) { playSound(FrancaCue.SAVED) }) {}
         }
     }
+    DailySummarySettings(data)
     SettingsRows {
         FrancaNotices.channels.forEachIndexed { index, channel ->
             if (index > 0) SettingsDivider()

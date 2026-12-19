@@ -158,7 +158,7 @@ internal fun SettingsScreen(
                     }
                     SettingsPage.YAPE -> YapePanel(data.accounts, data.categories, data.defaultAccountId, data.transactions, yapePayments, onYapeSaved)
                     SettingsPage.BCP -> BcpPanel()
-                    SettingsPage.SOUND -> FrancaSoundSettings()
+                    SettingsPage.SOUND -> FrancaSoundSettings(data)
                     SettingsPage.APPEARANCE -> AppearanceSettings()
                     SettingsPage.DEFAULT_ACCOUNT -> DefaultAccountSettings(data, onDefaultAccountChanged)
                     SettingsPage.FAVORITES -> FavoriteSettings(data, onRemoveFavorite, onFavoriteAccountChanged)

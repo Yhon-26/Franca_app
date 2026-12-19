@@ -3,6 +3,12 @@ package com.grafito.finanzas
 import android.app.Notification
 import android.app.NotificationManager
 import com.grafito.finanzas.notifications.BudgetMonitor
+import com.grafito.finanzas.notifications.DailySummaryWorker
+import com.grafito.finanzas.model.DailySchedule
+import androidx.work.WorkManager
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.workDataOf
+import java.time.ZonedDateTime
 import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation.ActivityResult
@@ -400,8 +406,10 @@ class FinanceUiTest {
         for (tab in listOf("Movimientos", "Reportes", "Inicio", "Cuentas")) {
             val destination = compose.onNodeWithContentDescription(tab)
             destination.performClick().assertIsSelected()
-            compose.onNode(hasText(tab) and hasAnyAncestor(hasContentDescription(tab)), useUnmergedTree = true)
-                .assertIsDisplayed()
+            val config = compose.activity.resources.configuration
+            val label = compose.onNode(hasText(tab) and hasAnyAncestor(hasContentDescription(tab)), useUnmergedTree = true)
+            if (config.screenWidthDp - 24 >= 370 && config.fontScale < 1.3f) label.assertIsDisplayed()
+            else label.assertDoesNotExist()
         }
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Mis cuentas").assertIsDisplayed()
@@ -655,6 +663,146 @@ class FinanceUiTest {
         compose.onNodeWithText("Fecha").assertIsNotSelected()
         compose.onNodeWithText("Cuenta").assertIsNotSelected()
         compose.onNodeWithText("Todos").assertIsSelected()
+    }
+
+    private fun prepareDailySummary(): NotificationManager {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        check(app.packageName.endsWith(".validation"))
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                app.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val now = ZonedDateTime.now()
+        val start = now.toLocalDate().atStartOfDay(now.zone).toInstant().toEpochMilli()
+        runBlocking {
+            UserPreferences(app).markSummaryDay(now.toLocalDate().minusDays(2).toEpochDay())
+            val initial = repository.snapshot()
+            repository.restore(initial.copy(transactions = listOf(
+                TransactionEntity(1, EntryType.EXPENSE, 1500, 1, categoryId = 1, note = "Ayer", occurredAt = start - 1),
+                TransactionEntity(2, EntryType.INCOME, 8500, 2, categoryId = 2, note = "Venta de libros", occurredAt = start),
+                TransactionEntity(3, EntryType.EXPENSE, 1250, 1, categoryId = 1, note = "Taxi al trabajo", occurredAt = start),
+                TransactionEntity(4, EntryType.TRANSFER, 5000, 2, toAccountId = 1, note = "Entre cuentas", occurredAt = start),
+                TransactionEntity(5, EntryType.EXPENSE, 9000, 1, categoryId = 1, note = "Mañana",
+                    occurredAt = now.toLocalDate().plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli())
+            )))
+        }
+        return app.getSystemService(NotificationManager::class.java).also { it.cancel(DailySummaryWorker.ID) }
+    }
+
+    private fun NotificationManager.dailyNotice() = activeNotifications.firstOrNull { it.id == DailySummaryWorker.ID }?.notification
+
+    @Test fun dailySummaryWorkerShowsRealNotificationAndFiltersTheDay() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = prepareDailySummary()
+        val prefs = UserPreferences(app)
+        val now = ZonedDateTime.now()
+        val today = now.toLocalDate()
+        val minute = now.hour * 60 + now.minute
+        val work = WorkManager.getInstance(app)
+        val previous = runBlocking { prefs.dailySummary.first() }
+        try {
+            runBlocking { prefs.setDailySummary(DailySchedule(true, minute)) }
+            val request = OneTimeWorkRequestBuilder<DailySummaryWorker>()
+                .setInputData(workDataOf(DailySummaryWorker.DAY to today.toEpochDay(), DailySummaryWorker.MINUTE to minute)).build()
+            work.enqueue(request).result.get()
+            compose.waitUntil(20_000) { manager.dailyNotice() != null }
+            val notice = requireNotNull(manager.dailyNotice())
+            val text = notice.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+            for (value in listOf("Ingresos S/ 85.00", "Gastos S/ 12.50", "Balance del día · S/ 72.50",
+                    "Saldo total · S/ 157.50", "Transporte · S/ 12.50")) assertTrue(text, value in text)
+            assertFalse(notice.publicVersion.extras.toString().contains("S/"))
+            assertTrue(work.getWorkInfosByTag(DailySummaryWorker.TAG).get().any { !it.state.isFinished })
+            notice.contentIntent.send()
+            val open = compose.onNodeWithText("Ver movimientos")
+            compose.waitUntil(10_000) { open.isDisplayed() }
+            checkDailyPreview(app, "resumen-diario.png")
+            open.performClick()
+            compose.waitUntil(10_000) { compose.onNodeWithText("Taxi al trabajo").isDisplayed() }
+            compose.onNodeWithText("Venta de libros").assertExists()
+            compose.onNodeWithText("Ayer").assertDoesNotExist()
+            compose.onNodeWithText("Mañana").assertDoesNotExist()
+            manager.cancel(DailySummaryWorker.ID)
+            runBlocking {
+                DailySummaryWorker.deliver(app, today, now)
+                kotlinx.coroutines.delay(500)
+                assertNull(manager.dailyNotice())
+            }
+        } finally {
+            runBlocking { prefs.setDailySummary(previous) }
+            manager.cancel(DailySummaryWorker.ID)
+        }
+    }
+
+    private fun checkDailyPreview(app: Application, name: String) {
+        try {
+            compose.waitUntil(10_000) { compose.onNodeWithText("Balance del día").isDisplayed() }
+            compose.onNodeWithText("S/ 157.50").assertIsDisplayed()
+        } finally {
+            compose.waitForIdle()
+            Thread.sleep(500)
+            capturePreview(app, name)
+        }
+    }
+
+    @Test fun dailySummaryPreviewAndSwitchSurviveRecreation() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        prepareDailySummary()
+        val prefs = UserPreferences(app)
+        val original = runBlocking { prefs.dailySummary.first() }
+        try {
+            runBlocking { prefs.setDailySummary(DailySchedule(true, 1200)) }
+            compose.onNodeWithContentDescription("Ajustes").performClick()
+            compose.onNodeWithText("Sonido y avisos").performScrollTo().performClick()
+            val toggle = compose.onNodeWithText("Resumen diario")
+            compose.waitUntil(10_000) { toggle.isDisplayed() }
+            toggle.assertIsOn()
+            compose.onNodeWithText("8:00 p. m.").assertExists()
+            capturePreview(app, "horario-resumen.png")
+            compose.onNodeWithText("Ver resumen de hoy").performScrollTo().performClick()
+            checkDailyPreview(app, "vista-resumen.png")
+            compose.onNodeWithText("Cerrar").performClick()
+            toggle.performClick()
+            compose.waitUntil(5000) { !runBlocking { prefs.dailySummary.first().enabled } }
+            compose.activityRule.scenario.recreate()
+            compose.waitUntil(10_000) { toggle.isDisplayed() }
+            toggle.assertIsOff()
+            compose.onNodeWithText("Hora del aviso").assertDoesNotExist()
+            compose.waitUntil(10_000) {
+                WorkManager.getInstance(app).getWorkInfosByTag(DailySummaryWorker.TAG).get().all { it.state.isFinished }
+            }
+        } finally {
+            runBlocking { prefs.setDailySummary(original) }
+        }
+    }
+
+    @Test fun lateSummaryUsesPreviousDateAndProtectsLockedAmounts() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = prepareDailySummary()
+        val prefs = UserPreferences(app)
+        val original = runBlocking { prefs.dailySummary.first() }
+        val now = ZonedDateTime.now().withHour(2).withMinute(0)
+        val yesterday = now.toLocalDate().minusDays(1)
+        try {
+            runBlocking {
+                prefs.setDailySummary(DailySchedule(true, 1200))
+                val summary = DailySummaryWorker.load(app, yesterday, now)
+                assertEquals(-1500L, summary.net)
+                assertEquals(8500L, summary.total)
+                prefs.setAppLock(true)
+                DailySummaryWorker.deliver(app, yesterday, now)
+            }
+            compose.waitUntil(10_000) { manager.dailyNotice() != null }
+            val text = requireNotNull(manager.dailyNotice()).extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+            assertFalse(text.contains("S/"))
+            assertFalse(text.contains("Transporte"))
+            assertTrue(text.contains("Abre Franca"))
+        } finally {
+            runBlocking {
+                prefs.setAppLock(false)
+                prefs.setDailySummary(original)
+            }
+            manager.cancel(DailySummaryWorker.ID)
+        }
     }
 
     private fun prepareBudgetAlerts(): NotificationManager {
