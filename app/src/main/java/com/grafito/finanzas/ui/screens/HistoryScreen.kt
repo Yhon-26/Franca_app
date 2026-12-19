@@ -73,6 +73,8 @@ internal fun HistoryScreen(
     highlightedEntryId: Long? = null,
     reportSelection: ReportExpenseSelection? = null,
     initialDay: Long? = null,
+    initialEndDay: Long? = initialDay,
+    initialCutoff: Int? = null,
     onBackToReport: () -> Unit = {},
     navigationCache: ScreenResultCache<HistoryRequest, Map<LocalDate, List<TransactionEntity>>>? = null,
     onSelect: (TransactionEntity) -> Unit
@@ -82,7 +84,8 @@ internal fun HistoryScreen(
     var accountId by rememberSaveable { mutableStateOf<Long?>(null) }
     var dateFilter by rememberSaveable { mutableStateOf(if (initialDay == null) MovementDateFilter.ALL else MovementDateFilter.CUSTOM) }
     var startDay by rememberSaveable { mutableStateOf(initialDay) }
-    var endDay by rememberSaveable { mutableStateOf(initialDay) }
+    var cutoffMinute by rememberSaveable { mutableStateOf(initialCutoff) }
+    var endDay by rememberSaveable { mutableStateOf(initialEndDay) }
     var panel by rememberSaveable { mutableStateOf<HistoryFilterPanel?>(null) }
     val focus = LocalFocusManager.current
     val accounts = remember(data.accounts) { data.accounts.associateBy { it.id } }
@@ -93,12 +96,17 @@ internal fun HistoryScreen(
     val selectedAccount = accounts[accountId]
     val startDate = startDay?.let(LocalDate::ofEpochDay)
     val endDate = endDay?.let(LocalDate::ofEpochDay)
-    val period = if (reportSelection == null) dateFilter.range(today, zone, startDate, endDate) else null
+    val cutoff = cutoffMinute?.let { com.grafito.finanzas.model.DailySchedule(true, it, weekly = true) }
+    val range = if (reportSelection == null) dateFilter.range(today, zone, startDate, endDate) else null
+    val period = if (range != null && endDate != null && cutoff != null) {
+        range.first..endDate.atTime(cutoff.time).atZone(zone).toInstant().toEpochMilli()
+    } else range
     val hasExtraFilters = selectedAccount != null || period != null
 
     fun clearFilters() {
         type = null
         accountId = null
+        cutoffMinute = null
         dateFilter = MovementDateFilter.ALL
         startDay = null
         endDay = null
@@ -171,7 +179,7 @@ internal fun HistoryScreen(
                     )
                     HistoryFilterControls(
                         account = selectedAccount,
-                        periodLabel = period?.let { movementPeriodLabel(dateFilter, startDate, endDate) },
+                        periodLabel = period?.let { movementPeriodLabel(dateFilter, startDate, endDate) + (cutoff?.let { " · ${it.label}" } ?: "") },
                         showDateFilter = reportSelection == null,
                         onDate = { focus.clearFocus(); panel = HistoryFilterPanel.DATE },
                         onAccount = { focus.clearFocus(); panel = HistoryFilterPanel.ACCOUNT },
@@ -272,11 +280,13 @@ internal fun HistoryScreen(
         }
         HistoryFilterPanel.DATE -> HistoryPeriodPicker(dateFilter, onDismiss = { panel = null }) {
             if (it == MovementDateFilter.CUSTOM) panel = HistoryFilterPanel.RANGE else {
+                cutoffMinute = null
                 dateFilter = it
                 panel = null
             }
         }
         HistoryFilterPanel.RANGE -> HistoryRangePicker(startDate, endDate, today, onDismiss = { panel = HistoryFilterPanel.DATE }) { start, end ->
+            cutoffMinute = null
             startDay = start.toEpochDay()
             endDay = end.toEpochDay()
             dateFilter = MovementDateFilter.CUSTOM

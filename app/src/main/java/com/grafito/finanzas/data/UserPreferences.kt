@@ -16,6 +16,9 @@ internal val Context.financePreferences by preferencesDataStore(name = "grafito_
 
 class UserPreferences(private val context: Context) {
     private val darkAppearanceKey = booleanPreferencesKey("dark_appearance")
+    private val weeklyEnabled = booleanPreferencesKey("weekly_summary_enabled")
+    private val weeklyMinute = androidx.datastore.preferences.core.intPreferencesKey("weekly_summary_minute")
+    private val lastWeek = longPreferencesKey("last_weekly_summary")
     private val dailyEnabled = booleanPreferencesKey("daily_summary_enabled")
     private val dailyMinute = androidx.datastore.preferences.core.intPreferencesKey("daily_summary_minute")
     private val lastSummary = longPreferencesKey("last_daily_summary")
@@ -39,27 +42,37 @@ class UserPreferences(private val context: Context) {
         context.financePreferences.edit { it[darkAppearanceKey] = enabled }
     }
 
+    internal val weeklySummary = context.financePreferences.data.map {
+        com.grafito.finanzas.model.DailySchedule(it[weeklyEnabled] ?: true, it[weeklyMinute] ?: 1260, weekly = true)
+    }.distinctUntilChanged()
+
+    internal fun summarySchedule(weekly: Boolean) = if (weekly) weeklySummary else dailySummary
+
     internal val dailySummary = context.financePreferences.data.map {
         com.grafito.finanzas.model.DailySchedule(it[dailyEnabled] ?: true, it[dailyMinute] ?: 1200)
     }.distinctUntilChanged()
 
-    internal suspend fun setDailySummary(value: com.grafito.finanzas.model.DailySchedule) {
+    internal suspend fun setSummarySchedule(value: com.grafito.finanzas.model.DailySchedule) {
         context.financePreferences.edit {
-            it[dailyEnabled] = value.enabled
-            it[dailyMinute] = value.minute
+            it[if (value.weekly) weeklyEnabled else dailyEnabled] = value.enabled
+            it[if (value.weekly) weeklyMinute else dailyMinute] = value.minute
         }
     }
 
-    internal suspend fun lastSummaryDay() = context.financePreferences.data.first()[lastSummary]
-    internal suspend fun markSummaryDay(day: Long) {
-        context.financePreferences.edit { it[lastSummary] = day }
+    internal suspend fun lastSummaryDay(weekly: Boolean = false) =
+        context.financePreferences.data.first()[if (weekly) lastWeek else lastSummary]
+    internal suspend fun markSummaryDay(day: Long, weekly: Boolean = false) {
+        context.financePreferences.edit { it[if (weekly) lastWeek else lastSummary] = day }
     }
 
     val appLockEnabled: Flow<Boolean> = context.financePreferences.data.map { it[appLockKey] ?: false }
     suspend fun setAppLock(enabled: Boolean) {
         context.financePreferences.edit { it[appLockKey] = enabled }
         if (enabled) context.getSystemService(android.app.NotificationManager::class.java)
-            .cancel(com.grafito.finanzas.notifications.DailySummaryWorker.ID)
+            .apply {
+                cancel(com.grafito.finanzas.notifications.DailySummaryWorker.ID)
+                cancel(com.grafito.finanzas.notifications.DailySummaryWorker.WEEK_ID)
+            }
     }
 
     val openQuickOnLaunch: Flow<Boolean> = context.financePreferences.data.map { it[openQuickKey] ?: true }

@@ -17,6 +17,7 @@ import com.grafito.finanzas.data.UserPreferences
 import com.grafito.finanzas.model.DailySchedule
 import com.grafito.finanzas.model.DailySummary
 import com.grafito.finanzas.model.Money
+import com.grafito.finanzas.model.weekStart
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -34,13 +35,14 @@ class DailySummaryWorker(context: Context, params: WorkerParameters) : Coroutine
         return try {
             val now = ZonedDateTime.now()
             val target = LocalDate.ofEpochDay(inputData.getLong(DAY, now.toLocalDate().toEpochDay()))
-            val schedule = UserPreferences(applicationContext).dailySummary.first()
+            val weekly = inputData.getBoolean(WEEKLY, false)
+            val schedule = UserPreferences(applicationContext).summarySchedule(weekly).first()
             if (schedule.enabled) {
                 // Queue the next local evening before publishing, even when notifications are muted.
                 withContext(Dispatchers.IO) { enqueue(applicationContext, schedule, now).result.get() }
                 if (schedule.minute == inputData.getInt(MINUTE, -1)) {
                     if (now.isBefore(target.atTime(schedule.time).atZone(now.zone))) return Result.retry()
-                    deliver(applicationContext, target, now)
+                    deliver(applicationContext, target, now, weekly)
                 }
             }
             Result.success()
@@ -57,31 +59,42 @@ class DailySummaryWorker(context: Context, params: WorkerParameters) : Coroutine
         const val DAY = "summaryDay"
         const val MINUTE = "summaryMinute"
         const val ID = 4208
+        const val WEEK_ID = 4209
+        const val WEEKLY = "weekly"
+        const val WEEK_TAG = "franca_weekly_summary"
+        fun tag(weekly: Boolean) = if (weekly) WEEK_TAG else TAG
+        fun id(weekly: Boolean) = if (weekly) WEEK_ID else ID
+        fun heading(weekly: Boolean) = if (weekly) "Resumen semanal" else "Resumen diario"
+        fun rangeLabel(start: LocalDate, end: LocalDate): String {
+            val format = DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("es-PE"))
+            return "${start.format(format)} – ${end.format(format)}"
+        }
         private val delivery = Mutex()
         val dateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("d 'de' MMMM", Locale.forLanguageTag("es-PE"))
 
         fun schedule(context: Context, value: DailySchedule) {
             if (value.enabled) enqueue(context, value, ZonedDateTime.now())
             else {
-                WorkManager.getInstance(context).cancelAllWorkByTag(TAG)
-                context.getSystemService(NotificationManager::class.java).cancel(ID)
+                WorkManager.getInstance(context).cancelAllWorkByTag(tag(value.weekly))
+                context.getSystemService(NotificationManager::class.java).cancel(id(value.weekly))
             }
         }
 
         private fun enqueue(context: Context, value: DailySchedule, now: ZonedDateTime): Operation {
             val next = value.next(now)
+            val tag = tag(value.weekly)
             val request = OneTimeWorkRequestBuilder<DailySummaryWorker>()
-                .addTag(TAG)
+                .addTag(tag)
                 .setInitialDelay(next.toInstant().toEpochMilli() - now.toInstant().toEpochMilli(), TimeUnit.MILLISECONDS)
-                .setInputData(workDataOf(DAY to next.toLocalDate().toEpochDay(), MINUTE to value.minute))
+                .setInputData(workDataOf(DAY to next.toLocalDate().toEpochDay(), MINUTE to value.minute, WEEKLY to value.weekly))
                 .build()
-            return WorkManager.getInstance(context).enqueueUniqueWork("$TAG-${next.toEpochSecond()}",
+            return WorkManager.getInstance(context).enqueueUniqueWork("$tag-${next.toEpochSecond()}",
                 ExistingWorkPolicy.KEEP, request)
         }
 
-        suspend fun load(context: Context, day: LocalDate, now: ZonedDateTime): DailySummary {
+        suspend fun load(context: Context, day: LocalDate, now: ZonedDateTime, endDay: LocalDate = day): DailySummary {
             val start = day.atStartOfDay(now.zone).toInstant().toEpochMilli()
-            val end = day.plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli() - 1
+            val end = endDay.plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli() - 1
             val db = FinanceDatabase.get(context)
             return db.withTransaction {
                 val dao = db.dao()
@@ -92,44 +105,47 @@ class DailySummaryWorker(context: Context, params: WorkerParameters) : Coroutine
         }
 
         @SuppressLint("MissingPermission")
-        suspend fun deliver(context: Context, day: LocalDate, now: ZonedDateTime) = delivery.withLock {
+        suspend fun deliver(context: Context, day: LocalDate, now: ZonedDateTime, weekly: Boolean = false) = delivery.withLock {
             val prefs = UserPreferences(context)
-            val setting = prefs.dailySummary.first()
-            if (!setting.due(day, now) || (prefs.lastSummaryDay() ?: Long.MIN_VALUE) >= day.toEpochDay()) return@withLock
+            val setting = prefs.summarySchedule(weekly).first()
+            if (!setting.due(day, now) || (prefs.lastSummaryDay(weekly) ?: Long.MIN_VALUE) >= day.toEpochDay()) return@withLock
             val manager = context.getSystemService(NotificationManager::class.java)
             if (!manager.areNotificationsEnabled()) return@withLock
-            manager.createNotificationChannel(NotificationChannel(TAG, "Resumen diario", NotificationManager.IMPORTANCE_DEFAULT))
-            if (manager.getNotificationChannel(TAG)?.importance == NotificationManager.IMPORTANCE_NONE) return@withLock
-            val summary = load(context, day, now)
+            val tag = tag(weekly)
+            val id = id(weekly)
+            manager.createNotificationChannel(NotificationChannel(tag, heading(weekly), NotificationManager.IMPORTANCE_DEFAULT))
+            if (manager.getNotificationChannel(tag)?.importance == NotificationManager.IMPORTANCE_NONE) return@withLock
+            val start = if (weekly) day.weekStart() else day
+            val summary = load(context, start, setting.cutoff(day, now), day)
             val locked = prefs.appLockEnabled.first()
-            val title = "Resumen · ${day.format(dateFormat)}"
-            val privateText = "Abre Franca para ver tu resumen diario"
+            val title = if (weekly) "Resumen semanal · ${rangeLabel(start, day)}" else "Resumen · ${day.format(dateFormat)}"
+            val privateText = "Abre Franca para ver tu ${heading(weekly).lowercase()}"
             val firstLine = if (summary.count == 0) "Sin ingresos ni gastos" else
                 "Ingresos ${Money.format(summary.income)} · Gastos ${Money.format(summary.expenses)}"
             val details = if (locked) privateText else buildString {
                 appendLine(firstLine)
-                appendLine("Balance del día · ${Money.format(summary.net)}")
+                appendLine("${if (weekly) "Balance semanal" else "Balance del día"} · ${Money.format(summary.net)}")
                 append("Saldo total · ${Money.format(summary.total)}")
                 summary.leadingCategory?.let { append("\n$it · ${Money.format(summary.leadingAmount)}") }
             }
             val intent = Intent(context, MainActivity::class.java).setAction(OPEN)
-                .putExtra(DAY, day.toEpochDay()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val open = PendingIntent.getActivity(context, ID, intent,
+                .putExtra(MINUTE, setting.minute).putExtra(WEEKLY, weekly).putExtra(DAY, day.toEpochDay()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val open = PendingIntent.getActivity(context, id, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val notice = NotificationCompat.Builder(context, TAG)
+            val notice = NotificationCompat.Builder(context, tag)
                 .setSmallIcon(R.drawable.ic_franca_notification)
                 .setColor(ContextCompat.getColor(context, R.color.franca_brand_blue))
                 .setContentTitle(title).setContentText(if (locked) privateText else firstLine)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(details))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(NotificationCompat.Builder(context, TAG)
-                    .setSmallIcon(R.drawable.ic_franca_notification).setContentTitle("Resumen diario")
+                .setPublicVersion(NotificationCompat.Builder(context, tag)
+                    .setSmallIcon(R.drawable.ic_franca_notification).setContentTitle(heading(weekly))
                     .setContentText(privateText).build())
                 .setContentIntent(open).setAutoCancel(true)
                 .setTimeoutAfter(TimeUnit.HOURS.toMillis(23)).build()
-            if (prefs.dailySummary.first() != setting) return@withLock
-            manager.notify(ID, notice)
-            prefs.markSummaryDay(day.toEpochDay())
+            if (prefs.summarySchedule(weekly).first() != setting) return@withLock
+            manager.notify(id, notice)
+            prefs.markSummaryDay(day.toEpochDay(), weekly)
         }
     }
 }

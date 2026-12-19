@@ -74,7 +74,8 @@ internal fun FrancaSoundSettings(data: com.grafito.finanzas.model.FinanceState) 
                 modifier = Modifier.clickable(role = Role.Button) { playSound(FrancaCue.SAVED) }) {}
         }
     }
-    DailySummarySettings(data)
+    SummarySettings(data, weekly = false)
+    SummarySettings(data, weekly = true)
     SettingsRows {
         FrancaNotices.channels.forEachIndexed { index, channel ->
             if (index > 0) SettingsDivider()

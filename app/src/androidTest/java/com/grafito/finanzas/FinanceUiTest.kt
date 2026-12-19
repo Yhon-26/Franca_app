@@ -701,7 +701,7 @@ class FinanceUiTest {
         val work = WorkManager.getInstance(app)
         val previous = runBlocking { prefs.dailySummary.first() }
         try {
-            runBlocking { prefs.setDailySummary(DailySchedule(true, minute)) }
+            runBlocking { prefs.setSummarySchedule(DailySchedule(true, minute)) }
             val request = OneTimeWorkRequestBuilder<DailySummaryWorker>()
                 .setInputData(workDataOf(DailySummaryWorker.DAY to today.toEpochDay(), DailySummaryWorker.MINUTE to minute)).build()
             work.enqueue(request).result.get()
@@ -728,7 +728,7 @@ class FinanceUiTest {
                 assertNull(manager.dailyNotice())
             }
         } finally {
-            runBlocking { prefs.setDailySummary(previous) }
+            runBlocking { prefs.setSummarySchedule(previous) }
             manager.cancel(DailySummaryWorker.ID)
         }
     }
@@ -750,7 +750,7 @@ class FinanceUiTest {
         val prefs = UserPreferences(app)
         val original = runBlocking { prefs.dailySummary.first() }
         try {
-            runBlocking { prefs.setDailySummary(DailySchedule(true, 1200)) }
+            runBlocking { prefs.setSummarySchedule(DailySchedule(true, 1200)) }
             compose.onNodeWithContentDescription("Ajustes").performClick()
             compose.onNodeWithText("Sonido y avisos").performScrollTo().performClick()
             val toggle = compose.onNodeWithText("Resumen diario")
@@ -771,7 +771,7 @@ class FinanceUiTest {
                 WorkManager.getInstance(app).getWorkInfosByTag(DailySummaryWorker.TAG).get().all { it.state.isFinished }
             }
         } finally {
-            runBlocking { prefs.setDailySummary(original) }
+            runBlocking { prefs.setSummarySchedule(original) }
         }
     }
 
@@ -784,7 +784,7 @@ class FinanceUiTest {
         val yesterday = now.toLocalDate().minusDays(1)
         try {
             runBlocking {
-                prefs.setDailySummary(DailySchedule(true, 1200))
+                prefs.setSummarySchedule(DailySchedule(true, 1200))
                 val summary = DailySummaryWorker.load(app, yesterday, now)
                 assertEquals(-1500L, summary.net)
                 assertEquals(8500L, summary.total)
@@ -799,9 +799,145 @@ class FinanceUiTest {
         } finally {
             runBlocking {
                 prefs.setAppLock(false)
-                prefs.setDailySummary(original)
+                prefs.setSummarySchedule(original)
             }
             manager.cancel(DailySummaryWorker.ID)
+        }
+    }
+
+    private fun simulatedSunday() = ZonedDateTime.now()
+        .with(java.time.temporal.TemporalAdjusters.previous(java.time.DayOfWeek.SUNDAY))
+        .withHour(21).withMinute(0).withSecond(0).withNano(0)
+
+    private fun prepareWeek(sunday: ZonedDateTime): NotificationManager {
+        val manager = prepareDailySummary()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val start = sunday.minusDays(6).withHour(0).toInstant().toEpochMilli()
+        val end = sunday.toInstant().toEpochMilli()
+        runBlocking {
+            UserPreferences(app).markSummaryDay(sunday.minusWeeks(1).toLocalDate().toEpochDay(), weekly = true)
+            repository.restore(repository.snapshot().copy(transactions = listOf(
+                TransactionEntity(1, EntryType.EXPENSE, 1500, 1, categoryId = 1, note = "Anterior", occurredAt = start - 1),
+                TransactionEntity(2, EntryType.INCOME, 30000, 2, categoryId = 2, note = "Venta del lunes", occurredAt = start),
+                TransactionEntity(3, EntryType.EXPENSE, 1250, 1, categoryId = 1, note = "Taxi", occurredAt = start + 1000),
+                TransactionEntity(4, EntryType.TRANSFER, 5000, 2, toAccountId = 1, note = "Entre cuentas", occurredAt = end - 1000),
+                TransactionEntity(5, EntryType.EXPENSE, 3000, 1, categoryId = 1, note = "Viaje del domingo", occurredAt = end),
+                TransactionEntity(6, EntryType.EXPENSE, 9000, 1, categoryId = 1, note = "Después del corte", occurredAt = end + 60000)
+            )))
+        }
+        manager.cancel(DailySummaryWorker.WEEK_ID)
+        return manager
+    }
+
+    private fun NotificationManager.weekNotice() =
+        activeNotifications.firstOrNull { it.id == DailySummaryWorker.WEEK_ID }?.notification
+
+    @Test fun weeklyNoticeOpensMatchingWeek() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sunday = simulatedSunday()
+        val manager = prepareWeek(sunday)
+        val prefs = UserPreferences(app)
+        val original = runBlocking { prefs.weeklySummary.first() }
+        try {
+            runBlocking {
+                prefs.setSummarySchedule(DailySchedule(true, 1260, true))
+                DailySummaryWorker.deliver(app, sunday.toLocalDate(), sunday.plusHours(5), true)
+            }
+            compose.waitUntil(10000) { manager.weekNotice() != null }
+            val notice = requireNotNull(manager.weekNotice())
+            val text = notice.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+            for (value in listOf("Ingresos S/ 300.00", "Gastos S/ 42.50", "Balance semanal · S/ 257.50",
+                "Saldo total · S/ 342.50", "Transporte · S/ 42.50")) assertTrue(text, value in text)
+            assertFalse(notice.publicVersion.extras.toString().contains("S/"))
+            notice.contentIntent.send()
+            compose.waitUntil(10000) { compose.onNodeWithText("Balance semanal").isDisplayed() }
+            compose.onNodeWithText("S/ 342.50").assertIsDisplayed()
+            compose.onNodeWithText("Hasta las 9:00 p. m.").assertExists()
+            Thread.sleep(500)
+            capturePreview(app, "resumen-semanal.png")
+            compose.onNodeWithText("Ver movimientos").performClick()
+            compose.waitUntil(10000) { compose.onNodeWithText("Viaje del domingo").isDisplayed() }
+            compose.onNodeWithText("Venta del lunes").assertExists()
+            compose.onNodeWithText("Después del corte").assertDoesNotExist()
+            compose.onNodeWithText("Anterior").assertDoesNotExist()
+        } finally {
+            runBlocking { prefs.setSummarySchedule(original) }
+            manager.cancel(DailySummaryWorker.WEEK_ID)
+        }
+    }
+
+    @Test fun weeklySettingsAndPreviewAreIndependent() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        prepareDailySummary()
+        val prefs = UserPreferences(app)
+        val original = runBlocking { prefs.weeklySummary.first() }
+        val daily = runBlocking { prefs.dailySummary.first() }
+        try {
+            runBlocking { prefs.setSummarySchedule(DailySchedule(true, 1260, true)) }
+            compose.onNodeWithContentDescription("Ajustes").performClick()
+            compose.onNodeWithText("Sonido y avisos").performScrollTo().performClick()
+            val toggle = compose.onNodeWithText("Resumen semanal")
+            compose.waitUntil(10000) { toggle.isDisplayed() }
+            toggle.assertIsOn()
+            compose.onNodeWithText("9:00 p. m.").assertExists()
+            compose.onNodeWithText("Cada domingo").assertExists()
+            val preview = compose.onNodeWithText("Ver esta semana")
+            preview.performScrollTo()
+            Thread.sleep(500)
+            capturePreview(app, "horario-semanal.png")
+            preview.performClick()
+            compose.waitUntil(10000) { compose.onNodeWithText("Balance semanal").isDisplayed() }
+            compose.onNodeWithText("S/ 157.50").assertIsDisplayed()
+            compose.onNodeWithText("Cerrar").performClick()
+            toggle.performClick()
+            compose.waitUntil(5000) { !runBlocking { prefs.weeklySummary.first().enabled } }
+            compose.activityRule.scenario.recreate()
+            compose.waitUntil(10000) { toggle.isDisplayed() }
+            toggle.assertIsOff()
+            compose.onNodeWithText("Cada domingo").assertDoesNotExist()
+            assertEquals(daily, runBlocking { prefs.dailySummary.first() })
+            val work = WorkManager.getInstance(app)
+            compose.waitUntil(10000) {
+                work.getWorkInfosByTag(DailySummaryWorker.WEEK_TAG).get().all { it.state.isFinished }
+            }
+            assertTrue(work.getWorkInfosByTag(DailySummaryWorker.TAG).get().any { !it.state.isFinished })
+        } finally {
+            runBlocking { prefs.setSummarySchedule(original) }
+        }
+    }
+
+    @Test fun weeklyPrivacyAndDeduplicationPreserveDailyNotice() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sunday = simulatedSunday()
+        val day = sunday.toLocalDate()
+        val manager = prepareWeek(sunday)
+        val prefs = UserPreferences(app)
+        val original = runBlocking { prefs.weeklySummary.first() }
+        try {
+            runBlocking {
+                prefs.setSummarySchedule(DailySchedule(true, 1260, true))
+                prefs.markSummaryDay(day.minusDays(1).toEpochDay())
+                prefs.setAppLock(true)
+                DailySummaryWorker.deliver(app, day, sunday)
+                DailySummaryWorker.deliver(app, day, sunday, true)
+            }
+            compose.waitUntil(10000) { manager.weekNotice() != null && manager.dailyNotice() != null }
+            val text = requireNotNull(manager.weekNotice()).extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+            assertFalse(text.contains("S/"))
+            assertFalse(text.contains("Transporte"))
+            assertTrue(text.contains("resumen semanal"))
+            manager.cancel(DailySummaryWorker.WEEK_ID)
+            compose.waitUntil(5000) { manager.weekNotice() == null }
+            runBlocking { DailySummaryWorker.deliver(app, day, sunday.plusMinutes(10), true) }
+            assertNull(manager.weekNotice())
+            assertNotNull(manager.dailyNotice())
+        } finally {
+            runBlocking {
+                prefs.setAppLock(false)
+                prefs.setSummarySchedule(original)
+            }
+            manager.cancel(DailySummaryWorker.ID)
+            manager.cancel(DailySummaryWorker.WEEK_ID)
         }
     }
 

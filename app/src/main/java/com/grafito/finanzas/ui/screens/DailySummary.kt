@@ -26,16 +26,17 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import com.grafito.finanzas.model.DailySummary
+import com.grafito.finanzas.model.weekStart
 import com.grafito.finanzas.model.FinanceState
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun DailySummarySettings(data: FinanceState) {
+internal fun SummarySettings(data: FinanceState, weekly: Boolean) {
     val context = LocalContext.current
     val app = context.applicationContext
     val prefs = remember(app) { UserPreferences(app) }
-    val flow = remember(prefs) { prefs.dailySummary.catch { if (it is IOException) emit(DailySchedule(false, 1200)) else throw it } }
+    val flow = remember(prefs, weekly) { prefs.summarySchedule(weekly).catch { if (it is IOException) emit(DailySchedule(false, 1200, weekly)) else throw it } }
     val schedule by flow.collectAsStateWithLifecycle(initialValue = null)
     val setting = schedule ?: return
     val scope = rememberCoroutineScope()
@@ -45,7 +46,7 @@ internal fun DailySummarySettings(data: FinanceState) {
     fun save(value: DailySchedule) {
         scope.launch {
             try {
-                prefs.setDailySummary(value)
+                prefs.setSummarySchedule(value)
                 failed = false
             } catch (_: IOException) {
                 failed = true
@@ -53,17 +54,17 @@ internal fun DailySummarySettings(data: FinanceState) {
         }
     }
     SettingsRows {
-        SettingsRow(Icons.Outlined.CalendarToday, "Resumen diario",
+        SettingsRow(Icons.Outlined.CalendarToday, DailySummaryWorker.heading(weekly),
             modifier = Modifier.toggleable(value = setting.enabled, role = Role.Switch) { save(setting.copy(enabled = it)) },
-            summary = "Ingresos, gastos y saldo") {
+            summary = if (weekly) "De lunes a domingo" else "Ingresos, gastos y saldo") {
             Switch(checked = setting.enabled, onCheckedChange = null)
         }
         if (setting.enabled) {
             SettingsDivider()
-            SettingsLink(Icons.Outlined.AccessTime, "Hora del aviso", setting.label) { editing = true }
+            SettingsLink(Icons.Outlined.AccessTime, if (weekly) "Cada domingo" else "Hora del aviso", setting.label) { editing = true }
         }
         SettingsDivider()
-        SettingsLink(Icons.Outlined.Visibility, "Ver resumen de hoy", null) { preview = true }
+        SettingsLink(Icons.Outlined.Visibility, if (weekly) "Ver esta semana" else "Ver resumen de hoy", null) { preview = true }
     }
     if (editing) DisposableEffect(context) {
         val picker = TimePickerDialog(context, { _, hour, minute ->
@@ -75,25 +76,31 @@ internal fun DailySummarySettings(data: FinanceState) {
     }
     val manager = app.getSystemService(NotificationManager::class.java)
     if (setting.enabled && (!manager.areNotificationsEnabled() ||
-            manager.getNotificationChannel(DailySummaryWorker.TAG)?.importance == NotificationManager.IMPORTANCE_NONE)) {
+            manager.getNotificationChannel(DailySummaryWorker.tag(weekly))?.importance == NotificationManager.IMPORTANCE_NONE)) {
         Text("Activa el resumen en Permisos de avisos.", style = MaterialTheme.typography.bodySmall)
     }
     if (failed) Text("No se pudo guardar el horario.", color = MaterialTheme.colorScheme.error)
-    if (preview) DailySummaryDialog(data, LocalDate.now(), onClose = { preview = false })
+    if (preview) SummaryDialog(data, LocalDate.now(), weekly, onClose = { preview = false })
 }
 
 @Composable
-internal fun DailySummaryDialog(data: FinanceState, day: LocalDate, onClose: () -> Unit, onHistory: (() -> Unit)? = null) {
-    val totals = remember(data, day) { DailySummary.fromLedger(data, day, ZonedDateTime.now()) }
+internal fun SummaryDialog(data: FinanceState, day: LocalDate, weekly: Boolean, cutoffMinute: Int? = null, onClose: () -> Unit, onHistory: (() -> Unit)? = null) {
+    val start = if (weekly) day.weekStart() else day
+    val cutoff = cutoffMinute?.let { DailySchedule(true, it, weekly = true) }
+    val totals = remember(data, start, day, cutoffMinute) {
+        val now = ZonedDateTime.now()
+        DailySummary.fromLedger(data, start, cutoff?.cutoff(day, now) ?: now, day)
+    }
     AlertDialog(onDismissRequest = onClose,
-        title = { Text("Resumen · ${day.format(DailySummaryWorker.dateFormat)}") },
+        title = { Text(if (weekly) "Semana del ${DailySummaryWorker.rangeLabel(start, day)}" else "Resumen · ${day.format(DailySummaryWorker.dateFormat)}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (cutoff != null) Text("Hasta las ${cutoff.label}", style = MaterialTheme.typography.labelMedium)
                 if (totals.count == 0) Text("Sin ingresos ni gastos")
                 SummaryLine("Ingresos", totals.income)
                 SummaryLine("Gastos", totals.expenses)
                 HorizontalDivider()
-                SummaryLine("Balance del día", totals.net)
+                SummaryLine(if (weekly) "Balance semanal" else "Balance del día", totals.net)
                 totals.leadingCategory?.let {
                     Text("Mayor gasto por categoría", style = MaterialTheme.typography.labelMedium)
                     SummaryLine(it, totals.leadingAmount)

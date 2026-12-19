@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.content.Intent
 import com.grafito.finanzas.notifications.BudgetMonitor
 import com.grafito.finanzas.notifications.DailySummaryWorker
+import com.grafito.finanzas.model.weekStart
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -61,12 +62,15 @@ import androidx.lifecycle.lifecycleScope
 private enum class Tab { HOME, HISTORY, ACCOUNTS, REPORTS, SETTINGS }
 
 class MainActivity : ComponentActivity() {
+    private var weeklyRequested by mutableStateOf<Int?>(null)
     private var summaryDay by mutableStateOf<Long?>(null)
 
     private fun readSummaryIntent(intent: Intent) {
         if (intent.action != DailySummaryWorker.OPEN) return
         val today = LocalDate.now().toEpochDay()
-        summaryDay = intent.getLongExtra(DailySummaryWorker.DAY, today).takeIf { it in today - 2..today }
+        weeklyRequested = if (intent.getBooleanExtra(DailySummaryWorker.WEEKLY, false))
+            intent.getIntExtra(DailySummaryWorker.MINUTE, 1260).coerceIn(0, 1439) else null
+        summaryDay = intent.getLongExtra(DailySummaryWorker.DAY, today).takeIf { it in today - (if (weeklyRequested != null) 8 else 2)..today }
     }
 
     private var openBudget by mutableStateOf(false)
@@ -88,8 +92,8 @@ class MainActivity : ComponentActivity() {
             openBudget = intent.action == BudgetMonitor.OPEN
             readSummaryIntent(intent)
         }
-        lifecycleScope.launch {
-            UserPreferences(applicationContext).dailySummary
+        for (weekly in listOf(false, true)) lifecycleScope.launch {
+            UserPreferences(applicationContext).summarySchedule(weekly)
                 .catch { if (it !is java.io.IOException) throw it }
                 .collect { DailySummaryWorker.schedule(applicationContext, it) }
         }
@@ -113,7 +117,7 @@ class MainActivity : ComponentActivity() {
                                 Modifier.clearAndSetSemantics { hideFromAccessibility() }
                             } else Modifier
                             Box(Modifier.fillMaxSize().then(screenSemantics)) {
-                                MainApp(vm, yape, showIntro, openBudget, summaryDay) {
+                                MainApp(vm, yape, showIntro, openBudget, summaryDay, weeklyRequested) {
                                     openBudget = false
                                     summaryDay = null
                                 }
@@ -132,7 +136,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisible: Boolean,
-                    budgetRequested: Boolean, requestedDay: Long?, consumed: () -> Unit) {
+                    budgetRequested: Boolean, requestedDay: Long?, weeklyRequested: Int?, consumed: () -> Unit) {
     val budget by vm.budgets.state.collectAsStateWithLifecycle()
     androidx.lifecycle.compose.LifecycleResumeEffect(vm) {
         vm.budgets.refreshDate()
@@ -179,11 +183,15 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     val playSound = LocalFrancaSounds.current
     var checkedLaunch by rememberSaveable { mutableStateOf(false) }
     var dailyDialog by rememberSaveable { mutableStateOf<Long?>(null) }
+    var weeklyDialog by rememberSaveable { mutableStateOf<Int?>(null) }
+    var historyCutoff by rememberSaveable { mutableStateOf<Int?>(null) }
+    var historyEnd by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyVisit by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(requestedDay) {
+    LaunchedEffect(requestedDay, weeklyRequested) {
         if (requestedDay != null) {
             checkedLaunch = true
+            weeklyDialog = weeklyRequested
             dailyDialog = requestedDay
             consumed()
         }
@@ -357,7 +365,8 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                             }
                             Tab.HISTORY -> key(historyVisit) {
                                 HistoryScreen(data, page, highlightedEntryId = highlightedEntryId,
-                                    initialDay = historyDay, navigationCache = historyCache, onSelect = { openEdit(it) })
+                                    initialDay = historyDay, initialEndDay = historyEnd, initialCutoff = historyCutoff,
+                                    navigationCache = historyCache, onSelect = { openEdit(it) })
                             }
                             Tab.ACCOUNTS -> AccountsScreen(
                                 data = data,
@@ -412,9 +421,11 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     }
 
     dailyDialog?.takeIf { data.isLoaded && !introVisible }?.let { day ->
-        DailySummaryDialog(data, LocalDate.ofEpochDay(day), onClose = { dailyDialog = null }) {
+        SummaryDialog(data, LocalDate.ofEpochDay(day), weeklyDialog != null, weeklyDialog, onClose = { dailyDialog = null }) {
             dailyDialog = null
-            historyDay = day
+            historyCutoff = weeklyDialog
+            historyEnd = day
+            historyDay = if (weeklyDialog != null) LocalDate.ofEpochDay(day).weekStart().toEpochDay() else day
             historyVisit++
             currentTab = Tab.HISTORY
         }
