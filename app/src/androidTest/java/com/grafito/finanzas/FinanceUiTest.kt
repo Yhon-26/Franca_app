@@ -980,6 +980,70 @@ class FinanceUiTest {
         }
     }
 
+    @Test fun homeDailyBudgetUpdatesAndIgnoresTransfers() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val today = LocalDate.now()
+        val month = YearMonth.from(today)
+        val days = month.lengthOfMonth() - today.dayOfMonth + 1
+        val last = today.minusWeeks(1)
+        val prior = if (YearMonth.from(last) == month) 2500L else 0L
+        fun stamp(day: LocalDate) = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        runBlocking {
+            val initial = repository.snapshot()
+            repository.restore(initial.copy(budgets = listOf(MonthlyBudgetEntity(month.toString(), 5000L * days + prior)),
+                transactions = listOf(
+                    TransactionEntity(1, EntryType.INCOME, 150000, 2, categoryId = 2, occurredAt = stamp(today)),
+                    TransactionEntity(2, EntryType.EXPENSE, 2500, 1, categoryId = 1, note = "Taxi", occurredAt = stamp(last)),
+                    TransactionEntity(3, EntryType.TRANSFER, 30000, 2, toAccountId = 1, occurredAt = stamp(today)),
+                    TransactionEntity(4, EntryType.EXPENSE, 1250, 1, categoryId = 1, note = "Pasaje", occurredAt = stamp(today))
+                )))
+        }
+        val current = compose.onNode(hasText("Disponible para hoy") and hasText("S/ 37.50"))
+        compose.waitUntil(10000) { current.isDisplayed() }
+        compose.onNodeWithText("Esta semana · S/ 12.50 · 50 % menos").assertIsDisplayed()
+        capturePreview(app, "inicio-inteligente.png")
+        val extra = runBlocking { requireNotNull(repository.addEntry(EntryType.EXPENSE, 4000, 1, 1, "Taxi")) }
+        compose.waitUntil(10000) { compose.onNodeWithText("Gastaste S/ 52.50 de S/ 50.00").isDisplayed() }
+        compose.onNode(hasText("Disponible para hoy") and hasText("S/ 0.00")).assertIsDisplayed()
+        runBlocking { repository.deleteEntry(extra) }
+        compose.waitUntil(10000) { current.isDisplayed() }
+        current.performClick()
+        compose.onNodeWithText("Ver presupuesto").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Disponible para hoy · S/ 37.50").isDisplayed() }
+    }
+
+    @Test fun homeDailyPlanEstimatesAndRemovesPaidBills() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val month = YearMonth.now()
+        fun bill(id: Long) = TransactionEntity(id, EntryType.EXPENSE, 1500, 2, note = "Internet",
+            occurredAt = month.minusMonths(id).atEndOfMonth().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        runBlocking {
+            repository.restore(repository.snapshot().copy(transactions = listOf(bill(1), bill(2)),
+                budgets = listOf(MonthlyBudgetEntity(month.toString(), (month.lengthOfMonth() - LocalDate.now().dayOfMonth + 1) * 10000L))))
+        }
+        val card = compose.onNodeWithText("Disponible para hoy")
+        compose.waitUntil(10000) { card.isDisplayed() && compose.onAllNodesWithText("S/ 70.00").fetchSemanticsNodes().size == 2 }
+        card.performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Posibles pagos del mes").isDisplayed() }
+        compose.onNodeWithText("S/ 55.00").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("El saldo de tus cuentas limita lo disponible.").assertExists()
+        Thread.sleep(400)
+        capturePreview(app, "inicio-estimacion.png")
+        runBlocking { repository.addEntry(EntryType.EXPENSE, 1500, 2, null, "Internet") }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Posibles pagos del mes").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("S/ 55.00").fetchSemanticsNodes().size == 2 }
+    }
+
+    @Test fun homeOffersMonthlySetupWithoutCreatingABudget() {
+        val start = compose.onNodeWithText("Configurar presupuesto diario")
+        compose.waitUntil(10000) { start.isDisplayed() }
+        start.performClick()
+        compose.onNodeWithText("Definir límite mensual").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Definir presupuesto").isDisplayed() }
+        assertTrue(runBlocking { repository.snapshot().budgets.isEmpty() })
+    }
+
     private fun prepareBudgetAlerts(): NotificationManager {
         val app = ApplicationProvider.getApplicationContext<Application>()
         check(app.packageName.endsWith(".validation"))
@@ -1045,7 +1109,7 @@ class FinanceUiTest {
         assertTrue(message().contains("S/ 20.00"))
         val home = compose.onNodeWithText("Quedan S/ 20.00 para el mes")
         home.performClick()
-        compose.waitUntil(10_000) { compose.onNodeWithText("Desde hoy ·", substring = true).isDisplayed() }
+        compose.waitUntil(10_000) { compose.onNodeWithText("Disponible para hoy ·", substring = true).isDisplayed() }
         manager.cancel(BudgetMonitor.ID)
         runBlocking {
             repository.addEntry(EntryType.EXPENSE, 8500, 1, 1, "Pasajes", existing = expense)

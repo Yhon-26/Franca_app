@@ -16,7 +16,7 @@ interface FinanceDao {
     @Query("SELECT * FROM settings WHERE id = 1")
     fun settings(): Flow<SettingsEntity?>
 
-    @Query("""SELECT categoryId, amountCents, occurredAt FROM transactions
+    @Query("""SELECT categoryId, amountCents, occurredAt, note FROM transactions
         WHERE type = 'EXPENSE' AND occurredAt >= :start AND occurredAt < :end""")
     fun budgetExpenses(start: Long, end: Long): Flow<List<com.grafito.finanzas.model.BudgetExpense>>
 

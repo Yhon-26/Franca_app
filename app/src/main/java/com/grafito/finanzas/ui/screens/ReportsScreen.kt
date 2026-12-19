@@ -85,6 +85,7 @@ internal fun ReportsScreen(
     highlightedEntryId: Long? = null,
     navigationCache: ScreenResultCache<ReportRequest, ReportOverview>? = null,
     budget: SmartBudget? = null,
+    prioritizeBudget: Boolean = false,
     onSelect: (TransactionEntity) -> Unit
 ) {
     val zone = ZoneId.systemDefault()
@@ -155,12 +156,12 @@ internal fun ReportsScreen(
                 MonthlyBalance(report.totals, Modifier.padding(top = 14.dp))
             }
             val insights = budget?.takeIf { it.month == month && month == currentMonth }
-            val prominent = insights != null && (insights.alerts.isNotEmpty() || insights.suggested != null || insights.level > 0)
-            if (prominent && insights != null) {
+            val prominent = (prioritizeBudget && month == currentMonth) || insights != null && (insights.alerts.isNotEmpty() || insights.suggested != null || insights.level > 0)
+            if (prominent) {
                 item(key = "smart-budget") {
-                    MonthlyBudget(month, report.totals.expenses, Modifier.padding(top = 14.dp), insights)
+                    MonthlyBudget(month, report.totals.expenses, data.balances.values.sum(), Modifier.padding(top = 14.dp), insights)
                 }
-                items(insights.alerts, key = { "alert-${it.category}" }) { alert ->
+                items(insights?.alerts.orEmpty(), key = { "alert-${it.category}" }) { alert ->
                     CategoryWarning(alert) {
                         categoryId = alert.category
                         showMovements = true
@@ -197,7 +198,7 @@ internal fun ReportsScreen(
             }
             item(key = "trend") { SpendingTrendCard(trend, Modifier.padding(top = 22.dp)) }
             if (!prominent) item(key = "budget") {
-                MonthlyBudget(month, report.totals.expenses, Modifier.padding(top = 18.dp), insights)
+                MonthlyBudget(month, report.totals.expenses, data.balances.values.sum(), Modifier.padding(top = 18.dp), insights)
             }
         }
     }
@@ -450,7 +451,7 @@ private fun SpendingTrendCard(trend: SpendingTrend, modifier: Modifier) {
 }
 
 @Composable
-private fun MonthlyBudget(month: YearMonth, expenses: Long, modifier: Modifier, insights: SmartBudget?) {
+private fun MonthlyBudget(month: YearMonth, expenses: Long, balance: Long, modifier: Modifier, insights: SmartBudget?) {
     val context = LocalContext.current.applicationContext
     val db = remember(context) { FinanceDatabase.get(context) }
     val flow = remember(db, month) { db.dao().monthlyBudget(month.toString()) }
@@ -511,7 +512,9 @@ private fun MonthlyBudget(month: YearMonth, expenses: Long, modifier: Modifier, 
                 } else if (limit != null) {
                     val forecast = insights.forecast
                     if (expenses < limit) {
-                        Text("Desde hoy · ${Money.format(insights.daily ?: 0)} al día",
+                        Text("Disponible para hoy · ${Money.format(insights.availableToday(balance) ?: 0)}",
+                            style = MaterialTheme.typography.titleSmall)
+                        Text("Promedio restante · ${Money.format(insights.daily ?: 0)} al día",
                             style = MaterialTheme.typography.bodyMedium)
                         if (forecast != null && forecast > limit) {
                             Text("A este ritmo cerrarías el mes en ${Money.format(forecast)}, ${Money.format(forecast - limit)} por encima del límite.",

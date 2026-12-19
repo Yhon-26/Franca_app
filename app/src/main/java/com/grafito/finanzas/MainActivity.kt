@@ -389,7 +389,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                             )
                             Tab.REPORTS -> key(budgetVisit) {
                                 ReportsScreen(data, page, highlightedEntryId = highlightedEntryId,
-                                    navigationCache = reportCache, budget = budget, onSelect = { openEdit(it) })
+                                    navigationCache = reportCache, budget = budget, prioritizeBudget = budgetVisit > 0, onSelect = { openEdit(it) })
                             }
                             Tab.SETTINGS -> SettingsScreen(
                                 data = data,

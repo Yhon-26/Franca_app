@@ -112,7 +112,10 @@ internal fun HomeScreen(
     ) {
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BalanceCard(data.accounts, data.balances, incomes, expenses, onOpenAccounts)
-            if (budget != null && budget.month == month) BudgetWarning(budget, onBudget)
+            if (budget != null && budget.today == today) {
+                BudgetWarning(budget, onBudget)
+                DailyBudgetCard(budget, data.balances.values.sum(), onBudget)
+            }
             SectionTitle(stringResource(R.string.home_avisos_de_pagos))
             val notices = (pendingYape as? PendingYapeState.Available)?.notices.orEmpty()
             notices.firstOrNull()?.let { latest ->
