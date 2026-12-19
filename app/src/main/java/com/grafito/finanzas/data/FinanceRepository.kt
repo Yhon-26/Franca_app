@@ -37,7 +37,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
 
     suspend fun addEntry(type: String, cents: Long, accountId: Long, categoryId: Long?, note: String,
                          existing: TransactionEntity? = null, favoriteTitle: String? = null,
-                         sourceFavoriteId: Long? = null): TransactionEntity? = mutex.withLock {
+                         sourceFavoriteId: Long? = null, occurredAt: Long? = null): TransactionEntity? = mutex.withLock {
         if (sourceFavoriteId != null && favoriteWasJustUsed(sourceFavoriteId)) return@withLock null
         database.withTransaction {
             if (type !in listOf(EntryType.EXPENSE, EntryType.INCOME) || cents !in 1..Money.MAX_CENTS ||
@@ -48,7 +48,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
             val category = dao.allCategories().find { it.id == categoryId && it.type == type }
             val entry = TransactionEntity(id = old?.id ?: 0, type = type, amountCents = cents,
                 accountId = accountId, categoryId = category?.id, note = note.trim().take(160),
-                occurredAt = old?.occurredAt ?: System.currentTimeMillis(), receiptFingerprint = old?.receiptFingerprint,
+                occurredAt = old?.occurredAt ?: occurredAt ?: System.currentTimeMillis(), receiptFingerprint = old?.receiptFingerprint,
                 bcpOperationFingerprint = old?.bcpOperationFingerprint,
                 recipientKey = old?.recipientKey?.takeIf { type == EntryType.EXPENSE })
             val saved = if (old == null) entry.copy(id = dao.insertTransaction(entry))
@@ -139,13 +139,14 @@ class FinanceRepository(private val database: FinanceDatabase) {
             ReceiptSaveResult.SAVED
         }
 
-    suspend fun transfer(cents: Long, from: Long, to: Long, note: String): TransactionEntity? = mutex.withLock {
+    suspend fun transfer(cents: Long, from: Long, to: Long, note: String, occurredAt: Long? = null): TransactionEntity? = mutex.withLock {
         database.withTransaction {
             val accounts = dao.allAccounts()
             if (cents !in 1..Money.MAX_CENTS || from == to || accounts.none { it.id == from } ||
                 accounts.none { it.id == to }) return@withTransaction null
             val entry = TransactionEntity(type = EntryType.TRANSFER, amountCents = cents,
-                accountId = from, toAccountId = to, note = note.trim().take(160))
+                accountId = from, toAccountId = to, note = note.trim().take(160),
+                occurredAt = occurredAt ?: System.currentTimeMillis())
             entry.copy(id = dao.insertTransaction(entry))
         }
     }

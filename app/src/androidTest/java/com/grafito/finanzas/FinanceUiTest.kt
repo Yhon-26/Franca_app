@@ -665,6 +665,45 @@ class FinanceUiTest {
         compose.onNodeWithText("Todos").assertIsSelected()
     }
 
+    // Interactive microphone test, opt in with -e manualVoice expense|income|transfer.
+    @Test fun manualVoiceOnDevice() {
+        val scenario = InstrumentationRegistry.getArguments().getString("manualVoice")
+        org.junit.Assume.assumeTrue(scenario in listOf("expense", "income", "transfer"))
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        check(app.packageName.endsWith(".validation"))
+        val expected = when (scenario) {
+            "expense" -> EntryType.EXPENSE
+            "income" -> EntryType.INCOME
+            else -> EntryType.TRANSFER
+        }
+        openRegisterWhenReady()
+        val dao = FinanceDatabase.get(app).dao()
+        compose.waitUntil(180_000) {
+            Thread.sleep(100)
+            runBlocking { dao.transactions().first().isNotEmpty() }
+        }
+        val item = runBlocking { repository.snapshot().transactions.single() }
+        assertEquals(expected, item.type)
+        when (scenario) {
+            "expense" -> {
+                assertEquals(1500L, item.amountCents)
+                assertEquals(1L, item.accountId)
+                assertEquals(1L, item.categoryId)
+                assertTrue(item.note.contains("taxi", ignoreCase = true))
+            }
+            "income" -> {
+                assertEquals(20000L, item.amountCents)
+                assertEquals(2L, item.accountId)
+                assertEquals(2L, item.categoryId)
+            }
+            else -> {
+                assertEquals(5000L, item.amountCents)
+                assertEquals(2L, item.accountId)
+                assertEquals(1L, item.toAccountId)
+            }
+        }
+    }
+
     private fun prepareDailySummary(): NotificationManager {
         val app = ApplicationProvider.getApplicationContext<Application>()
         check(app.packageName.endsWith(".validation"))

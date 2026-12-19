@@ -102,13 +102,14 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         note: String,
         existing: TransactionEntity? = null,
         favoriteTitle: String? = null,
-        sourceFavoriteId: Long? = null
+        sourceFavoriteId: Long? = null,
+        occurredAt: Long? = null
     ): TransactionEntity? {
-        return safely(null) { repository.addEntry(type, cents, accountId, categoryId, note, existing, favoriteTitle, sourceFavoriteId) }
+        return safely(null) { repository.addEntry(type, cents, accountId, categoryId, note, existing, favoriteTitle, sourceFavoriteId, occurredAt) }
     }
 
-    suspend fun transfer(cents: Long, from: Long, to: Long, note: String): TransactionEntity? {
-        return safely(null) { repository.transfer(cents, from, to, note) }
+    suspend fun transfer(cents: Long, from: Long, to: Long, note: String, occurredAt: Long? = null): TransactionEntity? {
+        return safely(null) { repository.transfer(cents, from, to, note, occurredAt) }
     }
 
     suspend fun addFavorite(title: String, cents: Long, accountId: Long, categoryId: Long?): Boolean =

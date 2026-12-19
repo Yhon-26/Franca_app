@@ -172,6 +172,73 @@ class ReadableFinanceUiTest {
     }
 
     @SdkSuppress(minSdkVersion = 29)
+    @Test fun manualVoiceReviewsAllThreeTypesBeforeSaving() {
+        var phrase = "Ayer gasté doce soles con cincuenta céntimos en taxi al trabajo en efectivo"
+        val data = FinanceState(accounts = listOf(AccountEntity(1, "Efectivo"), AccountEntity(2, "Yape"),
+            AccountEntity(3, "Interbank")), defaultAccountId = 2, categories = listOf(
+            CategoryEntity(1, "Transporte", "", EntryType.EXPENSE), CategoryEntity(2, "Ventas", "", EntryType.INCOME)))
+        val saved = mutableListOf<TransactionEntity>()
+        val speech: suspend () -> String? = { phrase }
+        compose.setContent {
+            FrancaTheme(darkTheme = false) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.grafito.finanzas.ui.screens.LocalManualSpeech provides speech
+                ) {
+                    QuickAddSheet(data, editing = null, onDismiss = {}, onDelete = {},
+                        onSave = { _, type, amount, account, category, note, _, to, time ->
+                            saved.add(TransactionEntity(type = type, amountCents = amount, accountId = account,
+                                categoryId = category, note = note, toAccountId = to, occurredAt = requireNotNull(time)))
+                        })
+                }
+            }
+        }
+        val mic = compose.onNodeWithContentDescription("Dictar movimiento")
+        mic.performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Ayer").isDisplayed() }
+        assertTrue(saved.isEmpty())
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        check(app.packageName.endsWith(".validation"))
+        fun preview(name: String) {
+            compose.waitForIdle()
+            Thread.sleep(600)
+            val image = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+            try {
+                java.io.File(app.getExternalFilesDir(null), name).outputStream().use {
+                    image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } finally { image.recycle() }
+        }
+        preview("voz-gasto.png")
+        compose.onNodeWithText("Guardar gasto").performClick()
+        val expense = saved.single()
+        assertEquals(1250L, expense.amountCents)
+        assertEquals(1L, expense.categoryId)
+        assertEquals(1L, expense.accountId)
+        assertEquals("Taxi al trabajo", expense.note)
+        assertEquals(java.time.LocalDate.now().minusDays(1),
+            java.time.Instant.ofEpochMilli(expense.occurredAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+        phrase = "Gasté 10 o 20"
+        mic.performClick()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.onNodeWithContentDescription("Monto").assertTextContains("12.50")
+        phrase = "Me pagaron 200 soles por Yape por la venta de libros"
+        mic.performClick()
+        compose.onNodeWithText("Guardar ingreso").performClick()
+        assertEquals(20000L, saved.last().amountCents)
+        assertEquals(2L, saved.last().accountId)
+        assertEquals(2L, saved.last().categoryId)
+        assertEquals("Venta de libros", saved.last().note)
+        phrase = "Transferí cien soles de Interbank a Yape"
+        mic.performClick()
+        preview("voz-transferencia.png")
+        compose.onNodeWithText("Guardar transferencia").performClick()
+        assertEquals(3, saved.size)
+        assertEquals(EntryType.TRANSFER, saved.last().type)
+        assertEquals(3L, saved.last().accountId)
+        assertEquals(2L, saved.last().toAccountId)
+        assertNull(saved.last().categoryId)
+    }
+
     @Test fun savingStaysAboveKeyboardAndUsesSelectedAccount() {
         var saved: Pair<Long, Long>? = null
         compose.setContent {
@@ -179,7 +246,7 @@ class ReadableFinanceUiTest {
                 QuickAddSheet(
                     FinanceState(accounts = listOf(account), defaultAccountId = account.id),
                     editing = null, onDismiss = {},
-                    onSave = { _, _, cents, id, _, _, _ -> saved = cents to id },
+                    onSave = { _, _, cents, id, _, _, _, _, _ -> saved = cents to id },
                     onDelete = {}
                 )
             }

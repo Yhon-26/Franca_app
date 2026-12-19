@@ -63,13 +63,16 @@ import com.grafito.finanzas.data.FavoriteEntity
 import com.grafito.finanzas.data.TransactionEntity
 import com.grafito.finanzas.model.FinanceState
 import com.grafito.finanzas.model.Money
+import com.grafito.finanzas.model.ManualVoice
+import java.time.LocalDate
+import java.time.ZonedDateTime
 import com.grafito.finanzas.model.suggestCategory
 import com.grafito.finanzas.ui.components.categoryIcon
 import com.grafito.finanzas.ui.components.FrancaCue
 import com.grafito.finanzas.ui.components.LocalFrancaSounds
 import kotlinx.coroutines.flow.first
 
-private enum class RegisterPicker { ACCOUNT, CATEGORY }
+private enum class RegisterPicker { ACCOUNT, CATEGORY, DESTINATION }
 
 private val amountCharacters = Regex("[0-9.,]*")
 
@@ -83,7 +86,7 @@ fun QuickAddSheet(
     saving: Boolean = false,
     favoriteOnly: Boolean = false,
     onDismiss: () -> Unit,
-    onSave: (TransactionEntity?, String, Long, Long, Long?, String, Boolean) -> Unit,
+    onSave: (TransactionEntity?, String, Long, Long, Long?, String, Boolean, Long?, Long?) -> Unit,
     onDelete: (TransactionEntity) -> Unit
 ) {
     var type by rememberSaveable(editing?.id, favoriteOnly) {
@@ -98,6 +101,12 @@ fun QuickAddSheet(
     }
     var categoryId by rememberSaveable(editing?.id, sourceShortcut?.id) { mutableStateOf(editing?.categoryId ?: sourceShortcut?.categoryId) }
     var note by rememberSaveable(editing?.id, sourceShortcut?.id) { mutableStateOf((editing?.note ?: sourceShortcut?.title).orEmpty()) }
+    var voiceDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var destination by rememberSaveable { mutableStateOf<Long?>(null) }
+    var transcript by rememberSaveable { mutableStateOf<String?>(null) }
+    val transfer = type == EntryType.TRANSFER
+    val target = data.accounts.find { it.id == destination }
+    val canDictate = editing == null && sourceShortcut == null && !favoriteOnly
     var addFavorite by rememberSaveable { mutableStateOf(false) }
     var detailsOpen by rememberSaveable(editing?.id, sourceShortcut?.id) { mutableStateOf(editing != null || sourceShortcut != null) }
     var amountEditable by rememberSaveable(sourceShortcut?.id) { mutableStateOf(sourceShortcut == null) }
@@ -130,6 +139,7 @@ fun QuickAddSheet(
         saving -> "Guardando…"
         favoriteOnly -> "Guardar atajo"
         editing != null -> "Guardar cambios"
+        transfer -> "Guardar transferencia"
         type == EntryType.INCOME -> "Guardar ingreso"
         else -> "Guardar gasto"
     }
@@ -146,7 +156,7 @@ fun QuickAddSheet(
         val keyboard = LocalSoftwareKeyboardController.current
         LaunchedEffect(sheetState, amountEditable) {
             snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
-            if (amountEditable && picker == null && !confirmDeletion && !saving) {
+            if (voiceDay == null && amountEditable && picker == null && !confirmDeletion && !saving) {
                 amountFocus.requestFocus()
                 keyboard?.show()
             }
@@ -171,6 +181,12 @@ fun QuickAddSheet(
                     modifier = panel, onSelect = { id -> accountId = id; picker = null })
                 return@ModalBottomSheet
             }
+            RegisterPicker.DESTINATION -> {
+                RegisterAccountPicker(data.accounts.filter { it.id != account?.id }, destination,
+                    onDismiss = { picker = null }, modifier = panel, title = "Cuenta de destino",
+                    onSelect = { destination = it; picker = null })
+                return@ModalBottomSheet
+            }
             RegisterPicker.CATEGORY -> {
                 RegisterCategoryPicker(categories, categoryId,
                     registrationContext = "Registrar · ${if (type == EntryType.INCOME) "Ingreso" else "Gasto"}",
@@ -181,13 +197,56 @@ fun QuickAddSheet(
             null -> Unit
         }
         Column(panel) {
-            RegisterHeader(title, stringResource(R.string.register_cerrar_registro), onDismiss, enabled = !saving)
+            RegisterHeader(title, stringResource(R.string.register_cerrar_registro), onDismiss, enabled = !saving) {
+                if (canDictate) ManualVoiceButton(!saving, onStart = {
+                    focus.clearFocus()
+                    keyboard?.hide()
+                }) { phrase ->
+                    val draft = ManualVoice.parse(phrase, data) ?: return@ManualVoiceButton false
+                    type = draft.type
+                    amount = "${draft.cents / 100}.${(draft.cents % 100).toString().padStart(2, '0')}"
+                    accountId = draft.account ?: initialAccountId ?: data.defaultAccountId ?: data.accounts.firstOrNull()?.id
+                    destination = draft.destination
+                    categoryId = draft.category
+                    note = draft.concept.take(160)
+                    detailsOpen = note.isNotEmpty()
+                    addFavorite = false
+                    voiceDay = draft.day.toEpochDay()
+                    transcript = phrase
+                    true
+                }
+            }
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (!favoriteOnly) {
+                transcript?.let { phrase ->
+                    Text("«$phrase»", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val date = LocalDate.ofEpochDay(requireNotNull(voiceDay))
+                    val today = LocalDate.now()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (transfer) "Transferencia" else "Revisa el movimiento", Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall)
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        TextButton(enabled = !saving, onClick = {
+                            android.app.DatePickerDialog(context, { _, y, m, d ->
+                                voiceDay = LocalDate.of(y, m + 1, d).toEpochDay()
+                            }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
+                                datePicker.maxDate = System.currentTimeMillis()
+                                show()
+                            }
+                        }) {
+                            Text(when (date) {
+                                today -> "Hoy"
+                                today.minusDays(1) -> "Ayer"
+                                else -> date.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                            })
+                        }
+                    }
+                }
+                if (!favoriteOnly && !transfer) {
                     MovementTypes(type, enabled = !saving) { next ->
                         if (type != next) {
                             playSound(FrancaCue.TAP)
@@ -210,12 +269,16 @@ fun QuickAddSheet(
                     enabled = !saving && data.accounts.isNotEmpty(),
                     onClick = { openPicker(RegisterPicker.ACCOUNT) }
                 )
-                RegisterCategoryField(
+                if (transfer) RegisterRow(
+                    title = target?.let { "A ${it.name}" } ?: "Elegir destino",
+                    icon = Icons.Outlined.AccountBalanceWallet,
+                    enabled = !saving, onClick = { openPicker(RegisterPicker.DESTINATION) }
+                ) else RegisterCategoryField(
                     category = category,
                     enabled = !saving,
                     onClick = { openPicker(RegisterPicker.CATEGORY) }
                 )
-                if (sourceShortcut == null && (suggestion != null || frequent.isNotEmpty())) {
+                if (!transfer && sourceShortcut == null && (suggestion != null || frequent.isNotEmpty())) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (suggestion != null) {
                             item(key = "suggested") {
@@ -283,10 +346,15 @@ fun QuickAddSheet(
             Button(
                 onClick = {
                     if (cents != null && account != null) {
-                        onSave(editing, type, cents, account.id, category?.id, note, addFavorite && canAddFavorite)
+                        val occurredAt = voiceDay?.let { day ->
+                            val now = ZonedDateTime.now()
+                            LocalDate.ofEpochDay(day).atTime(now.toLocalTime()).atZone(now.zone).toInstant().toEpochMilli()
+                        }
+                        onSave(editing, type, cents, account.id, category?.id, note, addFavorite && canAddFavorite,
+                            target?.id, occurredAt)
                     }
                 },
-                enabled = cents != null && account != null && !saving,
+                enabled = cents != null && account != null && !saving && (!transfer || (target != null && target != account)),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp),
                 shape = MaterialTheme.shapes.medium
             ) { Text(saveLabel) }
@@ -315,9 +383,10 @@ internal fun RegisterSheetHandle() {
 }
 
 @Composable
-private fun RegisterHeader(title: String, closeLabel: String, onClose: () -> Unit, enabled: Boolean = true) {
+private fun RegisterHeader(title: String, closeLabel: String, onClose: () -> Unit, enabled: Boolean = true, action: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        action()
         IconButton(onClick = onClose, enabled = enabled) {
             Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small),
                 contentAlignment = Alignment.Center) {

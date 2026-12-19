@@ -469,7 +469,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
             saving = saving,
             favoriteOnly = createShortcut,
             onDismiss = { if (!saving) closeRegister() },
-            onSave = { old, type, cents, accountId, categoryId, note, favorite ->
+            onSave = { old, type, cents, accountId, categoryId, note, favorite, destination, occurredAt ->
                 if (saving) return@QuickAddSheet
                 saving = true
                 scope.launch {
@@ -488,7 +488,11 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                         return@launch
                     }
                     val title = favoriteTitle.takeIf { favorite && old == null && type == EntryType.EXPENSE }
-                    val entry = try { vm.addEntry(type, cents, accountId, categoryId, note, old, title, sourceShortcut?.id) }
+                    val entry = try {
+                        if (type == EntryType.TRANSFER && destination != null)
+                            vm.transfer(cents, accountId, destination, note, occurredAt)
+                        else vm.addEntry(type, cents, accountId, categoryId, note, old, title, sourceShortcut?.id, occurredAt)
+                    }
                         finally { saving = false }
                     if (entry == null) {
                         notice = MovementNotice("No se pudo guardar el movimiento", error = true)
