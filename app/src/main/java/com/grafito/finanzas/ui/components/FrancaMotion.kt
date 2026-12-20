@@ -1,6 +1,23 @@
 package com.grafito.finanzas.ui.components
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -11,6 +28,54 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+
+internal val LocalPageActive = compositionLocalOf { true }
+
+/** Keep the outgoing screen visible briefly, but route input and Back to the new screen. */
+@Composable
+internal fun <T> FrancaPages(
+    destination: T,
+    modifier: Modifier = Modifier,
+    forward: (T, T) -> Boolean,
+    detail: Boolean = false,
+    content: @Composable (T) -> Unit
+) {
+    AnimatedContent(
+        targetState = destination,
+        modifier = modifier.fillMaxSize().clipToBounds(),
+        contentAlignment = Alignment.TopCenter,
+        transitionSpec = {
+            val direction = if (forward(initialState, targetState)) 1 else -1
+            val duration = if (detail) 290 else 245
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+            } else {
+                val enter = slideInHorizontally(tween(duration, easing = FastOutSlowInEasing)) {
+                    direction * it / (if (detail) 6 else 10)
+                } + fadeIn(tween(165, delayMillis = 55))
+                val exit = slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) {
+                    -direction * it / 14
+                } + fadeOut(tween(115))
+                (enter togetherWith exit).using(null)
+            }
+        },
+        label = "FrancaPages"
+    ) { screen ->
+        val active = screen == destination && LocalPageActive.current
+        CompositionLocalProvider(LocalPageActive provides active) {
+            Box(
+                Modifier.fillMaxSize().then(
+                    if (active) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    }
+                ),
+                contentAlignment = Alignment.TopCenter
+            ) { content(screen) }
+        }
+    }
+}
 
 /** Animate the incoming content while keeping only one destination active. */
 @Composable

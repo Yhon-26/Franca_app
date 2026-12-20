@@ -3,7 +3,7 @@ package com.grafito.finanzas
 import com.grafito.finanzas.ui.components.FrancaSkeleton
 import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.ui.screens.SettingsPage
-import com.grafito.finanzas.ui.components.francaPageEnter
+import com.grafito.finanzas.ui.components.FrancaPages
 import com.grafito.finanzas.ui.components.FrancaBrand
 import android.animation.ValueAnimator
 import android.os.Bundle
@@ -351,15 +351,12 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                     onExpand = { actionsOpen = true }) { currentTab = Tab.entries[it] }
             }
         ) { padding ->
-            var previousTab by remember { mutableStateOf(currentTab) }
-            val forward = remember(currentTab) { currentTab.ordinal >= previousTab.ordinal }
-            LaunchedEffect(currentTab) { previousTab = currentTab }
-            val switchPage = Modifier.francaPageEnter(currentTab, forward, horizontal = true)
-            tabStates.SaveableStateProvider(currentTab.name) {
-                Box(
-                    Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).then(switchPage),
-                    contentAlignment = Alignment.TopCenter
-                ) {
+            FrancaPages(
+                destination = currentTab,
+                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                forward = { from, to -> to.ordinal > from.ordinal }
+            ) { tab ->
+                tabStates.SaveableStateProvider(tab.name) {
                     val page = Modifier.widthIn(max = 620.dp)
                     when {
                         loadError -> Column(page.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
@@ -369,14 +366,14 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                         }
                         !data.isLoaded || data.accounts.isEmpty() -> {
                             if (!introVisible) {
-                                val layout = when (currentTab) {
+                                val layout = when (tab) {
                                     Tab.HOME, Tab.REPORTS, Tab.ACCOUNTS -> SkeletonLayout.SUMMARY
                                     else -> SkeletonLayout.MOVEMENTS
                                 }
                                 FrancaSkeleton(layout, page.padding(horizontal = 20.dp, vertical = 12.dp))
                             }
                         }
-                        else -> when (currentTab) {
+                        else -> when (tab) {
                             Tab.HOME -> {
                                 HomeScreen(
                                     data = data,

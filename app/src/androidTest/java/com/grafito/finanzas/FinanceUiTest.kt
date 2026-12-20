@@ -526,6 +526,48 @@ class FinanceUiTest {
         assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
     }
 
+    @Test fun tabTransitionCanReverseBeforeFinishing() {
+        val reports = compose.onNodeWithContentDescription("Reportes")
+        val title = compose.onNode(hasText("Reportes") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        reports.performClick()
+        val resting = title.fetchSemanticsNode().boundsInWindow
+        compose.onNodeWithContentDescription("Inicio").performClick()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        try {
+            reports.performClick()
+            compose.mainClock.advanceTimeBy(96)
+            val moving = title.fetchSemanticsNode().boundsInWindow
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                assertTrue("Expected horizontal travel: $moving vs $resting", moving.left > resting.left + 1f)
+            }
+            assertEquals(resting.top, moving.top, 1f)
+            compose.onNodeWithText("Saldo total").assertDoesNotExist()
+            for (name in listOf("Inicio", "Cuentas", "Movimientos", "Cuentas", "Inicio")) {
+                compose.onNodeWithContentDescription(name).performClick()
+                compose.mainClock.advanceTimeBy(64)
+            }
+            compose.mainClock.advanceTimeBy(400)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithContentDescription("Inicio").assertIsSelected()
+        compose.onNodeWithText("Saldo total").assertIsDisplayed()
+        title.assertDoesNotExist()
+        assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
+    }
+
+    @Test fun settingsBackReturnsThroughBothLevels() {
+        compose.onNodeWithContentDescription("Cuentas").performClick()
+        compose.onNodeWithContentDescription("Ajustes").performClick()
+        compose.onNode(hasText("Yape y Plin") and hasText("Notificaciones y comprobantes")).performClick()
+        compose.onNodeWithText("Leer notificaciones").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Yape y Plin").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Mis cuentas").assertIsDisplayed()
+    }
+
     @Test fun reportsTabShowsItsFinalLayoutImmediatelyAndRendersTheEmptyState() {
         val heading = compose.onNode(hasText("Reportes") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         compose.waitForIdle()

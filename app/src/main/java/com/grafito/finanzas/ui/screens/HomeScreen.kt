@@ -52,7 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.grafito.finanzas.data.*
 import com.grafito.finanzas.model.*
-import com.grafito.finanzas.ui.components.francaPageEnter
+import com.grafito.finanzas.ui.components.FrancaPages
+import com.grafito.finanzas.ui.components.LocalPageActive
 import com.grafito.finanzas.ui.components.MovementRow
 import com.grafito.finanzas.ui.components.SectionTitle
 import com.grafito.finanzas.ui.components.categoryIcon
@@ -87,86 +88,88 @@ internal fun HomeScreen(
     onFavorite: (FavoriteEntity) -> Unit
 ) {
     val homeScroll = rememberScrollState()
-    val page = modifier.francaPageEnter(showYapeInbox, forward = showYapeInbox)
-    if (showYapeInbox) {
-        BackHandler(enabled = !reviewingYape, onBack = onCloseYapeInbox)
-        YapePendingScreen(pendingYape, page, onCloseYapeInbox, onReviewYape, onRetryYapeInbox)
-        return
-    }
-
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
-    val month = YearMonth.from(today)
-    val (incomes, expenses) = if (month == data.homeMonth && zone == data.homeZone) {
-        data.homeIncome to data.homeExpenses
-    } else {
-        // Only a month or timezone change while Franca is open can make the overview older.
-        remember(data.transactions, month, zone) {
-            val totals = FinanceMath.monthlyTotals(data.transactions, FinanceMath.monthRange(month, zone))
-            totals.income to totals.expenses
+    FrancaPages(showYapeInbox, modifier, forward = { _, to -> to }, detail = true) { detail ->
+        val page = Modifier
+        if (detail) {
+            BackHandler(enabled = LocalPageActive.current && !reviewingYape, onBack = onCloseYapeInbox)
+            YapePendingScreen(pendingYape, page, onCloseYapeInbox, onReviewYape, onRetryYapeInbox)
+            return@FrancaPages
         }
-    }
-    val accounts = remember(data.accounts) { data.accounts.associateBy { it.id } }
-    val categories = remember(data.categories) { data.categories.associateBy { it.id } }
 
-    Column(
-        page.fillMaxSize().verticalScroll(homeScroll).padding(top = 10.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            BalanceCard(data.accounts, data.balances, incomes, expenses, onOpenAccounts)
-            if (budget != null && budget.today == today) {
-                BudgetWarning(budget, onBudget)
-                DailyBudgetCard(budget, data.balances.values.sum(), onBudget)
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val month = YearMonth.from(today)
+        val (incomes, expenses) = if (month == data.homeMonth && zone == data.homeZone) {
+            data.homeIncome to data.homeExpenses
+        } else {
+            // Only a month or timezone change while Franca is open can make the overview older.
+            remember(data.transactions, month, zone) {
+                val totals = FinanceMath.monthlyTotals(data.transactions, FinanceMath.monthRange(month, zone))
+                totals.income to totals.expenses
             }
-            val notices = (pendingYape as? PendingYapeState.Available)?.notices.orEmpty()
-            if (notices.isNotEmpty() || pendingYape == PendingYapeState.Failed) {
-                SectionTitle(stringResource(R.string.home_avisos_de_pagos))
-            }
-            notices.firstOrNull()?.let { latest ->
-                HomePendingYape(latest, notices.size) {
-                    if (notices.size == 1) onReviewYape(latest.id) else onOpenYapeInbox()
+        }
+        val accounts = remember(data.accounts) { data.accounts.associateBy { it.id } }
+        val categories = remember(data.categories) { data.categories.associateBy { it.id } }
+
+        Column(
+            page.fillMaxSize().verticalScroll(homeScroll).padding(top = 10.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BalanceCard(data.accounts, data.balances, incomes, expenses, onOpenAccounts)
+                if (budget != null && budget.today == today) {
+                    BudgetWarning(budget, onBudget)
+                    DailyBudgetCard(budget, data.balances.values.sum(), onBudget)
                 }
+                val notices = (pendingYape as? PendingYapeState.Available)?.notices.orEmpty()
+                if (notices.isNotEmpty() || pendingYape == PendingYapeState.Failed) {
+                    SectionTitle(stringResource(R.string.home_avisos_de_pagos))
+                }
+                notices.firstOrNull()?.let { latest ->
+                    HomePendingYape(latest, notices.size) {
+                        if (notices.size == 1) onReviewYape(latest.id) else onOpenYapeInbox()
+                    }
+                }
+                if (pendingYape == PendingYapeState.Failed) YapePendingLoadError(onRetryYapeInbox)
+                if (data.transactions.isEmpty()) PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
             }
-            if (pendingYape == PendingYapeState.Failed) YapePendingLoadError(onRetryYapeInbox)
-            if (data.transactions.isEmpty()) PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
-        }
 
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.padding(horizontal = 20.dp)) { SectionTitle(stringResource(R.string.home_atajos), "+ Nuevo", onNewFavorite) }
-            if (data.favorites.isNotEmpty()) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(data.favorites, key = { it.id }) { favorite ->
-                        val account = accounts[favorite.accountId ?: data.defaultAccountId] ?: data.accounts.firstOrNull()
-                        FavoriteTile(favorite, account, categories[favorite.categoryId]) { onFavorite(favorite) }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.padding(horizontal = 20.dp)) { SectionTitle(stringResource(R.string.home_atajos), "+ Nuevo", onNewFavorite) }
+                if (data.favorites.isNotEmpty()) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(data.favorites, key = { it.id }) { favorite ->
+                            val account = accounts[favorite.accountId ?: data.defaultAccountId] ?: data.accounts.firstOrNull()
+                            FavoriteTile(favorite, account, categories[favorite.categoryId]) { onFavorite(favorite) }
+                        }
                     }
                 }
             }
-        }
 
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            val recent = remember(data.transactions) { data.transactions.take(5) }
-            SectionTitle(stringResource(R.string.home_ultimos_movimientos), "Ver todos", onSeeAll)
-            Spacer(Modifier.height(6.dp))
-            if (recent.isEmpty()) {
-                EmptyRecentMovements()
-            } else {
-                recent.forEachIndexed { index, entry ->
-                    key(entry.id) {
-                        val date = remember(entry.occurredAt, today, zone) { homeDate(entry.occurredAt, today, zone) }
-                        MovementRow(entry, categories[entry.categoryId], accounts, date,
-                            highlighted = highlightedEntryId == entry.id) { onSelect(entry) }
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                val recent = remember(data.transactions) { data.transactions.take(5) }
+                SectionTitle(stringResource(R.string.home_ultimos_movimientos), "Ver todos", onSeeAll)
+                Spacer(Modifier.height(6.dp))
+                if (recent.isEmpty()) {
+                    EmptyRecentMovements()
+                } else {
+                    recent.forEachIndexed { index, entry ->
+                        key(entry.id) {
+                            val date = remember(entry.occurredAt, today, zone) { homeDate(entry.occurredAt, today, zone) }
+                            MovementRow(entry, categories[entry.categoryId], accounts, date,
+                                highlighted = highlightedEntryId == entry.id) { onSelect(entry) }
+                        }
+                        if (index != recent.lastIndex) HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     }
-                    if (index != recent.lastIndex) HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
-        }
-        if (data.transactions.isNotEmpty()) {
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
+            if (data.transactions.isNotEmpty()) {
+                Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
+                }
             }
         }
     }

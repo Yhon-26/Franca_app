@@ -54,7 +54,8 @@ import com.grafito.finanzas.model.ReportExpenseSelection
 import com.grafito.finanzas.model.SpendingTrend
 import com.grafito.finanzas.ui.components.ScreenTitle
 import com.grafito.finanzas.ui.components.categoryIcon
-import com.grafito.finanzas.ui.components.francaPageEnter
+import com.grafito.finanzas.ui.components.FrancaPages
+import com.grafito.finanzas.ui.components.LocalPageActive
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -103,113 +104,114 @@ internal fun ReportsScreen(
     var categoryId by rememberSaveable { mutableStateOf<Long?>(null) }
     val month = YearMonth.parse(savedMonth)
     val scroll = rememberLazyListState()
-    val page = modifier.francaPageEnter(showMovements, forward = showMovements)
-
-    if (showMovements) {
-        BackHandler { showMovements = false }
-        HistoryScreen(
-            data = data,
-            modifier = page,
-            highlightedEntryId = highlightedEntryId,
-            reportSelection = ReportExpenseSelection(month, categoryId),
-            onBackToReport = { showMovements = false },
-            onSelect = onSelect
-        )
-        return
-    }
-
-    val categories = remember(data.categories) { data.categories.associateBy { it.id } }
-    val cache = navigationCache ?: remember(data.transactions) { ScreenResultCache() }
-    val request = ReportRequest(month, zone, today)
-    val overview = key(cache, request) {
-        produceState(cache[request]) {
-            if (value == null) {
-                value = withContext(Dispatchers.Default) {
-                    ReportOverview(
-                        FinanceMath.monthlyReport(data.transactions, FinanceMath.monthRange(month, zone)),
-                        FinanceMath.spendingTrend(data.transactions, month, zone, today)
-                    )
-                }.also { cache.put(request, it) }
-            }
-        }.value
-    }
-    LazyColumn(
-        page.fillMaxSize(),
-        state = scroll,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)
-    ) {
-        item(key = "period") {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ScreenTitle(stringResource(R.string.nav_reports))
-                MonthControl(
-                    month, canAdvance = month < latestMonth,
-                    onPrevious = { savedMonth = month.minusMonths(1).toString() },
-                    onNext = { savedMonth = month.plusMonths(1).toString() },
-                    onChoose = { showMonths = true }
-                )
-            }
+    FrancaPages(showMovements, modifier, forward = { _, to -> to }, detail = true) { detail ->
+        val page = Modifier
+        if (detail) {
+            BackHandler(enabled = LocalPageActive.current) { showMovements = false }
+            HistoryScreen(
+                data = data,
+                modifier = page,
+                highlightedEntryId = highlightedEntryId,
+                reportSelection = ReportExpenseSelection(month, categoryId),
+                onBackToReport = { showMovements = false },
+                onSelect = onSelect
+            )
+            return@FrancaPages
         }
-        if (overview == null) {
-            item(key = "loading") { FrancaSkeleton(SkeletonLayout.SUMMARY, Modifier.padding(top = 14.dp)) }
-        } else {
-            val (report, trend) = overview
-            item(key = "summary") {
-                MonthlyBalance(report.totals, Modifier.padding(top = 14.dp))
-            }
-            val insights = budget?.takeIf { it.month == month && month == currentMonth }
-            val prominent = (prioritizeBudget && month == currentMonth) || insights != null && (insights.alerts.isNotEmpty() || insights.suggested != null || insights.level > 0)
-            if (prominent) {
-                item(key = "smart-budget") {
-                    MonthlyBudget(month, report.totals.expenses, data.balances.values.sum(), Modifier.padding(top = 14.dp), insights)
+
+        val categories = remember(data.categories) { data.categories.associateBy { it.id } }
+        val cache = navigationCache ?: remember(data.transactions) { ScreenResultCache() }
+        val request = ReportRequest(month, zone, today)
+        val overview = key(cache, request) {
+            produceState(cache[request]) {
+                if (value == null) {
+                    value = withContext(Dispatchers.Default) {
+                        ReportOverview(
+                            FinanceMath.monthlyReport(data.transactions, FinanceMath.monthRange(month, zone)),
+                            FinanceMath.spendingTrend(data.transactions, month, zone, today)
+                        )
+                    }.also { cache.put(request, it) }
                 }
-                items(insights?.alerts.orEmpty(), key = { "alert-${it.category}" }) { alert ->
-                    CategoryWarning(alert) {
-                        categoryId = alert.category
+            }.value
+        }
+        LazyColumn(
+            page.fillMaxSize(),
+            state = scroll,
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)
+        ) {
+            item(key = "period") {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ScreenTitle(stringResource(R.string.nav_reports))
+                    MonthControl(
+                        month, canAdvance = month < latestMonth,
+                        onPrevious = { savedMonth = month.minusMonths(1).toString() },
+                        onNext = { savedMonth = month.plusMonths(1).toString() },
+                        onChoose = { showMonths = true }
+                    )
+                }
+            }
+            if (overview == null) {
+                item(key = "loading") { FrancaSkeleton(SkeletonLayout.SUMMARY, Modifier.padding(top = 14.dp)) }
+            } else {
+                val (report, trend) = overview
+                item(key = "summary") {
+                    MonthlyBalance(report.totals, Modifier.padding(top = 14.dp))
+                }
+                val insights = budget?.takeIf { it.month == month && month == currentMonth }
+                val prominent = (prioritizeBudget && month == currentMonth) || insights != null && (insights.alerts.isNotEmpty() || insights.suggested != null || insights.level > 0)
+                if (prominent) {
+                    item(key = "smart-budget") {
+                        MonthlyBudget(month, report.totals.expenses, data.balances.values.sum(), Modifier.padding(top = 14.dp), insights)
+                    }
+                    items(insights?.alerts.orEmpty(), key = { "alert-${it.category}" }) { alert ->
+                        CategoryWarning(alert) {
+                            categoryId = alert.category
+                            showMovements = true
+                        }
+                    }
+                }
+                item(key = "categories-heading") {
+                    Column(Modifier.padding(top = 26.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            stringResource(R.string.reports_gastos_por_categoria), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        if (report.expensesByCategory.isNotEmpty()) {
+                            Text(stringResource(R.string.reports_selecciona_una_categoria_para_ver_sus_movimientos),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (report.expensesByCategory.isEmpty()) {
+                    item(key = "empty-expenses") { EmptySpending() }
+                }
+                items(report.expensesByCategory, key = { it.categoryId ?: "uncategorized" }, contentType = { "category" }) { spending ->
+                    val category = categories[spending.categoryId]
+                    CategoryReportRow(
+                        name = category?.name ?: "Sin categoría",
+                        cents = spending.cents,
+                        share = spending.cents.toDouble() / report.totals.expenses,
+                        icon = category?.let(::categoryIcon) ?: Icons.AutoMirrored.Outlined.ReceiptLong
+                    ) {
+                        categoryId = spending.categoryId
                         showMovements = true
                     }
+                    HorizontalDivider(Modifier.padding(start = 50.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
-            }
-            item(key = "categories-heading") {
-                Column(Modifier.padding(top = 26.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        stringResource(R.string.reports_gastos_por_categoria), Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    if (report.expensesByCategory.isNotEmpty()) {
-                        Text(stringResource(R.string.reports_selecciona_una_categoria_para_ver_sus_movimientos),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                item(key = "trend") { SpendingTrendCard(trend, Modifier.padding(top = 22.dp)) }
+                if (!prominent) item(key = "budget") {
+                    MonthlyBudget(month, report.totals.expenses, data.balances.values.sum(), Modifier.padding(top = 18.dp), insights)
                 }
-            }
-            if (report.expensesByCategory.isEmpty()) {
-                item(key = "empty-expenses") { EmptySpending() }
-            }
-            items(report.expensesByCategory, key = { it.categoryId ?: "uncategorized" }, contentType = { "category" }) { spending ->
-                val category = categories[spending.categoryId]
-                CategoryReportRow(
-                    name = category?.name ?: "Sin categoría",
-                    cents = spending.cents,
-                    share = spending.cents.toDouble() / report.totals.expenses,
-                    icon = category?.let(::categoryIcon) ?: Icons.AutoMirrored.Outlined.ReceiptLong
-                ) {
-                    categoryId = spending.categoryId
-                    showMovements = true
-                }
-                HorizontalDivider(Modifier.padding(start = 50.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            item(key = "trend") { SpendingTrendCard(trend, Modifier.padding(top = 22.dp)) }
-            if (!prominent) item(key = "budget") {
-                MonthlyBudget(month, report.totals.expenses, data.balances.values.sum(), Modifier.padding(top = 18.dp), insights)
             }
         }
-    }
 
-    if (showMonths) {
-        MonthPicker(
-            month, latestMonth,
-            onChoose = { savedMonth = it.toString(); showMonths = false },
-            onClose = { showMonths = false }
-        )
+        if (showMonths) {
+            MonthPicker(
+                month, latestMonth,
+                onChoose = { savedMonth = it.toString(); showMonths = false },
+                onClose = { showMonths = false }
+            )
+        }
     }
 }
 
