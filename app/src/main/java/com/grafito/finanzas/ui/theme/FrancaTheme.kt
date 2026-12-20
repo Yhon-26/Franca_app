@@ -15,10 +15,8 @@ import androidx.core.view.WindowCompat
 import android.graphics.drawable.ColorDrawable
 import android.view.Window
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,29 +26,29 @@ import com.grafito.finanzas.data.UserPreferences
 import java.io.IOException
 import kotlinx.coroutines.flow.catch
 
-@OptIn(ExperimentalTextApi::class)
+// Static instances of branding/font-source/Manrope.ttf. The variable default is ExtraLight.
 private val manrope = FontFamily(
-    Font(R.font.manrope, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.manrope, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.manrope, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.manrope, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
+    Font(R.font.manrope_500, FontWeight.Medium),
+    Font(R.font.manrope_600, FontWeight.SemiBold),
+    Font(R.font.manrope_700, FontWeight.Bold),
+    Font(R.font.manrope_800, FontWeight.ExtraBold)
 )
 
 private val defaults = Typography()
 private val typography = Typography(
-    displayLarge = defaults.displayLarge.copy(fontFamily = manrope, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+    displayLarge = defaults.displayLarge.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
     displayMedium = defaults.displayMedium.copy(fontFamily = manrope, fontWeight = FontWeight.Bold, fontSize = 44.sp,
         lineHeight = 50.sp, letterSpacing = (-1).sp, fontFeatureSettings = "tnum"),
-    displaySmall = defaults.displaySmall.copy(fontFamily = manrope, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-    headlineLarge = defaults.headlineLarge.copy(fontFamily = manrope, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-    headlineMedium = defaults.headlineMedium.copy(fontFamily = manrope, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
-    headlineSmall = defaults.headlineSmall.copy(fontFamily = manrope, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    titleLarge = defaults.titleLarge.copy(fontFamily = manrope, fontWeight = FontWeight.Bold),
-    titleMedium = defaults.titleMedium.copy(fontFamily = manrope, fontWeight = FontWeight.Bold),
-    titleSmall = defaults.titleSmall.copy(fontFamily = manrope, fontWeight = FontWeight.SemiBold),
-    bodyLarge = defaults.bodyLarge.copy(fontFamily = manrope, letterSpacing = 0.sp),
-    bodyMedium = defaults.bodyMedium.copy(fontFamily = manrope, letterSpacing = 0.sp),
-    bodySmall = defaults.bodySmall.copy(fontFamily = manrope, fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp),
+    displaySmall = defaults.displaySmall.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
+    headlineLarge = defaults.headlineLarge.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
+    headlineMedium = defaults.headlineMedium.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
+    headlineSmall = defaults.headlineSmall.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
+    titleLarge = defaults.titleLarge.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold),
+    titleMedium = defaults.titleMedium.copy(fontSize = 17.sp, letterSpacing = (-0.25).sp, fontFamily = manrope, fontWeight = FontWeight.ExtraBold),
+    titleSmall = defaults.titleSmall.copy(fontSize = 15.sp, fontFamily = manrope, fontWeight = FontWeight.Bold),
+    bodyLarge = defaults.bodyLarge.copy(fontFamily = manrope, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+    bodyMedium = defaults.bodyMedium.copy(fontFamily = manrope, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+    bodySmall = defaults.bodySmall.copy(fontFamily = manrope, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp),
     labelLarge = defaults.labelLarge.copy(fontFamily = manrope, fontWeight = FontWeight.Bold),
     labelMedium = defaults.labelMedium.copy(fontFamily = manrope, fontWeight = FontWeight.SemiBold),
     labelSmall = defaults.labelSmall.copy(fontFamily = manrope, fontWeight = FontWeight.SemiBold)
@@ -108,8 +106,8 @@ internal data class FrancaBrandColors(
     val onBalance: Color
 )
 
-private val lightBrand = FrancaBrandColors(Color(0xFF101D53), Color(0xFF173FCF), Color.White)
-private val darkBrand = FrancaBrandColors(Color(0xFF182959), Color(0xFF284596), Color(0xFFF1F4FF))
+private val lightBrand = FrancaBrandColors(Color(0xFF09184E), Color(0xFF1642DD), Color.White)
+private val darkBrand = FrancaBrandColors(Color(0xFF132254), Color(0xFF2045B7), Color(0xFFF1F4FF))
 private val LocalFrancaBrand = staticCompositionLocalOf { lightBrand }
 private val LocalFrancaDarkAppearance = compositionLocalOf { false }
 

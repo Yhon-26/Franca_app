@@ -1,6 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
 import com.grafito.finanzas.R
+import com.grafito.finanzas.ui.components.amountChange
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -65,7 +66,7 @@ fun AccountsScreen(
                 Spacer(Modifier.height(18.dp))
                 Text(stringResource(R.string.home_saldo_total), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelLarge)
-                Text(total, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface,
+                Text(total, Modifier.fillMaxWidth().amountChange(total), color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.displayMedium)
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = { createDialog = true }, modifier = Modifier.heightIn(min = 48.dp),
@@ -210,7 +211,7 @@ private fun WalletAccountCard(account: AccountEntity, balance: Long, style: Wall
                         style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold),
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Text(formattedBalance, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface,
+                Text(formattedBalance, Modifier.fillMaxWidth().amountChange(formattedBalance), color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"))
                 Text("Saldo inicial · $openingBalance", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)

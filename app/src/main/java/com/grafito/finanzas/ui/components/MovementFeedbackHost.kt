@@ -28,6 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -43,6 +46,8 @@ internal class MovementNotice(val message: String, val error: Boolean = false, v
 internal fun MovementFeedbackHost(
     notice: MovementNotice, modifier: Modifier = Modifier, onDismiss: () -> Unit
 ) {
+    val reveal = remember(notice) { Animatable(if (android.animation.ValueAnimator.areAnimatorsEnabled()) 0f else 1f) }
+    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(210)) }
     val timeout = if (notice.undo == null) 2_500L else 4_000L
     val duration = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(
         timeout, containsIcons = true, containsText = true, containsControls = true
@@ -53,7 +58,10 @@ internal fun MovementFeedbackHost(
         dismiss.value()
     }
     Surface(
-        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }.widthIn(max = 344.dp).fillMaxWidth(),
+        modifier = modifier.graphicsLayer {
+            translationY = (-10).dp.toPx() * (1f - reveal.value)
+            alpha = .5f + .5f * reveal.value
+        }.semantics { liveRegion = LiveRegionMode.Polite }.widthIn(max = 344.dp).fillMaxWidth(),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,

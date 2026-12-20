@@ -109,6 +109,7 @@ class FrancaVoiceActivity : ComponentActivity() {
         var allowed by remember { mutableStateOf(checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }
         var asked by rememberSaveable { mutableStateOf(false) }
         var attempt by remember { mutableIntStateOf(0) }
+        var volume by remember { mutableFloatStateOf(0f) }
         var listening by remember { mutableStateOf(false) }
         var failure by remember { mutableStateOf<String?>(null) }
         var pendingConcept by rememberSaveable(notice.id) { mutableStateOf<String?>(null) }
@@ -135,7 +136,7 @@ class FrancaVoiceActivity : ComponentActivity() {
             }
             listening = false
             val result = try {
-                dictate(this@FrancaVoiceActivity) { listening = true }
+                dictate(this@FrancaVoiceActivity, { volume = it }) { listening = true }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -170,7 +171,8 @@ class FrancaVoiceActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Franca Voz", style = MaterialTheme.typography.titleMedium)
                 Text("${notice.displayLabel} · ${Money.format(notice.amountCents)}", style = MaterialTheme.typography.titleLarge)
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                if (listening) com.grafito.finanzas.ui.components.VoiceMeter(volume)
+                else Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
                     Icon(Icons.Outlined.Mic, null, Modifier.padding(16.dp).size(34.dp))
                 }
                 val prompt = when {

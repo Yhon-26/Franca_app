@@ -3,6 +3,13 @@ package com.grafito.finanzas.ui.components
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -43,33 +50,38 @@ fun FloatingNavigationBar(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        val labelsFit = maxWidth >= 370.dp && LocalDensity.current.fontScale < 1.3f
+        val labelsFit = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.1f
         Surface(
             Modifier.widthIn(max = 440.dp).fillMaxWidth(), shape = CircleShape,
-            color = MaterialTheme.colorScheme.inverseSurface
+            color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 6.dp
         ) {
             Row(
                 Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (onRegister != null) {
                     val middle = destinations.size / 2
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        for (index in 0 until middle) NavigationTab(Modifier.weight(1f), destinations[index],
+                        for (index in 0 until middle) NavigationTab(Modifier.weight(if (index == selectedIndex && labelsFit) 1.78f else 1f), destinations[index],
                             index == selectedIndex, labelsFit) { playSound(FrancaCue.TAP); onSelect(index) }
                     }
-                    FloatingActionButton(onClick = onRegister, modifier = Modifier.size(52.dp),
+                    val touch = remember { MutableInteractionSource() }
+                    val pressed by touch.collectIsPressedAsState()
+                    val press by animateFloatAsState(if (pressed) .90f else 1f, tween(110), label = "Registrar")
+                    FloatingActionButton(onClick = onRegister, interactionSource = touch,
+                        modifier = Modifier.size(54.dp).graphicsLayer { scaleX = press; scaleY = press },
                         shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary) {
-                        Icon(Icons.Outlined.Add, stringResource(R.string.action_register_movement), Modifier.size(26.dp))
+                        Icon(Icons.Outlined.Add, stringResource(R.string.action_register_movement), Modifier.size(31.dp))
                     }
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        for (index in middle until destinations.size) NavigationTab(Modifier.weight(1f), destinations[index],
+                        for (index in middle until destinations.size) NavigationTab(Modifier.weight(if (index == selectedIndex && labelsFit) 1.78f else 1f), destinations[index],
                             index == selectedIndex, labelsFit) { playSound(FrancaCue.TAP); onSelect(index) }
                     }
                 } else {
                     destinations.forEachIndexed { index, destination ->
-                        NavigationTab(Modifier.weight(1f), destination, index == selectedIndex, labelsFit) {
+                        NavigationTab(Modifier.weight(if (index == selectedIndex && labelsFit) 1.78f else 1f), destination, index == selectedIndex, labelsFit) {
                             playSound(FrancaCue.TAP)
                             onSelect(index)
                         }
@@ -92,18 +104,23 @@ private fun NavigationTab(
     val background by animateColorAsState(
         if (selected) colors.secondaryContainer else Color.Transparent, label = "Pestaña seleccionada"
     )
-    val foreground = if (selected) colors.onSecondaryContainer else colors.inverseOnSurface
+    val foreground by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.inverseOnSurface,
+        tween(170), label = "Icono de pestaña")
+    val emphasis by animateFloatAsState(if (selected) 1f else .91f, tween(200), label = "Selección")
     Box(
         modifier.heightIn(min = 52.dp).padding(horizontal = 1.dp).clip(CircleShape).background(background)
             .selectable(selected, role = Role.Tab, onClick = { if (!selected) onSelect() })
             .semantics { contentDescription = destination.label }.padding(horizontal = 4.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (selected && labelsFit) {
-            Text(destination.label, Modifier.semantics { hideFromAccessibility() }, color = foreground,
-                style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        } else {
-            Icon(destination.icon, null, tint = foreground, modifier = Modifier.size(22.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(destination.icon, null, tint = foreground, modifier = Modifier.size(if (selected && labelsFit) 21.dp else 26.dp)
+                .graphicsLayer { scaleX = emphasis; scaleY = emphasis })
+            if (selected && labelsFit) {
+                Text(destination.label, Modifier.semantics { hideFromAccessibility() }, color = foreground,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.sp),
+                    maxLines = 1)
+            }
         }
     }
 }

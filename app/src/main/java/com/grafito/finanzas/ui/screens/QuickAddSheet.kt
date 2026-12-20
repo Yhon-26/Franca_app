@@ -401,10 +401,14 @@ private fun MovementTypes(type: String, enabled: Boolean, onSelect: (String) -> 
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer, CircleShape).padding(3.dp).selectableGroup()) {
         listOf(EntryType.EXPENSE to "Gasto", EntryType.INCOME to "Ingreso").forEach { (value, label) ->
             val selected = type == value
-            val color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+            val color by androidx.compose.animation.animateColorAsState(
+                if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                label = "Tipo de movimiento")
+            val fill by androidx.compose.animation.animateColorAsState(
+                if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, label = "Fondo del tipo")
             Row(
                 Modifier.weight(1f).heightIn(min = 40.dp).clip(CircleShape)
-                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .background(fill)
                     .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(value) })
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),

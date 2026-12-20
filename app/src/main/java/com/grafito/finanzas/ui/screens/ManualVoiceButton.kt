@@ -19,6 +19,7 @@ internal val LocalManualSpeech = staticCompositionLocalOf<(suspend () -> String?
 internal fun ManualVoiceButton(enabled: Boolean, onStart: () -> Unit, onPhrase: (String) -> Boolean) {
     val context = LocalContext.current
     val speech = LocalManualSpeech.current
+    var volume by remember { mutableFloatStateOf(0f) }
     var listening by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -27,20 +28,21 @@ internal fun ManualVoiceButton(enabled: Boolean, onStart: () -> Unit, onPhrase: 
     }
     fun start() {
         onStart()
+        volume = 0f
         ready = false
         error = null
         if (speech != null || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED) listening = true
         else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
-    IconButton(enabled = enabled && !listening, onClick = { start() }) {
+    FilledTonalIconButton(enabled = enabled && !listening, onClick = { start() }) {
         Icon(Icons.Outlined.Mic, "Dictar movimiento", tint = MaterialTheme.colorScheme.primary)
     }
     if (listening) {
         androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { listening = false }
         LaunchedEffect(Unit) {
             val phrase = try {
-                if (speech != null) speech() else dictate(context) { ready = true }.phrase
+                if (speech != null) speech() else dictate(context, { volume = it }) { ready = true }.phrase
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) { null }
@@ -58,7 +60,9 @@ internal fun ManualVoiceButton(enabled: Boolean, onStart: () -> Unit, onPhrase: 
         fun close() { listening = false; error = null }
         AlertDialog(onDismissRequest = { close() },
             title = { Text("Franca Voz") },
-            text = { Text(error ?: if (ready) "Te escucho…\n«Gasté 15 soles en taxi en efectivo»" else "Preparando el micrófono…") },
+            text = { androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                if (ready && listening) com.grafito.finanzas.ui.components.VoiceMeter(volume)
+                Text(error ?: if (ready) "Te escucho…\n«Gasté 15 soles en taxi en efectivo»" else "Preparando el micrófono…") } },
             confirmButton = { if (!listening) TextButton(onClick = { start() }) { Text("Reintentar") } },
             dismissButton = { TextButton(onClick = { close() }) { Text("Cancelar") } })
     }

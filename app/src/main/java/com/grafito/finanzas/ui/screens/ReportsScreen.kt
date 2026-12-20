@@ -3,6 +3,7 @@ package com.grafito.finanzas.ui.screens
 import com.grafito.finanzas.ui.components.FrancaSkeleton
 import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.R
+import com.grafito.finanzas.ui.components.amountChange
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -302,14 +303,25 @@ private fun MonthlyBalance(totals: MonthlyTotals, modifier: Modifier = Modifier)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.reports_balance_del_mes), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(Money.format(balance), style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+                Text(Money.format(balance), Modifier.amountChange(balance.toString()), style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                     color = when {
                         balance < 0 -> MaterialTheme.colorScheme.error
                         balance > 0 -> MaterialTheme.colorScheme.tertiary
                         else -> MaterialTheme.colorScheme.onSurface
                     })
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            val total = totals.income.toDouble() + totals.expenses
+            if (total > 0) {
+                val share by androidx.compose.animation.core.animateFloatAsState(
+                    (totals.income / total).toFloat(), androidx.compose.animation.core.tween(350), label = "Ingresos y gastos")
+                val colors = MaterialTheme.colorScheme
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)) {
+                    val split = size.width * share
+                    drawRect(colors.tertiary, size = size.copy(width = split))
+                    drawRect(colors.error, topLeft = androidx.compose.ui.geometry.Offset(split, 0f),
+                        size = size.copy(width = size.width - split))
+                }
+            }
             MonthlyAmounts(totals)
         }
     }
@@ -375,7 +387,9 @@ private fun CategoryReportRow(name: String, cents: Long, share: Double, icon: Im
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant)) {
-                    Box(Modifier.fillMaxWidth(share.coerceIn(0.0, 1.0).toFloat()).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+                    val width by androidx.compose.animation.core.animateFloatAsState(share.coerceIn(0.0, 1.0).toFloat(),
+                        androidx.compose.animation.core.tween(320), label = "Gasto por categoría")
+                    Box(Modifier.fillMaxWidth(width).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
                 }
                 Text(shareLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

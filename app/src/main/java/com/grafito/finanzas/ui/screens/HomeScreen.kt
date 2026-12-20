@@ -26,6 +26,10 @@ import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Path
+import com.grafito.finanzas.ui.components.amountChange
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -34,11 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.grafito.finanzas.data.*
 import com.grafito.finanzas.model.*
 import com.grafito.finanzas.ui.components.francaPageEnter
@@ -116,30 +119,22 @@ internal fun HomeScreen(
                 BudgetWarning(budget, onBudget)
                 DailyBudgetCard(budget, data.balances.values.sum(), onBudget)
             }
-            SectionTitle(stringResource(R.string.home_avisos_de_pagos))
             val notices = (pendingYape as? PendingYapeState.Available)?.notices.orEmpty()
+            if (notices.isNotEmpty() || pendingYape == PendingYapeState.Failed) {
+                SectionTitle(stringResource(R.string.home_avisos_de_pagos))
+            }
             notices.firstOrNull()?.let { latest ->
                 HomePendingYape(latest, notices.size) {
                     if (notices.size == 1) onReviewYape(latest.id) else onOpenYapeInbox()
                 }
             }
             if (pendingYape == PendingYapeState.Failed) YapePendingLoadError(onRetryYapeInbox)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.3f) 1 else 2
-            ) {
-                AssistChip(onClick = onOpenYapeSettings, label = { Text(stringResource(R.string.payments_configure_yape)) })
-                AssistChip(onClick = onOpenBcpSettings, label = { Text(stringResource(R.string.payments_configure_bcp)) })
-            }
+            if (data.transactions.isEmpty()) PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.padding(horizontal = 20.dp)) { SectionTitle(stringResource(R.string.home_atajos), "+ Nuevo", onNewFavorite) }
-            if (data.favorites.isEmpty()) {
-                Box(Modifier.padding(horizontal = 20.dp)) {
-                    HomeEmpty(Icons.Outlined.StarOutline, "Aún no tienes atajos", "Crea uno para tus gastos frecuentes.")
-                }
-            } else {
+            if (data.favorites.isNotEmpty()) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -169,6 +164,23 @@ internal fun HomeScreen(
                 }
             }
         }
+        if (data.transactions.isNotEmpty()) {
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaymentSetup(onOpenYapeSettings: () -> Unit, onOpenBcpSettings: () -> Unit) {
+    SectionTitle("Configurar avisos")
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.3f) 1 else 2
+    ) {
+        AssistChip(onClick = onOpenYapeSettings, label = { Text(stringResource(R.string.payments_configure_yape)) })
+        AssistChip(onClick = onOpenBcpSettings, label = { Text(stringResource(R.string.payments_configure_bcp)) })
     }
 }
 
@@ -236,10 +248,10 @@ private fun BalanceCard(
     val brand = MaterialTheme.francaBrand
     val spaced = Arrangement.spacedBy(12.dp)
     val total = remember(balances) { Money.format(balances.values.sum()) }
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).balanceBackground().padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).balanceBackground().animateContentSize(tween(230)).padding(horizontal = 19.dp, vertical = 16.dp)) {
         Text(stringResource(R.string.home_saldo_total), color = brand.onBalance, style = MaterialTheme.typography.labelLarge)
-        Text(total, color = brand.onBalance, modifier = Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.headlineLarge)
+        Text(total, color = brand.onBalance, modifier = Modifier.fillMaxWidth().amountChange(total),
+            style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (total.length < 13) 36.sp else 28.sp, letterSpacing = (-1).sp))
         TextButton(
             onClick = { expanded = !expanded },
             colors = ButtonDefaults.textButtonColors(contentColor = brand.onBalance),
@@ -282,10 +294,13 @@ private fun BalanceTotal(label: String, amount: Long, icon: ImageVector, modifie
     val formatted = remember(amount) { Money.format(amount) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, contentDescription = null, tint = onBalance, modifier = Modifier.size(15.dp))
+            Box(Modifier.size(22.dp).background(onBalance.copy(alpha = 0.18f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = onBalance, modifier = Modifier.size(16.dp))
+            }
             Text(label, color = onBalance, style = MaterialTheme.typography.labelLarge)
         }
-        Text(formatted, color = onBalance, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+        Text(formatted, modifier = Modifier.amountChange(formatted), color = onBalance, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
     }
 }
 
@@ -293,18 +308,27 @@ private fun BalanceTotal(label: String, amount: Long, icon: ImageVector, modifie
 private fun Modifier.balanceBackground(): Modifier {
     val brand = MaterialTheme.francaBrand
     return drawWithCache {
-        val surface = Brush.horizontalGradient(listOf(brand.balanceStart, brand.balanceEnd))
-        val ink = Brush.horizontalGradient(0.44f to Color.Transparent, 1f to brand.onBalance.copy(alpha = 0.19f))
-        val line = Stroke(0.8.dp.toPx())
-        val ovalSize = Size(size.width * 0.72f, size.height * 0.88f)
-        val pivot = Offset(size.width, 0f)
-        val ovalPositions = List(8) { index ->
-            Offset(size.width * (0.47f + index * 0.045f), size.height * (-0.20f + index * 0.034f))
+        val w = size.width
+        val h = size.height
+        val surface = Brush.linearGradient(listOf(brand.balanceStart, brand.balanceEnd),
+            start = Offset(0f, h), end = Offset(w, 0f))
+        // Echo the open arch and dots in Franca’s mark, clear of the balance.
+        val arches = List(6) { i ->
+            val x = w * (.56f + .046f * i)
+            Path().apply {
+                moveTo(x, h * .68f)
+                lineTo(x, h * .49f)
+                cubicTo(x, h * .12f, w * .86f, -h * .17f + i * h * .065f, w * 1.17f, h * (.03f + i * .036f))
+            }
         }
+        val ink = Brush.verticalGradient(0f to Color.White.copy(alpha = .27f), .65f to Color.Transparent)
+        val stroke = Stroke(1.4.dp.toPx())
         onDrawBehind {
             drawRect(surface)
-            rotate(-28f, pivot = pivot) {
-                ovalPositions.forEach { position -> drawOval(ink, topLeft = position, size = ovalSize, style = line) }
+            arches.forEach { drawPath(it, ink, style = stroke) }
+            for (row in 0..2) for (col in 0..(2 - row)) {
+                drawCircle(brand.onBalance.copy(alpha = .54f - .11f * row), 1.7.dp.toPx(),
+                    Offset(w - (26 + col * 12).dp.toPx(), h * .34f + (row * 12).dp.toPx()))
             }
         }
     }
@@ -346,21 +370,7 @@ private fun homeDate(time: Long, today: LocalDate, zone: ZoneId): String {
 
 @Composable
 private fun HomeIcon(icon: ImageVector, modifier: Modifier, iconSize: Dp) {
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(iconSize))
-    }
-}
-
-@Composable
-private fun HomeEmpty(icon: ImageVector, title: String, description: String) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            HomeIcon(icon, Modifier.size(40.dp), 20.dp)
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-        }
+    Box(modifier.background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(iconSize))
     }
 }

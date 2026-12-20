@@ -94,9 +94,14 @@ internal fun MovementRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
+        val (back, ink) = when (entry.type) {
+            EntryType.INCOME -> colors.tertiaryContainer to colors.tertiary
+            EntryType.TRANSFER -> colors.surfaceVariant to colors.onSurfaceVariant
+            else -> colors.primaryContainer to colors.primary
+        }
+        Box(Modifier.size(42.dp).background(back, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                tint = ink, modifier = Modifier.size(22.dp))
         }
         val largeText = LocalDensity.current.fontScale >= 1.3f
         FlowRow(
@@ -112,7 +117,7 @@ internal fun MovementRow(
                 Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Text(amount, Modifier.align(Alignment.CenterVertically), color = amountColor,
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
         }
     }
 }

@@ -408,7 +408,7 @@ class FinanceUiTest {
             destination.performClick().assertIsSelected()
             val config = compose.activity.resources.configuration
             val label = compose.onNode(hasText(tab) and hasAnyAncestor(hasContentDescription(tab)), useUnmergedTree = true)
-            if (config.screenWidthDp - 24 >= 370 && config.fontScale < 1.3f) label.assertIsDisplayed()
+            if (config.screenWidthDp - 24 >= 320 && config.fontScale <= 1.1f) label.assertIsDisplayed()
             else label.assertDoesNotExist()
         }
         compose.activityRule.scenario.recreate()
@@ -1159,6 +1159,53 @@ class FinanceUiTest {
         list.performScrollToNode(hasText("Disponible ·", substring = true))
         compose.onNodeWithText("Disponible ·", substring = true).assertIsDisplayed()
         capturePreview(app, "franca-presupuesto.png")
+    }
+
+    @Test fun visualTourWithPopulatedAccountsAndDarkTheme() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = UserPreferences(app)
+        val original = runBlocking { prefs.darkAppearance.first() }
+        val now = System.currentTimeMillis()
+        val month = YearMonth.now()
+        val days = month.lengthOfMonth() - LocalDate.now().dayOfMonth + 1
+        fun capture(name: String) {
+            compose.waitForIdle()
+            Thread.sleep(550)
+            capturePreview(app, "diseno-$name.png")
+        }
+        try {
+            runBlocking {
+                prefs.setDarkAppearance(false)
+                repository.restore(repository.snapshot().copy(
+                    transactions = listOf(
+                        TransactionEntity(1, EntryType.INCOME, 185000, 2, categoryId = 2, note = "Venta de libros", occurredAt = now - 3000),
+                        TransactionEntity(2, EntryType.TRANSFER, 25000, 2, toAccountId = 1, occurredAt = now - 2000),
+                        TransactionEntity(3, EntryType.EXPENSE, 1850, 1, categoryId = 1, note = "Taxi al trabajo", occurredAt = now - 1000)
+                    ), favorites = listOf(FavoriteEntity(1, "Pasaje", 350, 1, 1), FavoriteEntity(2, "Taxi", 1500, categoryId = 1, accountId = 2)),
+                    budgets = listOf(MonthlyBudgetEntity(month.toString(), 5500L * days))))
+            }
+            compose.waitUntil(10000) { compose.onNodeWithText("S/ 36.50").isDisplayed() }
+            capture("inicio")
+            runBlocking { prefs.setDarkAppearance(true) }
+            capture("oscuro")
+            runBlocking { prefs.setDarkAppearance(false) }
+            compose.onNodeWithText("Ver saldos por cuenta").performClick()
+            compose.onNodeWithText("Ocultar saldos por cuenta").assertExists().performClick()
+            for ((tab, name) in listOf("Movimientos" to "historial", "Cuentas" to "cuentas", "Reportes" to "reportes", "Ajustes" to "ajustes")) {
+                compose.onNodeWithContentDescription(tab).performClick()
+                capture(name)
+            }
+            compose.onNodeWithContentDescription("Inicio").performClick()
+            openRegisterWhenReady()
+            compose.onNodeWithContentDescription("Monto").performTextInput("19.50")
+            capture("registro")
+            compose.onNodeWithText("Guardar gasto").performClick()
+            compose.waitUntil(10000) { compose.onNodeWithText("S/ 17.00").isDisplayed() }
+            compose.onNodeWithText("Deshacer").performClick()
+            compose.waitUntil(10000) { compose.onNodeWithText("S/ 36.50").isDisplayed() }
+        } finally {
+            runBlocking { prefs.setDarkAppearance(original) }
+        }
     }
 
     private fun capturePreview(app: Application, name: String) {

@@ -8,6 +8,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import com.grafito.finanzas.ui.components.amountChange
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +48,7 @@ internal fun DailyBudgetCard(budget: SmartBudget, balance: Long, onBudget: () ->
                 Column(Modifier.weight(1f)) {
                     if (available != null) {
                         Text("Disponible para hoy", style = type.labelLarge)
-                        Text(Money.format(available), style = type.headlineSmall, fontWeight = FontWeight.SemiBold,
+                        Text(Money.format(available), Modifier.amountChange(available.toString()), style = type.headlineSmall, fontWeight = FontWeight.ExtraBold,
                             color = colors.primary)
                     } else {
                         Text("Gastos de hoy · ${Money.format(home.todaySpent)}", style = type.titleSmall)
@@ -56,16 +59,19 @@ internal fun DailyBudgetCard(budget: SmartBudget, balance: Long, onBudget: () ->
             }
             val target = budget.todayLimit
             if (target != null) {
+                val fill by animateFloatAsState(
+                    if (target > 0) (home.todaySpent.toDouble() / target).coerceIn(0.0, 1.0).toFloat() else 1f,
+                    animationSpec = tween(380), label = "Consumo diario")
                 LinearProgressIndicator(
-                    progress = { if (target > 0) (home.todaySpent.toDouble() / target).coerceIn(0.0, 1.0).toFloat() else 1f },
-                    modifier = Modifier.fillMaxWidth(),
+                    progress = { fill },
+                    modifier = Modifier.fillMaxWidth().height(7.dp),
                     color = if (home.todaySpent > target) colors.error else colors.primary)
                 Text("Gastaste ${Money.format(home.todaySpent)} de ${Money.format(target)}",
                     style = type.bodySmall, color = colors.onSurfaceVariant)
             }
             HorizontalDivider(color = colors.outlineVariant)
-            Text("Esta semana · ${Money.format(home.weekSpent)}" + (comparison?.let { " · $it" } ?: ""),
-                style = type.bodyMedium)
+            val summary = "Esta semana · ${Money.format(home.weekSpent)}" + (comparison?.let { " · $it" } ?: "")
+            Text(summary, style = type.bodyMedium, fontWeight = FontWeight.SemiBold)
         }
     }
     if (details) AlertDialog(

@@ -3,6 +3,7 @@ package com.grafito.finanzas
 import com.grafito.finanzas.ui.components.FrancaSkeleton
 import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.ui.screens.SettingsPage
+import com.grafito.finanzas.ui.components.francaPageEnter
 import com.grafito.finanzas.ui.components.FrancaBrand
 import android.animation.ValueAnimator
 import android.os.Bundle
@@ -309,7 +310,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                 ) {
                     FrancaBrand()
-                    IconButton(onClick = { openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.nav_settings)) }
+                    FilledTonalIconButton(onClick = { openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.nav_settings)) }
                 }
             },
             bottomBar = {
@@ -319,9 +320,13 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                 FloatingNavigationBar(destinations, currentTab.ordinal, onRegister = register) { currentTab = Tab.entries[it] }
             }
         ) { padding ->
+            var previousTab by remember { mutableStateOf(currentTab) }
+            val forward = remember(currentTab) { currentTab.ordinal >= previousTab.ordinal }
+            LaunchedEffect(currentTab) { previousTab = currentTab }
+            val switchPage = Modifier.francaPageEnter(currentTab, forward, horizontal = true)
             tabStates.SaveableStateProvider(currentTab.name) {
                 Box(
-                    Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                    Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).then(switchPage),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     val page = Modifier.widthIn(max = 620.dp)
