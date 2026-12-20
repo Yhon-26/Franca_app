@@ -4,7 +4,8 @@ import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -18,7 +19,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.grafito.finanzas.data.AccountEntity
 import com.grafito.finanzas.model.Money
@@ -34,7 +35,8 @@ internal fun TransferSheet(
 ) {
     var fromId by rememberSaveable(originId) { mutableLongStateOf(originId) }
     var toId by rememberSaveable(originId) { mutableStateOf(accounts.firstOrNull { it.id != originId }?.id) }
-    var amount by rememberSaveable(originId) { mutableStateOf("") }
+    var amount by rememberSaveable(originId, stateSaver = TextFieldValue.Saver) { mutableStateOf(amountAtEnd("")) }
+    var padOpen by rememberSaveable { mutableStateOf(true) }
     var note by rememberSaveable(originId) { mutableStateOf("") }
     var picker by rememberSaveable { mutableStateOf<PaymentAccountField?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -42,7 +44,7 @@ internal fun TransferSheet(
     val scope = rememberCoroutineScope()
     val from = accounts.find { it.id == fromId }
     val to = accounts.find { it.id == toId && it.id != fromId }
-    val cents = Money.parse(amount)
+    val cents = Money.parse(amount.text)
 
     ModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -50,7 +52,8 @@ internal fun TransferSheet(
         containerColor = MaterialTheme.colorScheme.background, dragHandle = { RegisterSheetHandle() }
     ) {
         val sheetFocus = LocalFocusManager.current
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f).imePadding()) {
+        BackHandler(enabled = padOpen && picker == null) { sheetFocus.clearFocus(); padOpen = false }
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.transfer_transferir_dinero), Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -58,29 +61,28 @@ internal fun TransferSheet(
                     Icon(Icons.Outlined.Close, stringResource(R.string.transfer_cerrar_transferencia))
                 }
             }
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                RegisterPaymentAccountField(PaymentAccountField.ORIGIN, from, !saving) {
-                    sheetFocus.clearFocus()
-                    picker = PaymentAccountField.ORIGIN
+            RegisterBody(padOpen, amount, !saving, onKey = { amount = amount.editAmount(it); failed = false }) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RegisterAmount(amount, { amount = it; failed = false }, enabled = !saving, padOpen = padOpen,
+                        onToggle = { sheetFocus.clearFocus(); padOpen = it }, onFocus = { padOpen = true })
+                    RegisterPaymentAccountField(PaymentAccountField.ORIGIN, from, !saving) {
+                        sheetFocus.clearFocus()
+                        picker = PaymentAccountField.ORIGIN
+                    }
+                    RegisterPaymentAccountField(PaymentAccountField.DESTINATION, to, from != null && !saving) {
+                        sheetFocus.clearFocus()
+                        picker = PaymentAccountField.DESTINATION
+                    }
+                    OutlinedTextField(value = note, onValueChange = { note = it.take(160) }, modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) padOpen = false },
+                        label = { Text(stringResource(R.string.field_optional_note)) }, singleLine = true, enabled = !saving)
                 }
-                RegisterPaymentAccountField(PaymentAccountField.DESTINATION, to, from != null && !saving) {
-                    sheetFocus.clearFocus()
-                    picker = PaymentAccountField.DESTINATION
-                }
-                OutlinedTextField(value = amount, onValueChange = { amount = it.take(12); failed = false },
-                    modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.transfer_monto_s)) }, singleLine = true,
-                    isError = amount.isNotBlank() && cents == null, enabled = !saving,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(value = note, onValueChange = { note = it.take(160) }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.field_optional_note)) }, singleLine = true, enabled = !saving)
+                if (failed) Text(stringResource(R.string.transfer_no_se_pudo_guardar_revisa_las_cuentas_e),
+                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error)
             }
-            if (failed) Text(stringResource(R.string.transfer_no_se_pudo_guardar_revisa_las_cuentas_e),
-                Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                color = MaterialTheme.colorScheme.error)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Button(
                 enabled = !saving && cents != null && from != null && to != null,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp),

@@ -125,7 +125,7 @@ class FinanceUiTest {
         fun save(label: String, button: String, value: String, count: Int) {
             openActions()
             compose.onNodeWithText(label).performClick()
-            val field = if (label == "Transferencia") compose.onNodeWithText("Monto S/") else compose.onNodeWithContentDescription("Monto")
+            val field = compose.onNodeWithContentDescription("Monto")
             compose.waitUntil(10000) { field.isDisplayed() }
             field.performTextInput(value)
             compose.onNodeWithText(button).assertIsEnabled().performClick()
@@ -308,6 +308,65 @@ class FinanceUiTest {
         notice.assertDoesNotExist()
         compose.onNodeWithContentDescription("Cerrar aviso").assertDoesNotExist()
         assertEquals(1, runBlocking { repository.snapshot().transactions.size })
+    }
+
+    @Test fun customPadEditsDecimalsAndSavesOnce() {
+        openRegisterWhenReady()
+        fun key(label: String) = compose.onNodeWithContentDescription(label)
+        fun tap(label: String) = key(label).assertIsDisplayed().performTouchInput { click() }
+        val amount = key("Monto")
+        val save = compose.onNodeWithText("Guardar gasto")
+        tap("Separador decimal")
+        tap("0")
+        tap("0")
+        amount.assertTextContains("0.00")
+        save.assertIsNotEnabled()
+        key("Borrar dígito").performTouchInput { longClick() }
+        amount.assertTextContains("")
+        for (digit in listOf("1", "2", "Separador decimal", "5", "9")) tap(digit)
+        key("Separador decimal").assertIsNotEnabled()
+        key("3").assertIsNotEnabled()
+        tap("Borrar dígito")
+        tap("0")
+        amount.assertTextContains("12.50")
+        tap("Ocultar teclado")
+        key("Borrar dígito").assertDoesNotExist()
+        tap("Mostrar teclado")
+        amount.assertTextContains("12.50")
+        save.assertIsDisplayed().assertIsEnabled()
+        capturePreview(ApplicationProvider.getApplicationContext(), "registro-teclado.png")
+        save.performClick()
+        compose.waitUntil(10_000) { runBlocking { repository.snapshot().transactions.isNotEmpty() } }
+        val entry = runBlocking { repository.snapshot().transactions.single() }
+        assertEquals(1250L, entry.amountCents)
+        assertEquals(2L, entry.accountId)
+    }
+
+    @Test fun padReplacesSelectionAndRestoresDraftInDarkTheme() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = UserPreferences(app)
+        val original = runBlocking { prefs.darkAppearance.first() }
+        try {
+            runBlocking { prefs.setDarkAppearance(true) }
+            openRegisterWhenReady()
+            val field = compose.onNodeWithContentDescription("Monto")
+            field.performTextInput("123.45")
+            field.performTextInputSelection(androidx.compose.ui.text.TextRange(1, 2))
+            compose.onNodeWithContentDescription("8").performClick()
+            field.assertTextContains("183.45")
+            compose.onNodeWithText("Ingreso").performClick()
+            compose.activityRule.scenario.recreate()
+            field.assertTextContains("183.45")
+            compose.onNodeWithText("Guardar ingreso").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Borrar dígito").assertIsDisplayed()
+            Thread.sleep(450)
+            capturePreview(app, "registro-teclado-oscuro.png")
+            compose.onNodeWithContentDescription("Borrar monto").performClick()
+            compose.onNodeWithText("Guardar ingreso").assertIsNotEnabled()
+            assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
+        } finally {
+            runBlocking { prefs.setDarkAppearance(original) }
+        }
     }
 
     @Test fun amountOnlyUsesDefaultAccountAndUndoRestoresBalance() {
@@ -1382,7 +1441,7 @@ class FinanceUiTest {
         compose.onNodeWithText("Elegir cuenta de destino").assertIsDisplayed()
         compose.onNode(hasText("Efectivo") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
             .assertIsSelected().performClick()
-        compose.onNodeWithText("Monto S/").performScrollTo().performTextInput("12.50")
+        compose.onNodeWithContentDescription("Monto").performScrollTo().performTextInput("12.50")
         compose.onNodeWithText("Guardar transferencia").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { runBlocking { repository.snapshot().transactions.size == 1 } }
         val after = runBlocking { repository.snapshot() }

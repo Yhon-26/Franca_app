@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.ui.Modifier
@@ -40,6 +41,8 @@ import com.grafito.finanzas.ui.screens.GroupedRegisterAmount
 import com.grafito.finanzas.ui.screens.QuickAddSheet
 import com.grafito.finanzas.ui.screens.ReportsScreen
 import com.grafito.finanzas.ui.screens.TransferSheet
+import com.grafito.finanzas.ui.screens.RegisterBody
+import com.grafito.finanzas.ui.screens.amountAtEnd
 import kotlinx.coroutines.CompletableDeferred
 import com.grafito.finanzas.ui.theme.FrancaTheme
 import com.grafito.finanzas.ui.theme.FrancaLightColors
@@ -239,7 +242,48 @@ class ReadableFinanceUiTest {
         assertNull(saved.last().categoryId)
     }
 
-    @Test fun savingStaysAboveKeyboardAndUsesSelectedAccount() {
+    @Test fun landscapePadLeavesFormAndSaveAccessible() {
+        var pressed = ""
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(720.dp, 360.dp))) {
+                FrancaTheme(darkTheme = false) {
+                    Column(Modifier.requiredSize(720.dp, 360.dp)) {
+                        RegisterBody(true, amountAtEnd("12"), true, onKey = { pressed = it }) {
+                            androidx.compose.material3.Text("Formulario")
+                        }
+                        androidx.compose.material3.Text("Guardar")
+                    }
+                }
+            }
+        }
+        val form = compose.onNodeWithText("Formulario").assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+        val first = compose.onNodeWithContentDescription("1").assertIsDisplayed()
+        assertTrue(first.fetchSemanticsNode().boundsInWindow.left > form.right)
+        compose.onNodeWithContentDescription("0").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Guardar").assertIsDisplayed()
+        compose.runOnIdle { assertEquals("0", pressed) }
+    }
+
+    @Test fun notesUseSystemKeyboardAndAmountReturnsToPad() {
+        compose.setContent {
+            FrancaTheme(darkTheme = false) {
+                QuickAddSheet(FinanceState(accounts = listOf(account), defaultAccountId = account.id),
+                    editing = null, onDismiss = {}, onSave = { _, _, _, _, _, _, _, _, _ -> }, onDelete = {})
+            }
+        }
+        compose.onNodeWithContentDescription("5").performClick()
+        compose.onNodeWithText("Añadir nota").performScrollTo().performClick()
+        compose.onNodeWithText("Nota (opcional)").performScrollTo().performClick().performTextInput("Taxi")
+        compose.waitUntil(10_000) { keyboardTop() != null }
+        compose.onNodeWithContentDescription("Borrar dígito").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Monto").performScrollTo().performClick()
+        compose.waitUntil(10_000) { keyboardTop() == null }
+        compose.onNodeWithContentDescription("Borrar dígito").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Monto").assertTextContains("5")
+        compose.onNodeWithText("Taxi").assertExists()
+    }
+
+    @Test fun savingStaysBelowPadAndUsesSelectedAccount() {
         var saved: Pair<Long, Long>? = null
         compose.setContent {
             FrancaTheme(darkTheme = false) {
@@ -254,13 +298,14 @@ class ReadableFinanceUiTest {
 
         val field = compose.onNodeWithContentDescription("Monto")
         field.performTextInput("999999999.99")
-        compose.waitUntil(10_000) { keyboardTop() != null }
+        val pad = compose.onNodeWithContentDescription("Borrar dígito").assertIsDisplayed()
+        assertTrue(keyboardTop() == null)
         field.assertIsDisplayed().assertTextContains("999999999.99")
         val save = compose.onNodeWithText("Guardar gasto").assertIsDisplayed().assertIsEnabled()
-        assertTrue(save.fetchSemanticsNode().boundsInWindow.bottom <= checkNotNull(keyboardTop()))
+        assertTrue(save.fetchSemanticsNode().boundsInWindow.top >= pad.fetchSemanticsNode().boundsInWindow.bottom)
         val selected = compose.onNodeWithText("Desde " + account.name).assertHasClickAction()
         selected.performScrollTo().assertIsDisplayed()
-        assertTrue(save.fetchSemanticsNode().boundsInWindow.bottom <= checkNotNull(keyboardTop()))
+        assertTrue(save.fetchSemanticsNode().boundsInWindow.top >= pad.fetchSemanticsNode().boundsInWindow.bottom)
         save.performClick()
         compose.runOnIdle { assertEquals(amount to account.id, saved) }
     }
@@ -284,7 +329,7 @@ class ReadableFinanceUiTest {
         val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
         compose.onNode(hasText(account.name) and radio).assertDoesNotExist()
         compose.onNode(hasText(destination.name) and radio).assertIsSelected().performClick()
-        val amountField = compose.onNodeWithText("Monto S/")
+        val amountField = compose.onNodeWithContentDescription("Monto")
         val noteField = compose.onNodeWithText("Nota (opcional)")
         amountField.performScrollTo().performTextInput("38.50")
         noteField.performScrollTo().performTextInput("Ahorro familiar")
