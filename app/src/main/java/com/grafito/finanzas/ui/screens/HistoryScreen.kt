@@ -72,6 +72,7 @@ internal fun HistoryScreen(
     modifier: Modifier = Modifier,
     highlightedEntryId: Long? = null,
     reportSelection: ReportExpenseSelection? = null,
+    initialAccountId: Long? = null,
     initialDay: Long? = null,
     initialEndDay: Long? = initialDay,
     initialCutoff: Int? = null,
@@ -82,7 +83,7 @@ internal fun HistoryScreen(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf<String?>(null) }
-    var accountId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var accountId by rememberSaveable { mutableStateOf(initialAccountId) }
     var dateFilter by rememberSaveable { mutableStateOf(if (initialDay == null) MovementDateFilter.ALL else MovementDateFilter.CUSTOM) }
     var startDay by rememberSaveable { mutableStateOf(initialDay) }
     var cutoffMinute by rememberSaveable { mutableStateOf(initialCutoff) }

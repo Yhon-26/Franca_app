@@ -211,6 +211,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     var historyCutoff by rememberSaveable { mutableStateOf<Int?>(null) }
     var historyEnd by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var historyAccount by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyVisit by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(requestedDay, weeklyRequested) {
         if (requestedDay != null) {
@@ -408,20 +409,34 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                     onOpenBcpSettings = { openSettings(SettingsPage.BCP) },
                                     onOpenAccounts = { currentTab = Tab.ACCOUNTS },
                                     onNewFavorite = { openCreate(asShortcut = true) },
-                                    onSeeAll = { currentTab = Tab.HISTORY },
+                                    onSeeAll = {
+                                        if (historyAccount != null) {
+                                            historyAccount = null
+                                            historyVisit++
+                                        }
+                                        currentTab = Tab.HISTORY
+                                    },
                                     onSelect = { openEdit(it) },
                                     onFavorite = { openCreate(fromShortcut = it) }
                                 )
                             }
                             Tab.HISTORY -> key(historyVisit) {
                                 HistoryScreen(data, page, highlightedEntryId = highlightedEntryId,
-                                    initialDay = historyDay, initialEndDay = historyEnd, initialCutoff = historyCutoff,
+                                    initialAccountId = historyAccount, initialDay = historyDay, initialEndDay = historyEnd, initialCutoff = historyCutoff,
                                     actions = historyActions, navigationCache = historyCache, onSelect = { openEdit(it) })
                             }
                             Tab.ACCOUNTS -> AccountsScreen(
                                 data = data,
                                 modifier = page,
                                 onQuickAdd = { accountId -> openCreate(accountId = accountId) },
+                                onHistory = { id ->
+                                    historyAccount = id
+                                    historyCutoff = null
+                                    historyDay = null
+                                    historyEnd = null
+                                    historyVisit++
+                                    currentTab = Tab.HISTORY
+                                },
                                 onAddAccount = vm::addAccount,
                                 onTransfer = saveTransfer,
                                 onDeleteAccount = { account ->
@@ -487,6 +502,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     dailyDialog?.takeIf { data.isLoaded && !introVisible }?.let { day ->
         SummaryDialog(data, LocalDate.ofEpochDay(day), weeklyDialog != null, weeklyDialog, onClose = { dailyDialog = null }) {
             dailyDialog = null
+            historyAccount = null
             historyCutoff = weeklyDialog
             historyEnd = day
             historyDay = if (weeklyDialog != null) LocalDate.ofEpochDay(day).weekStart().toEpochDay() else day

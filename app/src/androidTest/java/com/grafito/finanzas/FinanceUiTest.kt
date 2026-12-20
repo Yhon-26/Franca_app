@@ -579,7 +579,7 @@ class FinanceUiTest {
         compose.onNodeWithText("Desde Efectivo").assertIsDisplayed()
         compose.onNodeWithContentDescription("Monto").performTextInput("12.50")
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithText("Registrar").assertIsDisplayed()
+        compose.onNode(hasText("Registrar") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
         compose.onNodeWithText("Desde Efectivo").assertIsDisplayed()
         compose.onNodeWithContentDescription("Monto").assertTextContains("12.50")
         assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
@@ -1530,6 +1530,141 @@ class FinanceUiTest {
         }
     }
 
+    private fun openWallet() {
+        val now = System.currentTimeMillis()
+        runBlocking {
+            repository.restore(repository.snapshot().copy(
+                accounts = listOf(AccountEntity(1, "Efectivo", 35000), AccountEntity(2, "Yape", 68000),
+                    AccountEntity(3, "Plin", 25000), AccountEntity(4, "BCP", 150000)),
+                transactions = listOf(
+                    TransactionEntity(1, EntryType.EXPENSE, 1250, 1, categoryId = 1, note = "Taxi simulado", occurredAt = now),
+                    TransactionEntity(2, EntryType.INCOME, 8000, 2, categoryId = 2, note = "Venta por Yape", occurredAt = now - 1000),
+                    TransactionEntity(3, EntryType.TRANSFER, 3000, 2, toAccountId = 3, occurredAt = now - 2000)
+                ), defaultAccountId = 2))
+        }
+        compose.onNodeWithContentDescription("Cuentas").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("S/ 2,847.50").isDisplayed() }
+    }
+
+    private fun walletRow(name: String) = compose.onNode(hasText(name) and
+        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+
+    @Test fun walletSwipeAndPrivacySurviveRecreation() {
+        openWallet()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = UserPreferences(app)
+        val original = runBlocking { prefs.darkAppearance.first() }
+        try {
+            runBlocking { prefs.setDarkAppearance(false) }
+            walletRow("Yape").assertIsSelected()
+            val cards = compose.onNodeWithContentDescription("Tarjetas de cuentas")
+            Thread.sleep(450)
+            capturePreview(app, "billetera-claro.png")
+            cards.performTouchInput { swipeLeft(startX = width * .8f, endX = width * .2f, durationMillis = 360) }
+            walletRow("Plin").assertIsSelected()
+            compose.onNodeWithContentDescription("Ocultar saldos").performClick()
+            compose.onNodeWithText("S/ 2,847.50").assertDoesNotExist()
+            compose.onNodeWithText("S/ 280.00").assertDoesNotExist()
+            compose.onNodeWithText("Saldo inicial · S/ 250.00").assertDoesNotExist()
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithContentDescription("Mostrar saldos").assertIsDisplayed()
+            walletRow("Plin").assertIsSelected()
+            compose.onNodeWithContentDescription("Mostrar saldos").performClick()
+            compose.onNodeWithContentDescription("Inicio").performClick()
+            compose.onNodeWithContentDescription("Cuentas").performClick()
+            walletRow("Plin").assertIsSelected()
+            runBlocking { prefs.setDarkAppearance(true) }
+            compose.waitUntil(5000) {
+                var dark = false
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    val window = compose.activity.window
+                    dark = !WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars
+                }
+                dark
+            }
+            compose.waitForIdle()
+            Thread.sleep(400)
+            capturePreview(app, "billetera-oscuro.png")
+            cards.performTouchInput { swipeRight(startX = width * .2f, endX = width * .8f, durationMillis = 360) }
+            walletRow("Yape").assertIsSelected()
+            assertEquals(2L, runBlocking { repository.snapshot().defaultAccountId })
+        } finally {
+            runBlocking { prefs.setDarkAppearance(original) }
+        }
+    }
+
+    @Test fun walletActionsUseSelectedAccountAndHistoryIncludesBothSides() {
+        openWallet()
+        walletRow("Plin").performScrollTo().performClick()
+        walletRow("Plin").assertIsSelected()
+        compose.onNodeWithText("Registrar").performClick()
+        compose.onNodeWithText("Desde Plin").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cerrar registro").performClick()
+        compose.onNodeWithText("Transferir").performClick()
+        compose.onNode(hasText("Cuenta de origen") and hasText("Plin")).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cerrar transferencia").performClick()
+        compose.onNodeWithText("Historial").performClick()
+        compose.onNodeWithText("Cuenta · Plin").assertIsSelected()
+        compose.waitUntil(10000) { compose.onNodeWithText("Transferencia").isDisplayed() }
+        compose.onNodeWithText("Venta por Yape").assertDoesNotExist()
+        compose.onNodeWithText("Taxi simulado").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cuentas").performClick()
+        walletRow("Yape").performScrollTo().performClick()
+        compose.onNodeWithText("Historial").performClick()
+        compose.onNodeWithText("Cuenta · Yape").assertIsSelected()
+        compose.waitUntil(10000) { compose.onNodeWithText("Venta por Yape").isDisplayed() }
+        compose.onNodeWithText("Transferencia").assertIsDisplayed()
+        compose.onNodeWithText("Taxi simulado").assertDoesNotExist()
+        assertEquals(3, historyEntries().size)
+        compose.onNodeWithContentDescription("Inicio").performClick()
+        compose.onNodeWithText("Ver todos").performScrollTo().performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Taxi simulado").isDisplayed() }
+        compose.onNodeWithText("Venta por Yape").assertIsDisplayed()
+    }
+
+    @Test fun removingActiveCardFallsBackToDefaultWithoutChangingIt() {
+        openWallet()
+        walletRow("BCP").performScrollTo().performClick()
+        walletRow("BCP").assertIsSelected()
+        compose.onNodeWithContentDescription("Opciones de BCP").performScrollTo().performClick()
+        compose.onNodeWithText("Eliminar cuenta").performClick()
+        compose.onNodeWithText("Eliminar").performClick()
+        compose.waitUntil(10000) { runBlocking { repository.snapshot().accounts.size == 3 } }
+        walletRow("Yape").assertIsSelected()
+        compose.onNodeWithText("Registrar").performScrollTo().performClick()
+        compose.onNodeWithText("Desde Yape").assertIsDisplayed()
+        assertEquals(2L, runBlocking { repository.snapshot().defaultAccountId })
+    }
+
+    @Test fun walletKeepsSelectionWhenAnotherAccountIsDeleted() {
+        openWallet()
+        walletRow("Plin").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Opciones de BCP").performScrollTo().performClick()
+        compose.onNodeWithText("Eliminar cuenta").performClick()
+        compose.onNodeWithText("Eliminar").performClick()
+        compose.waitUntil(10000) { runBlocking { repository.snapshot().accounts.size == 3 } }
+        walletRow("Plin").assertIsSelected()
+        compose.onNodeWithText("S/ 1,347.50").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun walletCanJumpToAnAccountFarBelowTheCards() {
+        runBlocking {
+            repository.restore(repository.snapshot().copy(
+                accounts = (1L..20L).map { AccountEntity(it, "Ahorro $it", 1000L) }, defaultAccountId = 1))
+        }
+        compose.onNodeWithContentDescription("Cuentas").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("S/ 200.00").isDisplayed() }
+        compose.onNode(hasScrollToIndexAction() and hasScrollAction() and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            .performScrollToIndex(19)
+        walletRow("Ahorro 20").performScrollTo().performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Registrar").isDisplayed() }
+        compose.onNodeWithText("20 de 20").assertIsDisplayed()
+        compose.onNodeWithText("Registrar").performClick()
+        compose.onNodeWithText("Desde Ahorro 20").assertIsDisplayed()
+        assertEquals(1L, runBlocking { repository.snapshot().defaultAccountId })
+    }
+
     @Test fun walletCanCreateTransferAndRemoveAccountsFromTheCardMenu() {
         compose.onNodeWithContentDescription("Cuentas").performClick()
         compose.onNodeWithText("Nueva cuenta").performClick()
@@ -1540,12 +1675,12 @@ class FinanceUiTest {
         val before = runBlocking { repository.snapshot() }
         val bcp = before.accounts.single { it.name == "BCP" }
         compose.onNodeWithContentDescription("Opciones de BCP").performScrollTo().performClick()
-        compose.onNodeWithText("Transferir").performClick()
+        compose.onNode(hasText("Transferir") and hasAnyAncestor(isPopup())).performClick()
         compose.onNode(hasText("Cuenta de origen") and hasText("BCP")).assertIsDisplayed()
         compose.onNodeWithText("Cuenta de destino").performClick()
         compose.onNodeWithText("Elegir cuenta de destino").assertIsDisplayed()
-        compose.onNode(hasText("Efectivo") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-            .assertIsSelected().performClick()
+        compose.onNode(hasText("Efectivo") and hasAnyAncestor(isDialog()) and
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertIsSelected().performClick()
         compose.onNodeWithContentDescription("Monto").performScrollTo().performTextInput("12.50")
         compose.onNodeWithText("Guardar transferencia").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { runBlocking { repository.snapshot().transactions.size == 1 } }

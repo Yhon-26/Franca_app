@@ -25,8 +25,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +67,7 @@ import kotlinx.coroutines.launch
 fun AccountsScreen(
     data: FinanceState, modifier: Modifier = Modifier,
     onQuickAdd: (Long) -> Unit,
+    onHistory: (Long) -> Unit,
     onAddAccount: suspend (String, Long) -> Boolean,
     onTransfer: suspend (Long, Long, Long, String) -> Boolean,
     onDeleteAccount: (AccountEntity) -> Unit
@@ -54,41 +78,104 @@ fun AccountsScreen(
     val balances = if (data.balances.isNotEmpty() || data.accounts.isEmpty()) data.balances
     else remember(data.accounts, data.transactions) { FinanceMath.accountBalances(data.accounts, data.transactions) }
     val listState = rememberLazyListState()
-    val total = remember(balances) { Money.format(balances.values.sum()) }
+    val scope = rememberCoroutineScope()
+    var hidden by rememberSaveable { mutableStateOf(false) }
+    var selectedId by rememberSaveable { mutableStateOf(data.defaultAccountId) }
+    val accounts = data.accounts
+    if (accounts.isEmpty()) return
+    val accountIds = remember(accounts) { accounts.map { it.id } }
+    val pager = key(accountIds) {
+        val start = accountIds.indexOf(selectedId).takeIf { it >= 0 }
+            ?: accountIds.indexOf(data.defaultAccountId).coerceAtLeast(0)
+        rememberPagerState(initialPage = start) { accounts.size }
+    }
+    val selected = accounts[pager.currentPage.coerceIn(accounts.indices)]
+    val ready = !pager.isScrollInProgress
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(pager, pager.settledPage) {
+        val id = accounts.getOrNull(pager.settledPage)?.id ?: return@LaunchedEffect
+        if (selectedId != null && selectedId != id) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        selectedId = id
+    }
+    val total = remember(balances, hidden) { walletAmount(balances.values.sum(), hidden) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         state = listState,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 20.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
     ) {
-        item(key = "header", contentType = "header") {
-            Column {
-                ScreenTitle(stringResource(R.string.accounts_mis_cuentas))
-                Spacer(Modifier.height(18.dp))
-                Text(stringResource(R.string.home_saldo_total), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelLarge)
-                Text(total, Modifier.fillMaxWidth().amountChange(total), color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.displayMedium)
-                Spacer(Modifier.height(10.dp))
-                Button(onClick = { createDialog = true }, modifier = Modifier.heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.accounts_nueva_cuenta))
+        item(key = "wallet") {
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.accounts_mis_cuentas), Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium)
+                    TextButton(onClick = { createDialog = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                        Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.accounts_nueva_cuenta))
+                    }
                 }
-                Spacer(Modifier.height(16.dp))
+                Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.home_saldo_total), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelLarge)
+                        WalletAmount(total, MaterialTheme.colorScheme.onSurface, 32)
+                    }
+                    IconButton(onClick = { hidden = !hidden }) {
+                        Icon(if (hidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            if (hidden) "Mostrar saldos" else "Ocultar saldos", tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                // Replace the pager and its item provider together when the account order changes.
+                key(pager) {
+                    HorizontalPager(
+                        state = pager,
+                        contentPadding = PaddingValues(horizontal = if (accounts.size > 1) 26.dp else 20.dp),
+                        pageSpacing = 10.dp,
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Tarjetas de cuentas" }
+                    ) { index ->
+                        val account = accounts[index]
+                        WalletCard(account, balances.getValue(account.id), hidden, account.id == data.defaultAccountId,
+                            modifier = Modifier.graphicsLayer {
+                                val distance = kotlin.math.abs(pager.getOffsetDistanceInPages(index)).coerceAtMost(1f)
+                                scaleY = 1f - .1f * distance
+                                alpha = 1f - .32f * distance
+                            })
+                    }
+                }
+                if (accounts.size > 1) WalletIndicator(accounts.size, pager.currentPage)
+                else Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WalletButton("Registrar", Icons.Outlined.PostAdd, ready, primary = true) { onQuickAdd(selected.id) }
+                    if (accounts.size > 1) WalletButton("Transferir", Icons.Outlined.SwapHoriz, ready) {
+                        transferSourceId = selected.id
+                    }
+                    WalletButton("Historial", Icons.AutoMirrored.Outlined.ReceiptLong, ready) { onHistory(selected.id) }
+                }
+                Text("Todas las cuentas", Modifier.padding(start = 20.dp, top = 24.dp, bottom = 8.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium)
             }
         }
-        itemsIndexed(data.accounts, key = { _, account -> account.id }, contentType = { _, _ -> "account" }) { index, account ->
-            val style = remember(account.name, index) { walletStyle(account.name, index) }
-            Column {
-                WalletAccountCard(account, balances.getValue(account.id), style,
-                    canTransfer = data.accounts.size >= 2, onRegister = { onQuickAdd(account.id) },
-                    onTransfer = { transferSourceId = account.id }, onDelete = { deleteAccountId = account.id })
-                if (index != data.accounts.lastIndex) Spacer(Modifier.height(12.dp))
-            }
+        itemsIndexed(accounts, key = { _, account -> account.id }) { index, account ->
+            WalletRow(account, walletAmount(balances.getValue(account.id), hidden), selected.id == account.id,
+                canTransfer = accounts.size >= 2,
+                onSelect = {
+                    scope.launch {
+                        if (listState.firstVisibleItemIndex > 0) {
+                            listState.scrollToItem(0)
+                            pager.scrollToPage(index)
+                        } else {
+                            launch { listState.animateScrollToItem(0) }
+                            pager.animateScrollToPage(index)
+                        }
+                    }
+                },
+                onRegister = { onQuickAdd(account.id) },
+                onTransfer = { transferSourceId = account.id }, onDelete = { deleteAccountId = account.id })
         }
-        item(key = "footer", contentType = "footer") {
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        item(key = "footer") {
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 Text(stringResource(R.string.accounts_las_cuentas_se_registran_manualmente_en_franca),
@@ -173,109 +260,143 @@ private fun NewAccountSheet(onCreate: suspend (String, Long) -> Boolean, onDismi
     }
 }
 
-private enum class WalletStyle(val icon: ImageVector) {
-    CASH(Icons.Outlined.Payments),
-    WALLET(Icons.Outlined.AccountBalanceWallet),
-    BANK(Icons.Outlined.AccountBalance)
+private enum class WalletStyle(val icon: ImageVector, val start: Color, val end: Color) {
+    CASH(Icons.Outlined.Payments, Color(0xFF074B4E), Color(0xFF007467)),
+    YAPE(Icons.Outlined.AccountBalanceWallet, Color(0xFF381369), Color(0xFF762FB3)),
+    PLIN(Icons.Outlined.AccountBalanceWallet, Color(0xFF003B61), Color(0xFF007385)),
+    BANK(Icons.Outlined.AccountBalance, Color(0xFF0A205B), Color(0xFF234DE2)),
+    OTHER(Icons.Outlined.AccountBalanceWallet, Color(0xFF19203E), Color(0xFF495887))
 }
 
-private fun walletStyle(name: String, index: Int): WalletStyle = when (name.trim().lowercase(Locale.ROOT)) {
-    "efectivo" -> WalletStyle.CASH
-    "yape" -> WalletStyle.WALLET
-    "bcp" -> WalletStyle.BANK
-    else -> WalletStyle.entries[index % WalletStyle.entries.size]
+private fun walletStyle(name: String): WalletStyle {
+    val key = name.trim().lowercase(Locale.ROOT)
+    return when {
+        "yape" in key -> WalletStyle.YAPE
+        "plin" in key -> WalletStyle.PLIN
+        "efectivo" in key || key == "caja" -> WalletStyle.CASH
+        listOf("bcp", "banco", "interbank", "bbva", "scotiabank").any { it in key } -> WalletStyle.BANK
+        else -> WalletStyle.OTHER
+    }
+}
+
+private fun walletAmount(cents: Long, hidden: Boolean) = if (hidden) "S/ ••••" else Money.format(cents)
+
+@Composable
+private fun WalletAmount(value: String, color: Color, size: Int) {
+    BasicText(value, modifier = Modifier.amountChange(value),
+        style = MaterialTheme.typography.headlineMedium.copy(color = color, fontWeight = FontWeight.Bold,
+            fontFeatureSettings = "tnum", lineHeight = TextUnit.Unspecified),
+        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = size.sp, stepSize = 1.sp),
+        maxLines = 1)
 }
 
 @Composable
-private fun WalletAccountCard(account: AccountEntity, balance: Long, style: WalletStyle, canTransfer: Boolean,
-                              onRegister: () -> Unit, onTransfer: () -> Unit, onDelete: () -> Unit) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val name = remember(account.name) { account.name.uppercase(Locale.ROOT) }
-    val formattedBalance = remember(balance) { Money.format(balance) }
-    val openingBalance = remember(account.openingBalanceCents) { Money.format(account.openingBalanceCents) }
-    val colors = MaterialTheme.colorScheme
-    val background = when (style) {
-        WalletStyle.CASH -> colors.surface
-        WalletStyle.WALLET -> colors.secondaryContainer
-        WalletStyle.BANK -> colors.primaryContainer
+private fun WalletCard(account: AccountEntity, balance: Long, hidden: Boolean, main: Boolean, modifier: Modifier) {
+    val style = remember(account.name) { walletStyle(account.name) }
+    val shape = RoundedCornerShape(26.dp)
+    Column(modifier.fillMaxWidth().heightIn(min = 186.dp).clip(shape)
+        .background(Brush.linearGradient(listOf(style.start, style.end)))
+        .drawWithCache {
+            // Fine curved lines stay on the right edge, away from the amount.
+            val paths = List(17) { i ->
+                val step = i * size.width * .018f
+                Path().apply {
+                    moveTo(size.width * .43f + step, size.height * 1.1f)
+                    cubicTo(size.width * .85f + step, size.height * .85f,
+                        size.width * .51f + step, size.height * .15f,
+                        size.width * .95f + step, -size.height * .1f)
+                }
+            }
+            val stroke = Stroke(width = .8.dp.toPx())
+            onDrawBehind {
+                paths.forEach { drawPath(it, Color.White.copy(alpha = .15f), style = stroke) }
+            }
+        }.padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).background(Color.White.copy(alpha = .17f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(style.icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(account.name, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (main) Text("Principal", Modifier.background(Color.Black.copy(alpha = .22f), CircleShape)
+                .padding(horizontal = 10.dp, vertical = 5.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
+        }
+        Column(Modifier.padding(top = 16.dp)) {
+            Text("Saldo de la cuenta", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = .9f))
+            WalletAmount(walletAmount(balance, hidden), Color.White, 34)
+        }
+        Text("Saldo inicial · ${walletAmount(account.openingBalanceCents, hidden)}", Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = .9f))
     }
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = background,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 116.dp).walletDecoration(style, colors.primary)) {
-            Column(Modifier.fillMaxWidth()
-                .align(Alignment.CenterStart).padding(start = 16.dp, end = 58.dp, top = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(style.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
-                    Text(name, color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Text(formattedBalance, Modifier.fillMaxWidth().amountChange(formattedBalance), color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"))
-                Text("Saldo inicial · $openingBalance", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
-            }
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 6.dp)) {
-                IconButton(onClick = { menuOpen = true }) {
-                    Box(Modifier.size(36.dp).background(
-                        colors.surface, MaterialTheme.shapes.small),
-                        contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.MoreHoriz, contentDescription = "Opciones de ${account.name}",
-                            tint = colors.onSurface, modifier = Modifier.size(20.dp))
-                    }
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.action_register_movement)) }, onClick = { menuOpen = false; onRegister() },
-                        leadingIcon = { Icon(Icons.Outlined.PostAdd, null) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.accounts_transferir)) }, onClick = { menuOpen = false; onTransfer() },
-                        enabled = canTransfer, leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.accounts_eliminar_cuenta), color = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; onDelete() },
-                        leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) })
-                }
-            }
+}
+
+@Composable
+private fun WalletIndicator(count: Int, current: Int) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 30.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (count > 8) Text("${current + 1} de $count", style = MaterialTheme.typography.labelMedium)
+        else repeat(count) { index ->
+            val width by animateDpAsState(if (index == current) 20.dp else 6.dp, label = "Cuenta activa")
+            Box(Modifier.size(width, 6.dp).background(if (index == current) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outlineVariant, CircleShape))
         }
     }
 }
 
-private fun Modifier.walletDecoration(style: WalletStyle, accent: androidx.compose.ui.graphics.Color) = drawWithCache {
-    val w = size.width
-    val h = size.height
-    fun polygon(points: List<Offset>) = Path().apply {
-        moveTo(points.first().x, points.first().y)
-        points.drop(1).forEach { lineTo(it.x, it.y) }
-        close()
+@Composable
+private fun RowScope.WalletButton(label: String, icon: ImageVector, enabled: Boolean,
+                                 primary: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f),
+        shape = RoundedCornerShape(18.dp), color = if (primary) colors.primary else colors.secondaryContainer,
+        contentColor = if (primary) colors.onPrimary else colors.onSecondaryContainer) {
+        Column(Modifier.padding(vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, null, modifier = Modifier.size(22.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium)
+        }
     }
-    when (style) {
-        WalletStyle.CASH -> {
-            val stripes = polygon(listOf(Offset(w, 0f), Offset(w, h * 0.40f), Offset(w * 0.84f, h), Offset(w * 0.71f, h)))
-            val edge = polygon(listOf(Offset(w, h * 0.60f), Offset(w, h), Offset(w * 0.89f, h)))
-            val color = accent.copy(alpha = 0.055f)
-            onDrawBehind {
-                drawPath(stripes, color)
-                drawPath(edge, color)
+}
+
+@Composable
+private fun WalletRow(account: AccountEntity, amount: String, selected: Boolean, canTransfer: Boolean,
+                      onSelect: () -> Unit, onRegister: () -> Unit, onTransfer: () -> Unit, onDelete: () -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val style = remember(account.name) { walletStyle(account.name) }
+    val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (selected) colors.primary.copy(alpha = .1f) else colors.surface, label = "Selección")
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)
+        .clip(RoundedCornerShape(18.dp)).background(fill), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).selectable(selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(36.dp).background(style.end, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(style.icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
-        }
-        WalletStyle.WALLET -> {
-            val outerPosition = Offset(w * 0.61f, -h * 1.08f)
-            val outerSize = Size(w * 0.73f, h * 2.08f)
-            val innerPosition = Offset(w * 0.83f, -h * 0.28f)
-            val innerSize = Size(w * 0.39f, h * 1.32f)
-            val outerColor = accent.copy(alpha = 0.07f)
-            val innerColor = accent.copy(alpha = 0.09f)
-            onDrawBehind {
-                drawOval(outerColor, topLeft = outerPosition, size = outerSize)
-                drawOval(innerColor, topLeft = innerPosition, size = innerSize)
+            Column(Modifier.weight(1f)) {
+                Text(account.name, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                Text(amount, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
+            if (selected) Icon(Icons.Outlined.CheckCircle, "Cuenta seleccionada", tint = colors.primary, modifier = Modifier.size(20.dp))
         }
-        WalletStyle.BANK -> {
-            val panel = polygon(listOf(Offset(w * 0.69f, 0f), Offset(w, 0f), Offset(w, h), Offset(w * 0.57f, h)))
-            val fold = polygon(listOf(Offset(w, 0f), Offset(w, h), Offset(w * 0.70f, h)))
-            val panelColor = accent.copy(alpha = 0.065f)
-            val foldColor = accent.copy(alpha = 0.09f)
-            onDrawBehind {
-                drawPath(panel, panelColor)
-                drawPath(fold, foldColor)
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Outlined.MoreHoriz, contentDescription = "Opciones de ${account.name}", tint = colors.onSurfaceVariant)
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.action_register_movement)) },
+                    onClick = { menuOpen = false; onRegister() }, leadingIcon = { Icon(Icons.Outlined.PostAdd, null) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.accounts_transferir)) },
+                    onClick = { menuOpen = false; onTransfer() }, enabled = canTransfer,
+                    leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.accounts_eliminar_cuenta), color = colors.error) },
+                    onClick = { menuOpen = false; onDelete() },
+                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = colors.error) })
             }
         }
     }
