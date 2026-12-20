@@ -155,7 +155,7 @@ class ReadableFinanceUiTest {
                     DeviceConfigurationOverride.FontScale(2f)
             ) {
                 FrancaTheme(darkTheme = false) {
-                    ReportsScreen(data, onSelect = {})
+                    ReportsScreen(data, actions = com.grafito.finanzas.ui.screens.HistoryActions({}, {}), onSelect = {})
                 }
             }
         }

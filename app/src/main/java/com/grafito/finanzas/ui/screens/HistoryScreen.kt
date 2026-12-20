@@ -77,6 +77,7 @@ internal fun HistoryScreen(
     initialCutoff: Int? = null,
     onBackToReport: () -> Unit = {},
     navigationCache: ScreenResultCache<HistoryRequest, Map<LocalDate, List<TransactionEntity>>>? = null,
+    actions: HistoryActions,
     onSelect: (TransactionEntity) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -143,6 +144,32 @@ internal fun HistoryScreen(
             }.also { cache.put(request, it) }
         }
     }.value
+
+    var selected by remember { mutableStateOf<TransactionEntity?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    fun showActions(item: TransactionEntity, confirm: Boolean) {
+        focus.clearFocus()
+        deleting = confirm
+        selected = item
+    }
+    selected?.let { item ->
+        val route = listOfNotNull(accounts[item.accountId]?.name, accounts[item.toAccountId]?.name).joinToString(" → ")
+        val concept = item.note.ifBlank { categories[item.categoryId]?.name.orEmpty() }
+        val date = Instant.ofEpochMilli(item.occurredAt).atZone(zone)
+        val description = listOf(concept, route, dateWithYear.format(date), movementTime.format(date))
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        HistoryActionDialog(item, description, deleting,
+            onDismiss = { selected = null },
+            onOpen = { selected = null; onSelect(item) },
+            onRepeat = { selected = null; actions.repeat(item) },
+            onRequestDelete = { deleting = true },
+            onConfirm = {
+                if (selected == item && deleting) {
+                    selected = null
+                    actions.delete(item)
+                }
+            })
+    }
 
     LazyColumn(
         modifier.fillMaxSize().imePadding(),
@@ -260,11 +287,17 @@ internal fun HistoryScreen(
                     val time = remember(entry.occurredAt, zone) {
                         movementTime.format(Instant.ofEpochMilli(entry.occurredAt).atZone(zone))
                     }
-                    MovementRow(
-                        entry, categories[entry.categoryId], accounts, time,
-                        highlighted = highlightedEntryId == entry.id,
-                        showCategory = true
-                    ) { onSelect(entry) }
+                    HistoryGestureRow(entry,
+                        onOpen = { onSelect(entry) },
+                        onOptions = { showActions(entry, false) },
+                        onDelete = { showActions(entry, true) }
+                    ) { accessibility ->
+                        MovementRow(
+                            entry, categories[entry.categoryId], accounts, time,
+                            highlighted = highlightedEntryId == entry.id,
+                            showCategory = true, modifier = accessibility, onOptions = { showActions(entry, false) }
+                        ) { onSelect(entry) }
+                    }
                     if (index != entries.lastIndex) {
                         HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     }

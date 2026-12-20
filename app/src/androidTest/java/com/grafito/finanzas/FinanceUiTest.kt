@@ -704,6 +704,10 @@ class FinanceUiTest {
         compose.onNodeWithText("Limpiar filtros").performClick()
         compose.waitUntil(10_000) { pasaje.isDisplayed() }
         compose.onNodeWithText("Taxi del mes pasado").assertDoesNotExist()
+        pasaje.performTouchInput { swipeLeft() }
+        compose.onNodeWithText("¿Eliminar movimiento?").assertIsDisplayed()
+        compose.onNodeWithText("Cancelar").performClick()
+        pasaje.assertIsDisplayed()
         val drillDown = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         try {
             File(compose.activity.getExternalFilesDir(null), "franca-reportes-movimientos.png").outputStream().use {
@@ -732,6 +736,107 @@ class FinanceUiTest {
         compose.onNodeWithText("Sin categoría").performScrollTo().performClick()
         compose.waitUntil(10_000) { compose.onNodeWithText("Panadería").isDisplayed() }
         pasaje.assertDoesNotExist()
+    }
+
+    private fun gestureHistory(extra: Int = 0): List<TransactionEntity> {
+        val now = System.currentTimeMillis() - 60_000
+        val entries = listOf(
+            TransactionEntity(1, EntryType.EXPENSE, 1250, 1, categoryId = 1, note = "Taxi de prueba",
+                occurredAt = now, receiptFingerprint = "a".repeat(64)),
+            TransactionEntity(2, EntryType.INCOME, 8000, 2, categoryId = 2, note = "Venta de prueba", occurredAt = now - 1000),
+            TransactionEntity(3, EntryType.TRANSFER, 3000, 2, toAccountId = 1, occurredAt = now - 2000)
+        ) + List(extra) { TransactionEntity(4L + it, EntryType.EXPENSE, 100, 1, note = "Pasaje $it", occurredAt = now - 3000 - it) }
+        runBlocking { repository.restore(repository.snapshot().copy(transactions = entries)) }
+        compose.onNodeWithContentDescription("Movimientos").performClick()
+        compose.waitUntil(10_000) { compose.onNodeWithText("Taxi de prueba").isDisplayed() }
+        return entries
+    }
+
+    private fun historyEntries() = runBlocking { repository.snapshot().transactions.sortedBy { it.id } }
+
+    @Test fun smallAndVerticalDragsLeaveHistoryIntact() {
+        val original = gestureHistory(24)
+        val row = compose.onNodeWithText("Taxi de prueba")
+        row.performTouchInput { swipe(center, center.copy(x = center.x + width * .13f), 180) }
+        compose.onNodeWithText("Editar movimiento").assertDoesNotExist()
+        row.performTouchInput { swipe(center, center.copy(x = center.x - width * .13f), 180) }
+        compose.onNodeWithText("¿Eliminar movimiento?").assertDoesNotExist()
+        row.performTouchInput {
+            val start = center.copy(x = width * .12f)
+            down(start)
+            moveTo(center.copy(x = width * .88f), 120)
+            moveTo(start, 120)
+            up()
+        }
+        compose.onNodeWithText("Editar movimiento").assertDoesNotExist()
+        compose.onNodeWithText("¿Eliminar movimiento?").assertDoesNotExist()
+        val before = row.fetchSemanticsNode().boundsInWindow
+        row.performTouchInput { swipe(center, center.copy(y = center.y - width * .32f, x = center.x + width * .04f), 480) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Editar movimiento").assertDoesNotExist()
+        compose.onNodeWithText("¿Eliminar movimiento?").assertDoesNotExist()
+        val after = row.fetchSemanticsNode().boundsInWindow
+        assertTrue("Expected scrolling: $before -> $after", after.top < before.top - before.height / 2)
+        assertEquals(original, historyEntries())
+    }
+
+    @Test fun rightSwipeEditsExpenseAndOpensTransferDetails() {
+        val original = gestureHistory()
+        compose.onNodeWithText("Taxi de prueba").performTouchInput { swipeRight() }
+        compose.onNodeWithText("Editar movimiento").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Monto").assertTextContains("12.50").performTextReplacement("14.50")
+        compose.onNodeWithText("Guardar cambios").performClick()
+        compose.waitUntil(10_000) { historyEntries().first().amountCents == 1450L }
+        compose.onNodeWithText("Transferencia").performScrollTo().performTouchInput { swipeRight() }
+        compose.onNodeWithText("Desde").assertIsDisplayed()
+        compose.onNodeWithText("Hacia").assertIsDisplayed()
+        compose.onNodeWithText("Cerrar").performClick()
+        assertEquals(original.map { if (it.id == 1L) it.copy(amountCents = 1450L) else it }, historyEntries())
+    }
+
+    @Test fun leftSwipeRequiresConfirmationAndUndoRestoresAccounts() {
+        val original = gestureHistory()
+        for (transfer in listOf(false, true)) {
+            val row = compose.onNodeWithText(if (transfer) "Transferencia" else "Venta de prueba")
+            val prompt = compose.onNodeWithText(if (transfer) "¿Eliminar transferencia?" else "¿Eliminar movimiento?")
+            row.performScrollTo().performTouchInput { swipeLeft() }
+            prompt.assertIsDisplayed()
+            assertEquals(original, historyEntries())
+            compose.onNodeWithText("Cancelar").performClick()
+            assertEquals(original, historyEntries())
+            row.performTouchInput { swipeLeft() }
+            prompt.assertIsDisplayed()
+            if (transfer) {
+                Thread.sleep(450)
+                capturePreview(ApplicationProvider.getApplicationContext(), "historial-confirmar.png")
+            }
+            compose.onNodeWithText("Eliminar").performClick()
+            compose.waitUntil(10_000) { historyEntries().size == 2 }
+            assertEquals(original.filterNot { it.id == if (transfer) 3L else 2L }, historyEntries())
+            compose.onNodeWithText("Deshacer").performClick()
+            compose.waitUntil(10_000) { historyEntries() == original && row.isDisplayed() }
+        }
+    }
+
+    @Test fun longPressRepeatsWithoutCopyingReceiptOrSavingEarly() {
+        val original = gestureHistory()
+        val row = compose.onNodeWithText("Taxi de prueba")
+        row.performTouchInput { longClick() }
+        compose.onNodeWithText("Opciones").assertIsDisplayed()
+        Thread.sleep(450)
+        capturePreview(ApplicationProvider.getApplicationContext(), "historial-opciones.png")
+        compose.onNodeWithText("Repetir movimiento").performClick()
+        compose.onNodeWithContentDescription("Monto").assertTextContains("12.50")
+        compose.onNodeWithContentDescription("Cerrar registro").performClick()
+        assertEquals(original, historyEntries())
+        row.performTouchInput { longClick() }
+        compose.onNodeWithText("Repetir movimiento").performClick()
+        compose.onNodeWithText("Guardar gasto").performClick()
+        compose.waitUntil(10_000) { historyEntries().size == 4 }
+        val copy = historyEntries().last()
+        assertTrue(copy.occurredAt > original.first().occurredAt)
+        assertEquals(original.first().copy(id = copy.id, occurredAt = copy.occurredAt, receiptFingerprint = null), copy)
+        assertEquals(original, historyEntries().take(3))
     }
 
     @Test fun historyOpensFromHomeAndFindsMovementsByAmountAccountAndCategory() {

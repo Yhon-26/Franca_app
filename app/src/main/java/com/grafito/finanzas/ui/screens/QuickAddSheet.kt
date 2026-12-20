@@ -82,6 +82,7 @@ fun QuickAddSheet(
     data: FinanceState,
     editing: TransactionEntity?,
     sourceShortcut: FavoriteEntity? = null,
+    repeated: TransactionEntity? = null,
     initialAccountId: Long? = null,
     initialIncome: Boolean = false,
     startVoice: Boolean = false,
@@ -91,18 +92,20 @@ fun QuickAddSheet(
     onSave: (TransactionEntity?, String, Long, Long, Long?, String, Boolean, Long?, Long?) -> Unit,
     onDelete: (TransactionEntity) -> Unit
 ) {
-    var type by rememberSaveable(editing?.id, favoriteOnly) {
-        mutableStateOf(if (initialIncome || editing?.type == EntryType.INCOME) EntryType.INCOME else EntryType.EXPENSE)
+    // Repeating starts a new manual entry. Never copy receipt, recipient, date or operation IDs.
+    val initialEntry = editing ?: repeated
+    var type by rememberSaveable(initialEntry?.id, favoriteOnly) {
+        mutableStateOf(if (initialIncome || initialEntry?.type == EntryType.INCOME) EntryType.INCOME else EntryType.EXPENSE)
     }
-    var amount by rememberSaveable(editing?.id, sourceShortcut?.id, stateSaver = TextFieldValue.Saver) {
-        val initial = editing?.amountCents ?: sourceShortcut?.amountCents
+    var amount by rememberSaveable(initialEntry?.id, sourceShortcut?.id, stateSaver = TextFieldValue.Saver) {
+        val initial = initialEntry?.amountCents ?: sourceShortcut?.amountCents
         mutableStateOf(amountAtEnd(initial?.let { "${it / 100}.${(it % 100).toString().padStart(2, '0')}" }.orEmpty()))
     }
-    var accountId by rememberSaveable(editing?.id, sourceShortcut?.id, initialAccountId) {
-        mutableStateOf(editing?.accountId ?: sourceShortcut?.accountId ?: initialAccountId ?: data.defaultAccountId)
+    var accountId by rememberSaveable(initialEntry?.id, sourceShortcut?.id, initialAccountId) {
+        mutableStateOf(initialEntry?.accountId ?: sourceShortcut?.accountId ?: initialAccountId ?: data.defaultAccountId)
     }
-    var categoryId by rememberSaveable(editing?.id, sourceShortcut?.id) { mutableStateOf(editing?.categoryId ?: sourceShortcut?.categoryId) }
-    var note by rememberSaveable(editing?.id, sourceShortcut?.id) { mutableStateOf((editing?.note ?: sourceShortcut?.title).orEmpty()) }
+    var categoryId by rememberSaveable(initialEntry?.id, sourceShortcut?.id) { mutableStateOf(initialEntry?.categoryId ?: sourceShortcut?.categoryId) }
+    var note by rememberSaveable(initialEntry?.id, sourceShortcut?.id) { mutableStateOf((initialEntry?.note ?: sourceShortcut?.title).orEmpty()) }
     var voiceDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var destination by rememberSaveable { mutableStateOf<Long?>(null) }
     var transcript by rememberSaveable { mutableStateOf<String?>(null) }
@@ -110,7 +113,7 @@ fun QuickAddSheet(
     val target = data.accounts.find { it.id == destination }
     val canDictate = editing == null && sourceShortcut == null && !favoriteOnly
     var addFavorite by rememberSaveable { mutableStateOf(false) }
-    var detailsOpen by rememberSaveable(editing?.id, sourceShortcut?.id) { mutableStateOf(editing != null || sourceShortcut != null) }
+    var detailsOpen by rememberSaveable(initialEntry?.id, sourceShortcut?.id) { mutableStateOf(initialEntry != null || sourceShortcut != null) }
     var amountEditable by rememberSaveable(sourceShortcut?.id) { mutableStateOf(sourceShortcut == null) }
     var picker by rememberSaveable { mutableStateOf<RegisterPicker?>(null) }
     var confirmDeletion by rememberSaveable { mutableStateOf(false) }
@@ -134,6 +137,7 @@ fun QuickAddSheet(
     val canAddFavorite = !favoriteOnly && editing == null && sourceShortcut == null && type == EntryType.EXPENSE
     val title = when {
         editing != null -> "Editar movimiento"
+        repeated != null -> "Repetir movimiento"
         favoriteOnly -> "Nuevo atajo"
         sourceShortcut != null -> sourceShortcut.title
         else -> "Registrar"

@@ -4,7 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -42,6 +42,8 @@ internal fun MovementRow(
     dateLabel: String,
     highlighted: Boolean = false,
     showCategory: Boolean = false,
+    modifier: Modifier = Modifier,
+    onOptions: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -89,8 +91,9 @@ internal fun MovementRow(
     } else Modifier
 
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(MaterialTheme.shapes.small).then(highlight)
-            .clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = 60.dp).clip(MaterialTheme.shapes.small).then(highlight)
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onOptions,
+                onLongClickLabel = if (onOptions != null) "Opciones del movimiento" else null).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {

@@ -88,6 +88,7 @@ internal fun ReportsScreen(
     navigationCache: ScreenResultCache<ReportRequest, ReportOverview>? = null,
     budget: SmartBudget? = null,
     prioritizeBudget: Boolean = false,
+    actions: HistoryActions,
     onSelect: (TransactionEntity) -> Unit
 ) {
     val zone = ZoneId.systemDefault()
@@ -113,6 +114,7 @@ internal fun ReportsScreen(
                 modifier = page,
                 highlightedEntryId = highlightedEntryId,
                 reportSelection = ReportExpenseSelection(month, categoryId),
+                actions = actions,
                 onBackToReport = { showMovements = false },
                 onSelect = onSelect
             )

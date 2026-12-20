@@ -187,11 +187,13 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     var createShortcut by rememberSaveable { mutableStateOf(false) }
     var sourceShortcutId by rememberSaveable { mutableStateOf<Long?>(null) }
     var registerAccountId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var repeatId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var transferId by rememberSaveable { mutableStateOf<Long?>(null) }
     var yapeReviewId by rememberSaveable { mutableStateOf<String?>(null) }
     var showYapeInbox by rememberSaveable { mutableStateOf(false) }
     var highlightedEntryId by remember { mutableStateOf<Long?>(null) }
+    val repeated = repeatId?.let { id -> data.transactions.find { it.id == id } }
     val editing = editingId?.let { id -> remember(data.transactions, id) { data.transactions.find { it.id == id } } }
     val sourceShortcut = sourceShortcutId?.let { id -> remember(data.favorites, id) { data.favorites.find { it.id == id } } }
     val transferSelected = transferId?.let { id -> remember(data.transactions, id) { data.transactions.find { it.id == id } } }
@@ -261,6 +263,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     fun closeRegister() {
         quickAction = null
         showQuick = false
+        repeatId = null
         editingId = null
         sourceShortcutId = null
         registerAccountId = null
@@ -269,6 +272,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
 
     fun openCreate(asShortcut: Boolean = false, fromShortcut: FavoriteEntity? = null, accountId: Long? = null) {
         playSound(FrancaCue.TAP)
+        repeatId = null
         editingId = null
         sourceShortcutId = fromShortcut?.id
         registerAccountId = accountId
@@ -279,6 +283,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         playSound(FrancaCue.TAP)
         if (item.type == EntryType.TRANSFER) transferId = item.id
         else {
+            repeatId = null
             editingId = item.id
             sourceShortcutId = null
             registerAccountId = null
@@ -298,6 +303,18 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         }
         notice = current
     }
+
+    fun deleteWithUndo(item: TransactionEntity) {
+        scope.launch {
+            if (!vm.deleteEntry(item)) return@launch
+            val message = if (item.type == EntryType.TRANSFER) "Transferencia eliminada" else "Movimiento eliminado"
+            showUndoNotice(message) { vm.restoreEntry(item) }
+        }
+    }
+    val historyActions = HistoryActions(
+        repeat = { item -> openCreate(); repeatId = item.id },
+        delete = ::deleteWithUndo
+    )
 
     fun feedbackWithUndo(
         entry: TransactionEntity,
@@ -399,7 +416,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                             Tab.HISTORY -> key(historyVisit) {
                                 HistoryScreen(data, page, highlightedEntryId = highlightedEntryId,
                                     initialDay = historyDay, initialEndDay = historyEnd, initialCutoff = historyCutoff,
-                                    navigationCache = historyCache, onSelect = { openEdit(it) })
+                                    actions = historyActions, navigationCache = historyCache, onSelect = { openEdit(it) })
                             }
                             Tab.ACCOUNTS -> AccountsScreen(
                                 data = data,
@@ -415,7 +432,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                             )
                             Tab.REPORTS -> key(budgetVisit) {
                                 ReportsScreen(data, page, highlightedEntryId = highlightedEntryId,
-                                    navigationCache = reportCache, budget = budget, prioritizeBudget = budgetVisit > 0, onSelect = { openEdit(it) })
+                                    actions = historyActions, navigationCache = reportCache, budget = budget, prioritizeBudget = budgetVisit > 0, onSelect = { openEdit(it) })
                             }
                             Tab.SETTINGS -> SettingsScreen(
                                 data = data,
@@ -499,18 +516,16 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
             onClose = { transferId = null },
             onDelete = {
                 transferId = null
-                scope.launch {
-                    if (!vm.deleteEntry(entry)) return@launch
-                    showUndoNotice("Transferencia eliminada") { vm.restoreEntry(entry) }
-                }
+                deleteWithUndo(entry)
             }
         )
     }
 
-    if (showQuick && data.accounts.isNotEmpty() && (sourceShortcutId == null || sourceShortcut != null)) {
+    if (showQuick && data.accounts.isNotEmpty() && (repeatId == null || repeated != null) && (sourceShortcutId == null || sourceShortcut != null)) {
         QuickAddSheet(
             data = data,
             editing = editing,
+            repeated = repeated,
             sourceShortcut = sourceShortcut,
             initialAccountId = registerAccountId,
             initialIncome = quickAction == QuickAction.INCOME,
@@ -559,10 +574,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
             },
             onDelete = { item ->
                 closeRegister()
-                scope.launch {
-                    if (!vm.deleteEntry(item)) return@launch
-                    showUndoNotice("Movimiento eliminado") { vm.restoreEntry(item) }
-                }
+                deleteWithUndo(item)
             }
         )
     }
