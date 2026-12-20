@@ -17,6 +17,14 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.grafito.finanzas.ui.components.QuickAction
+import com.grafito.finanzas.ui.components.QuickActions
+import com.grafito.finanzas.receipts.BcpReceiptActivity
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -162,6 +170,19 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     }
     BackHandler(enabled = currentTab == Tab.SETTINGS) { currentTab = previousTab }
     val tabStates = rememberSaveableStateHolder()
+    var actionsOpen by remember { mutableStateOf(false) }
+    var quickTransfer by rememberSaveable { mutableStateOf(false) }
+    var quickAction by rememberSaveable { mutableStateOf<QuickAction?>(null) }
+    val context = LocalContext.current
+    val receiptPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val receipt = Intent(context, BcpReceiptActivity::class.java)
+                .setAction(Intent.ACTION_SEND)
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(receipt)
+        }
+    }
     var showQuick by rememberSaveable { mutableStateOf(false) }
     var createShortcut by rememberSaveable { mutableStateOf(false) }
     var sourceShortcutId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -224,10 +245,10 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { yape.refreshPending() }
     val destinations = listOf(
-        NavigationDestination(stringResource(R.string.nav_home), Icons.Outlined.Home),
-        NavigationDestination(stringResource(R.string.nav_movements), Icons.AutoMirrored.Outlined.ReceiptLong),
-        NavigationDestination(stringResource(R.string.nav_accounts), Icons.Outlined.AccountBalanceWallet),
-        NavigationDestination(stringResource(R.string.nav_reports), Icons.Outlined.BarChart)
+        NavigationDestination(stringResource(R.string.nav_home), Icons.Outlined.Home, Icons.Filled.Home),
+        NavigationDestination(stringResource(R.string.nav_movements), Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Filled.ReceiptLong),
+        NavigationDestination(stringResource(R.string.nav_accounts), Icons.Outlined.AccountBalanceWallet, Icons.Filled.AccountBalanceWallet),
+        NavigationDestination(stringResource(R.string.nav_reports), Icons.Outlined.BarChart, Icons.Filled.BarChart)
     )
 
     LaunchedEffect(data.isLoaded, data.accounts.size, openQuickOnLaunch, introVisible) {
@@ -238,6 +259,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     }
 
     fun closeRegister() {
+        quickAction = null
         showQuick = false
         editingId = null
         sourceShortcutId = null
@@ -298,6 +320,14 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         }
     }
 
+    val saveTransfer: suspend (Long, Long, Long, String) -> Boolean = { cents, from, to, note ->
+        val entry = vm.transfer(cents, from, to, note)
+        if (entry != null) {
+            playSound(FrancaCue.SAVED)
+            feedbackWithUndo(entry, "Transferencia registrada")
+        }
+        entry != null
+    }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -317,7 +347,8 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                 val register: (() -> Unit)? = if (!loadError && data.isLoaded && data.accounts.isNotEmpty()) {
                     { openCreate() }
                 } else null
-                FloatingNavigationBar(destinations, currentTab.ordinal, onRegister = register) { currentTab = Tab.entries[it] }
+                FloatingNavigationBar(destinations, currentTab.ordinal, onRegister = register,
+                    onExpand = { actionsOpen = true }) { currentTab = Tab.entries[it] }
             }
         ) { padding ->
             var previousTab by remember { mutableStateOf(currentTab) }
@@ -378,14 +409,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                 modifier = page,
                                 onQuickAdd = { accountId -> openCreate(accountId = accountId) },
                                 onAddAccount = vm::addAccount,
-                                onTransfer = { cents, from, to, note ->
-                                    val entry = vm.transfer(cents, from, to, note)
-                                    if (entry != null) {
-                                        playSound(FrancaCue.SAVED)
-                                        feedbackWithUndo(entry, "Transferencia registrada")
-                                    }
-                                    entry != null
-                                },
+                                onTransfer = saveTransfer,
                                 onDeleteAccount = { account ->
                                     scope.launch {
                                         if (!vm.deleteAccount(account)) notice = MovementNotice("No se puede eliminar una cuenta con movimientos ni la única cuenta", error = true)
@@ -423,6 +447,27 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) { if (notice === current) notice = null }
         }
+    }
+
+    QuickActions(actionsOpen, onClose = { actionsOpen = false }) { action ->
+        if (actionsOpen) {
+            actionsOpen = false
+            when (action) {
+                QuickAction.TRANSFER -> if (data.accounts.size >= 2) quickTransfer = true else {
+                    currentTab = Tab.ACCOUNTS
+                    notice = MovementNotice("Agrega otra cuenta para transferir")
+                }
+                QuickAction.RECEIPT -> receiptPicker.launch(arrayOf("image/*", "application/pdf"))
+                else -> {
+                    quickAction = action
+                    openCreate()
+                }
+            }
+        }
+    }
+    if (quickTransfer && data.accounts.size >= 2) {
+        val origin = data.accounts.firstOrNull { it.id == data.defaultAccountId } ?: data.accounts.first()
+        TransferSheet(data.accounts, origin.id, saveTransfer, onDismiss = { quickTransfer = false })
     }
 
     dailyDialog?.takeIf { data.isLoaded && !introVisible }?.let { day ->
@@ -471,6 +516,8 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
             editing = editing,
             sourceShortcut = sourceShortcut,
             initialAccountId = registerAccountId,
+            initialIncome = quickAction == QuickAction.INCOME,
+            startVoice = quickAction == QuickAction.VOICE,
             saving = saving,
             favoriteOnly = createShortcut,
             onDismiss = { if (!saving) closeRegister() },

@@ -72,6 +72,104 @@ class FinanceUiTest {
         compose.waitUntil(10_000) { balance.isDisplayed() }
     }
 
+    private fun openActions() {
+        val plus = compose.onNodeWithContentDescription("Registrar movimiento")
+        compose.waitUntil(10000) { plus.isDisplayed() }
+        plus.performTouchInput { longClick() }
+        compose.waitUntil(10000) { compose.onNodeWithText("Franca Voz").isDisplayed() }
+    }
+
+    @Test fun quickActionsOpenAndDismissWithoutRegistering() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = UserPreferences(app)
+        val dark = runBlocking { prefs.darkAppearance.first() }
+        try {
+            openActions()
+            compose.onNodeWithText("Importar comprobante").assertIsDisplayed()
+            Thread.sleep(400)
+            capturePreview(app, "diseno-menu.png")
+            compose.onNodeWithContentDescription("Cerrar acciones rápidas").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Franca Voz").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithText("Guardar gasto").assertDoesNotExist()
+            runBlocking { prefs.setDarkAppearance(true) }
+            compose.onNodeWithContentDescription("Movimientos").performClick()
+            openActions()
+            Thread.sleep(400)
+            capturePreview(app, "diseno-menu-oscuro.png")
+            androidx.test.espresso.Espresso.pressBack()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Franca Voz").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithContentDescription("Movimientos").assertIsSelected()
+            openActions()
+            compose.onNode(isDialog()).performTouchInput { click(androidx.compose.ui.geometry.Offset(12f, 80f)) }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Franca Voz").fetchSemanticsNodes().isEmpty() }
+            openRegisterWhenReady()
+            compose.onNodeWithText("Guardar gasto").assertIsDisplayed()
+            assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
+        } finally { runBlocking { prefs.setDarkAppearance(dark) } }
+    }
+
+    @Test fun quickTransferWithOneAccountOpensAccountsWithoutSaving() {
+        runBlocking {
+            val snapshot = repository.snapshot()
+            repository.restore(snapshot.copy(accounts = snapshot.accounts.take(1), defaultAccountId = 1))
+        }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("S/ 100.00").fetchSemanticsNodes().isEmpty() }
+        openActions()
+        compose.onNodeWithText("Transferencia").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Mis cuentas").isDisplayed() }
+        compose.onNodeWithText("Guardar transferencia").assertDoesNotExist()
+        assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
+    }
+
+    @Test fun quickActionsSaveEachMovementOnlyOnce() {
+        fun save(label: String, button: String, value: String, count: Int) {
+            openActions()
+            compose.onNodeWithText(label).performClick()
+            val field = if (label == "Transferencia") compose.onNodeWithText("Monto S/") else compose.onNodeWithContentDescription("Monto")
+            compose.waitUntil(10000) { field.isDisplayed() }
+            field.performTextInput(value)
+            compose.onNodeWithText(button).assertIsEnabled().performClick()
+            compose.waitUntil(10000) { runBlocking { repository.snapshot().transactions.size == count } }
+            compose.waitUntil(10000) { compose.onAllNodesWithText(button).fetchSemanticsNodes().isEmpty() }
+        }
+        save("Registrar gasto", "Guardar gasto", "12.50", 1)
+        save("Registrar ingreso", "Guardar ingreso", "200", 2)
+        save("Transferencia", "Guardar transferencia", "50", 3)
+        val entries = runBlocking { repository.snapshot().transactions.sortedBy { it.id } }
+        assertEquals(listOf(EntryType.EXPENSE, EntryType.INCOME, EntryType.TRANSFER), entries.map { it.type })
+        assertEquals(listOf(1250L, 20000L, 5000L), entries.map { it.amountCents })
+        assertEquals(2L, entries.last().accountId)
+        assertEquals(1L, entries.last().toAccountId)
+        compose.onNodeWithText("Deshacer").performClick()
+        compose.waitUntil(10000) { runBlocking { repository.snapshot().transactions.size == 2 } }
+    }
+
+    @Test fun quickReceiptUsesSystemPickerAndLocalReader() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val file = File(File(app.cacheDir, "receipt-fixtures").apply { mkdirs() }, "menu.png")
+        val bitmap = Bitmap.createBitmap(820, 450, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 50f }
+        canvas.drawText("Monto pagado", 48f, 160f, paint)
+        canvas.drawText("S/ 12.50", 48f, 250f, paint)
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.receipt-test", file)
+        Intents.init()
+        try {
+            Intents.intending(hasAction(Intent.ACTION_OPEN_DOCUMENT)).respondWith(
+                ActivityResult(Activity.RESULT_OK, Intent().setData(uri)))
+            openActions()
+            compose.onNodeWithText("Importar comprobante").performClick()
+            compose.waitUntil(25000) { compose.onNodeWithText("Guardar gasto").isDisplayed() }
+            Intents.intended(hasAction(Intent.ACTION_OPEN_DOCUMENT))
+            compose.onNodeWithText("12.50").assertExists()
+            assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
+            compose.onNodeWithText("Cancelar").performClick()
+        } finally { Intents.release(); file.delete() }
+    }
+
     private fun openRegisterWhenReady() {
         val register = compose.onNodeWithContentDescription("Registrar movimiento")
         compose.waitUntil(10_000) { register.isDisplayed() }
@@ -406,6 +504,10 @@ class FinanceUiTest {
         for (tab in listOf("Movimientos", "Reportes", "Inicio", "Cuentas")) {
             val destination = compose.onNodeWithContentDescription(tab)
             destination.performClick().assertIsSelected()
+            for (name in listOf("Movimientos", "Reportes", "Inicio", "Cuentas")) {
+                compose.onNodeWithContentDescription(name).assertWidthIsAtLeast(androidx.compose.ui.unit.Dp(48f))
+                    .assertHeightIsAtLeast(androidx.compose.ui.unit.Dp(48f))
+            }
             val config = compose.activity.resources.configuration
             val label = compose.onNode(hasText(tab) and hasAnyAncestor(hasContentDescription(tab)), useUnmergedTree = true)
             if (config.screenWidthDp - 24 >= 320 && config.fontScale <= 1.1f) label.assertIsDisplayed()
@@ -676,7 +778,10 @@ class FinanceUiTest {
             "income" -> EntryType.INCOME
             else -> EntryType.TRANSFER
         }
-        openRegisterWhenReady()
+        if (InstrumentationRegistry.getArguments().getString("quickMenu") == "true") {
+            openActions()
+            compose.onNodeWithText("Franca Voz").performClick()
+        } else openRegisterWhenReady()
         val dao = FinanceDatabase.get(app).dao()
         compose.waitUntil(180_000) {
             Thread.sleep(100)

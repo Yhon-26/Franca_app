@@ -436,7 +436,9 @@ class BcpReceiptTest {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 50f }
         canvas.drawText("Constancia de pago BCP", 48f, 85f, paint)
         canvas.drawText("Monto pagado", 48f, 175f, paint)
-        canvas.drawText("S/ 12.50", 48f, 255f, paint)
+        // Distinguish the final zero from O on devices with a custom system font.
+        val amountPaint = Paint(paint).apply { typeface = android.graphics.Typeface.MONOSPACE }
+        canvas.drawText("S/ 12.50", 48f, 255f, amountPaint)
         canvas.drawText("Fecha: 06/10/2026", 48f, 330f, paint)
         canvas.drawText("Nro. de operacion: 123456", 48f, 410f, paint)
     }

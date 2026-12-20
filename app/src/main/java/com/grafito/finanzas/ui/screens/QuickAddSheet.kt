@@ -83,6 +83,8 @@ fun QuickAddSheet(
     editing: TransactionEntity?,
     sourceShortcut: FavoriteEntity? = null,
     initialAccountId: Long? = null,
+    initialIncome: Boolean = false,
+    startVoice: Boolean = false,
     saving: Boolean = false,
     favoriteOnly: Boolean = false,
     onDismiss: () -> Unit,
@@ -90,7 +92,7 @@ fun QuickAddSheet(
     onDelete: (TransactionEntity) -> Unit
 ) {
     var type by rememberSaveable(editing?.id, favoriteOnly) {
-        mutableStateOf(if (editing?.type == EntryType.INCOME) EntryType.INCOME else EntryType.EXPENSE)
+        mutableStateOf(if (initialIncome || editing?.type == EntryType.INCOME) EntryType.INCOME else EntryType.EXPENSE)
     }
     var amount by rememberSaveable(editing?.id, sourceShortcut?.id) {
         val initial = editing?.amountCents ?: sourceShortcut?.amountCents
@@ -112,6 +114,7 @@ fun QuickAddSheet(
     var amountEditable by rememberSaveable(sourceShortcut?.id) { mutableStateOf(sourceShortcut == null) }
     var picker by rememberSaveable { mutableStateOf<RegisterPicker?>(null) }
     var confirmDeletion by rememberSaveable { mutableStateOf(false) }
+    var launchVoice by rememberSaveable { mutableStateOf(startVoice) }
     val amountFocus = remember { FocusRequester() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !saving || it != SheetValue.Hidden })
     val cents = Money.parse(amount)
@@ -156,7 +159,7 @@ fun QuickAddSheet(
         val keyboard = LocalSoftwareKeyboardController.current
         LaunchedEffect(sheetState, amountEditable) {
             snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
-            if (voiceDay == null && amountEditable && picker == null && !confirmDeletion && !saving) {
+            if (!startVoice && voiceDay == null && amountEditable && picker == null && !confirmDeletion && !saving) {
                 amountFocus.requestFocus()
                 keyboard?.show()
             }
@@ -198,7 +201,8 @@ fun QuickAddSheet(
         }
         Column(panel) {
             RegisterHeader(title, stringResource(R.string.register_cerrar_registro), onDismiss, enabled = !saving) {
-                if (canDictate) ManualVoiceButton(!saving, onStart = {
+                if (canDictate) ManualVoiceButton(!saving, autoStart = launchVoice, onStart = {
+                    launchVoice = false
                     focus.clearFocus()
                     keyboard?.hide()
                 }) { phrase ->

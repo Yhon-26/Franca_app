@@ -16,7 +16,7 @@ import kotlinx.coroutines.CancellationException
 internal val LocalManualSpeech = staticCompositionLocalOf<(suspend () -> String?)?> { null }
 
 @Composable
-internal fun ManualVoiceButton(enabled: Boolean, onStart: () -> Unit, onPhrase: (String) -> Boolean) {
+internal fun ManualVoiceButton(enabled: Boolean, autoStart: Boolean, onStart: () -> Unit, onPhrase: (String) -> Boolean) {
     val context = LocalContext.current
     val speech = LocalManualSpeech.current
     var volume by remember { mutableFloatStateOf(0f) }
@@ -35,6 +35,7 @@ internal fun ManualVoiceButton(enabled: Boolean, onStart: () -> Unit, onPhrase: 
             PackageManager.PERMISSION_GRANTED) listening = true
         else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
+    LaunchedEffect(Unit) { if (autoStart) start() }
     FilledTonalIconButton(enabled = enabled && !listening, onClick = { start() }) {
         Icon(Icons.Outlined.Mic, "Dictar movimiento", tint = MaterialTheme.colorScheme.primary)
     }

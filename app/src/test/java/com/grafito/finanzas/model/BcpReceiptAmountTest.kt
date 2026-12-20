@@ -18,7 +18,7 @@ class BcpReceiptAmountTest {
 
     @Test fun leavesConflictingOrInvalidAmountsForManualReview() {
         listOf("S/ 12.50\nS/ 20.00", "Monto S/ 12\nImporte S/ 20", "S/ 1,234", "S/ 1 234",
-            "S/ 12.3456", "S/ 0.00", "S/ 12.50\nUSD 4.00", "Operación 123456").forEach {
+            "Monto pagado\nS/ 12.5O", "S/ 12.3456", "S/ 0.00", "S/ 12.50\nUSD 4.00", "Operación 123456").forEach {
             assertNull(it, BcpReceiptAmount.parse(it))
         }
     }
