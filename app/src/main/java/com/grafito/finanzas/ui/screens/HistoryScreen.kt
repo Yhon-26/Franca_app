@@ -32,7 +32,8 @@ import com.grafito.finanzas.data.EntryType
 import com.grafito.finanzas.data.TransactionEntity
 import com.grafito.finanzas.model.FinanceState
 import com.grafito.finanzas.model.FinanceMath
-import com.grafito.finanzas.model.ReportExpenseSelection
+import com.grafito.finanzas.model.ReportSelection
+import com.grafito.finanzas.model.ReportScope
 import com.grafito.finanzas.model.MovementDateFilter
 import com.grafito.finanzas.model.MovementSearch
 import com.grafito.finanzas.ui.components.MovementRow
@@ -62,7 +63,7 @@ private val movementFilters = listOf(
 
 internal data class HistoryRequest(
     val query: String, val type: String?, val accountId: Long?, val period: LongRange?,
-    val zone: ZoneId, val report: ReportExpenseSelection?
+    val zone: ZoneId, val report: ReportSelection?
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,7 +72,7 @@ internal fun HistoryScreen(
     data: FinanceState,
     modifier: Modifier = Modifier,
     highlightedEntryId: Long? = null,
-    reportSelection: ReportExpenseSelection? = null,
+    reportSelection: ReportSelection? = null,
     initialAccountId: Long? = null,
     initialDay: Long? = null,
     initialEndDay: Long? = initialDay,
@@ -123,8 +124,8 @@ internal fun HistoryScreen(
     val grouped = key(cache, zone, reportSelection) {
         produceState(cache[request], request) {
             value = cache[request] ?: withContext(Dispatchers.Default) {
-                val entries = if (reportSelection == null) data.transactions else FinanceMath.reportExpenses(
-                    data.transactions, FinanceMath.monthRange(reportSelection.month, zone), reportSelection.categoryId
+                val entries = if (reportSelection == null) data.transactions else FinanceMath.reportEntries(
+                    data.transactions, reportSelection, zone
                 )
                 val matches = search.filter(settledQuery, type, selectedAccount?.id, period, entries) { ensureActive() }
                 // Consecutive movements usually share a local day. Convert the boundaries once per day.
@@ -181,7 +182,12 @@ internal fun HistoryScreen(
                 if (reportSelection == null) {
                     ScreenTitle(stringResource(R.string.nav_movements))
                 } else {
-                    val category = categories[reportSelection.categoryId]?.name ?: "Sin categoría"
+                    val category = when (reportSelection.scope) {
+                        ReportScope.CATEGORY -> categories[reportSelection.categoryId]?.name ?: "Sin categoría"
+                        ReportScope.INCOME -> "Ingresos"
+                        ReportScope.EXPENSE -> "Gastos"
+                        ReportScope.WEEK -> "Gastos del ${reportSelection.firstDay} al ${reportSelection.lastDay}"
+                    }
                     ReportHistoryHeading(category, reportMonthLabel(reportSelection.month), onBackToReport)
                 }
                 if (hasMovements) {
@@ -256,7 +262,7 @@ internal fun HistoryScreen(
                 val description = when {
                     hasExtraFilters -> "Prueba con otros filtros o quítalos para ampliar los resultados."
                     query.isNotBlank() -> "Prueba con otro importe, cuenta o concepto."
-                    reportSelection != null -> "Ya no hay gastos de esta categoría en el mes seleccionado."
+                    reportSelection != null -> "Ya no hay movimientos en esta selección."
                     else -> "Aún no tienes movimientos de este tipo."
                 }
                 val actionLabel = when {

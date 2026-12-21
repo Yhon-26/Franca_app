@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -50,7 +51,8 @@ import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.model.SmartBudget
 import com.grafito.finanzas.model.MonthlyReport
 import com.grafito.finanzas.model.MonthlyTotals
-import com.grafito.finanzas.model.ReportExpenseSelection
+import com.grafito.finanzas.model.ReportSelection
+import com.grafito.finanzas.model.ReportScope
 import com.grafito.finanzas.model.SpendingTrend
 import com.grafito.finanzas.ui.components.ScreenTitle
 import com.grafito.finanzas.ui.components.categoryIcon
@@ -103,7 +105,15 @@ internal fun ReportsScreen(
     var showMonths by rememberSaveable { mutableStateOf(false) }
     var showMovements by rememberSaveable { mutableStateOf(false) }
     var categoryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var scope by rememberSaveable { mutableStateOf(ReportScope.CATEGORY) }
     val month = YearMonth.parse(savedMonth)
+    var weekStart by rememberSaveable(savedMonth) { mutableIntStateOf(1) }
+    var sliceId by rememberSaveable(savedMonth) { mutableStateOf<Long?>(null) }
+    fun openReport(next: ReportScope, category: Long? = null) {
+        scope = next
+        categoryId = category
+        showMovements = true
+    }
     val scroll = rememberLazyListState()
     FrancaPages(showMovements, modifier, forward = { _, to -> to }, detail = true) { detail ->
         val page = Modifier
@@ -113,7 +123,7 @@ internal fun ReportsScreen(
                 data = data,
                 modifier = page,
                 highlightedEntryId = highlightedEntryId,
-                reportSelection = ReportExpenseSelection(month, categoryId),
+                reportSelection = ReportSelection(month, scope, categoryId, weekStart),
                 actions = actions,
                 onBackToReport = { showMovements = false },
                 onSelect = onSelect
@@ -157,7 +167,7 @@ internal fun ReportsScreen(
             } else {
                 val (report, trend) = overview
                 item(key = "summary") {
-                    MonthlyBalance(report.totals, Modifier.padding(top = 14.dp))
+                    MonthlyBalance(report.totals, Modifier.padding(top = 14.dp)) { openReport(it) }
                 }
                 val insights = budget?.takeIf { it.month == month && month == currentMonth }
                 val prominent = (prioritizeBudget && month == currentMonth) || insights != null && (insights.alerts.isNotEmpty() || insights.suggested != null || insights.level > 0)
@@ -167,8 +177,7 @@ internal fun ReportsScreen(
                     }
                     items(insights?.alerts.orEmpty(), key = { "alert-${it.category}" }) { alert ->
                         CategoryWarning(alert) {
-                            categoryId = alert.category
-                            showMovements = true
+                            openReport(ReportScope.CATEGORY, alert.category)
                         }
                     }
                 }
@@ -187,20 +196,32 @@ internal fun ReportsScreen(
                 if (report.expensesByCategory.isEmpty()) {
                     item(key = "empty-expenses") { EmptySpending() }
                 }
-                items(report.expensesByCategory, key = { it.categoryId ?: "uncategorized" }, contentType = { "category" }) { spending ->
+                if (report.expensesByCategory.isNotEmpty()) {
+                    item(key = "distribution") {
+                        CategoryRing(report, categories, sliceId, onPick = { sliceId = it }) {
+                            openReport(ReportScope.CATEGORY, it)
+                        }
+                    }
+                }
+                itemsIndexed(report.expensesByCategory, key = { _, it -> it.categoryId ?: "uncategorized" },
+                    contentType = { _, _ -> "category" }) { index, spending ->
                     val category = categories[spending.categoryId]
                     CategoryReportRow(
                         name = category?.name ?: "Sin categoría",
                         cents = spending.cents,
+                        accent = chartColor(index),
                         share = spending.cents.toDouble() / report.totals.expenses,
                         icon = category?.let(::categoryIcon) ?: Icons.AutoMirrored.Outlined.ReceiptLong
                     ) {
-                        categoryId = spending.categoryId
-                        showMovements = true
+                        openReport(ReportScope.CATEGORY, spending.categoryId)
                     }
                     HorizontalDivider(Modifier.padding(start = 50.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                item(key = "trend") { SpendingTrendCard(trend, Modifier.padding(top = 22.dp)) }
+                item(key = "trend") {
+                    SpendingTrendCard(trend, Modifier.padding(top = 22.dp), weekStart, { weekStart = it }) {
+                        openReport(ReportScope.WEEK)
+                    }
+                }
                 if (!prominent) item(key = "budget") {
                     MonthlyBudget(month, report.totals.expenses, data.balances.values.sum(), Modifier.padding(top = 18.dp), insights)
                 }
@@ -296,7 +317,7 @@ private fun MonthPicker(month: YearMonth, latestMonth: YearMonth, onChoose: (Yea
 }
 
 @Composable
-private fun MonthlyBalance(totals: MonthlyTotals, modifier: Modifier = Modifier) {
+private fun MonthlyBalance(totals: MonthlyTotals, modifier: Modifier, onOpen: (ReportScope) -> Unit) {
     val balance = totals.income - totals.expenses
     Surface(
         modifier.fillMaxWidth(),
@@ -326,14 +347,14 @@ private fun MonthlyBalance(totals: MonthlyTotals, modifier: Modifier = Modifier)
                         size = size.copy(width = size.width - split))
                 }
             }
-            MonthlyAmounts(totals)
+            MonthlyAmounts(totals, onOpen)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MonthlyAmounts(totals: MonthlyTotals) {
+private fun MonthlyAmounts(totals: MonthlyTotals, onOpen: (ReportScope) -> Unit) {
     val largeText = LocalDensity.current.fontScale >= 1.3f
     FlowRow(
         Modifier.fillMaxWidth(),
@@ -342,17 +363,19 @@ private fun MonthlyAmounts(totals: MonthlyTotals) {
         maxItemsInEachRow = if (largeText) 1 else 2
     ) {
         val column = Modifier.widthIn(min = 126.dp).weight(1f)
-        MonthlyAmount("Ingresos", totals.income, Icons.Outlined.SouthWest, MaterialTheme.colorScheme.tertiary, column)
-        MonthlyAmount("Gastos", totals.expenses, Icons.Outlined.NorthEast, MaterialTheme.colorScheme.error, column)
+        MonthlyAmount("Ingresos", totals.income, Icons.Outlined.SouthWest, MaterialTheme.colorScheme.tertiary, column) { onOpen(ReportScope.INCOME) }
+        MonthlyAmount("Gastos", totals.expenses, Icons.Outlined.NorthEast, MaterialTheme.colorScheme.error, column) { onOpen(ReportScope.EXPENSE) }
     }
 }
 
 @Composable
-private fun MonthlyAmount(label: String, cents: Long, icon: ImageVector, color: Color, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun MonthlyAmount(label: String, cents: Long, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.small)
+        .clickable(enabled = cents > 0, role = Role.Button, onClickLabel = "Ver $label", onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
             Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (cents > 0) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(16.dp), tint = color)
         }
         Text(Money.format(cents), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = color)
     }
@@ -360,7 +383,7 @@ private fun MonthlyAmount(label: String, cents: Long, icon: ImageVector, color: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CategoryReportRow(name: String, cents: Long, share: Double, icon: ImageVector, onClick: () -> Unit) {
+private fun CategoryReportRow(name: String, cents: Long, accent: Color, share: Double, icon: ImageVector, onClick: () -> Unit) {
     val shareLabel = remember(share) {
         val format = checkNotNull(reportPercentFormat.get())
         if (share < 0.001) "< ${format.format(0.001)}" else format.format(share)
@@ -393,7 +416,7 @@ private fun CategoryReportRow(name: String, cents: Long, share: Double, icon: Im
                 Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant)) {
                     val width by androidx.compose.animation.core.animateFloatAsState(share.coerceIn(0.0, 1.0).toFloat(),
                         androidx.compose.animation.core.tween(320), label = "Gasto por categoría")
-                    Box(Modifier.fillMaxWidth(width).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+                    Box(Modifier.fillMaxWidth(width).fillMaxHeight().background(accent))
                 }
                 Text(shareLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -432,7 +455,7 @@ private fun EmptySpending() {
 
 
 @Composable
-private fun SpendingTrendCard(trend: SpendingTrend, modifier: Modifier) {
+private fun SpendingTrendCard(trend: SpendingTrend, modifier: Modifier, weekStart: Int, onPick: (Int) -> Unit, onOpen: () -> Unit) {
     val previous = trend.previousExpense
     val change = trend.comparedExpense - previous
     val percent = remember(change, previous) {
@@ -445,7 +468,6 @@ private fun SpendingTrendCard(trend: SpendingTrend, modifier: Modifier) {
         else -> stringResource(R.string.reports_same_spending)
     }
     val range = trend.throughDay?.let { stringResource(R.string.reports_comparison_through, it) } ?: stringResource(R.string.reports_full_months)
-    val max = trend.weeks.maxOf { it.cents }.coerceAtLeast(1)
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -455,15 +477,7 @@ private fun SpendingTrendCard(trend: SpendingTrend, modifier: Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(stringResource(R.string.reports_gastos_por_semana), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            trend.weeks.forEach { week ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.reports_week_amount, week.firstDay, week.lastDay, Money.format(week.cents)), style = MaterialTheme.typography.bodyMedium)
-                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                        if (week.cents > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(week.cents.toFloat() / max)
-                            .background(MaterialTheme.colorScheme.primary))
-                    }
-                }
-            }
+            WeeklyBars(trend.weeks, weekStart, onPick, onOpen)
         }
     }
 }

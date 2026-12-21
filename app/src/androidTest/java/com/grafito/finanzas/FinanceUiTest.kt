@@ -647,6 +647,121 @@ class FinanceUiTest {
         compose.onNodeWithText("Los gastos de este periodo aparecerán aquí por categoría.").assertIsDisplayed()
     }
 
+    private fun openInteractiveReport() {
+        val month = YearMonth.now()
+        fun date(day: Int) = month.atDay(day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        runBlocking {
+            val before = repository.snapshot()
+            repository.restore(before.copy(categories = listOf(
+                CategoryEntity(1, "Transporte", "", EntryType.EXPENSE),
+                CategoryEntity(2, "Ventas", "", EntryType.INCOME),
+                CategoryEntity(3, "Comida", "", EntryType.EXPENSE),
+                CategoryEntity(4, "Hogar", "", EntryType.EXPENSE)),
+                transactions = listOf(
+                    TransactionEntity(1, EntryType.INCOME, 180000, 2, categoryId = 2, note = "Pedido simulado", occurredAt = date(1)),
+                    TransactionEntity(2, EntryType.EXPENSE, 24000, 1, categoryId = 3, note = "Mercado", occurredAt = date(3)),
+                    TransactionEntity(3, EntryType.EXPENSE, 12000, 2, categoryId = 1, note = "Taxi simulado", occurredAt = date(8)),
+                    TransactionEntity(4, EntryType.EXPENSE, 8000, 2, categoryId = 4, note = "Luz", occurredAt = date(14)),
+                    TransactionEntity(5, EntryType.EXPENSE, 4000, 1, note = "Varios", occurredAt = date(18)),
+                    TransactionEntity(6, EntryType.TRANSFER, 100000, 2, toAccountId = 1, occurredAt = date(9))
+                )))
+        }
+        compose.onNodeWithContentDescription("Reportes").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("S/ 1,320.00").isDisplayed() }
+    }
+
+    @Test fun reportRingRespondsToTouchesAndRetainsSelection() {
+        openInteractiveReport()
+        val ring = compose.onNodeWithContentDescription("Distribución de gastos")
+        ring.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Comida · 50%").assertIsDisplayed()
+        Thread.sleep(400)
+        capturePreview(ApplicationProvider.getApplicationContext(), "reporte-categorias.png")
+        ring.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .23f, height * .77f)) }
+        compose.onNodeWithText("Transporte · 25%").assertIsDisplayed()
+        compose.onNodeWithText("Ver movimientos").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Taxi simulado").isDisplayed() }
+        compose.onNodeWithText("Mercado").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Volver a Reportes").performClick()
+        compose.onNodeWithText("Transporte · 25%").assertIsDisplayed()
+        ring.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .40f, height * .13f)) }
+        compose.onNodeWithText("Ver movimientos").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Varios").isDisplayed() }
+        compose.onNodeWithText("Taxi simulado").assertDoesNotExist()
+    }
+
+    @Test fun reportTotalsOpenOnlyMatchingEntries() {
+        openInteractiveReport()
+        compose.onNodeWithText("Ingresos").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Pedido simulado").isDisplayed() }
+        compose.onNodeWithText("Mercado").assertDoesNotExist()
+        compose.onNodeWithText("Transferencia").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Volver a Reportes").performClick()
+        compose.onNodeWithText("Gastos").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Mercado").isDisplayed() }
+        compose.onNodeWithText("Varios").assertIsDisplayed()
+        compose.onNodeWithText("Pedido simulado").assertDoesNotExist()
+        compose.onNodeWithText("Transferencia").assertDoesNotExist()
+    }
+
+    @Test fun reportRefreshesAfterEditingAnExpenseInDarkMode() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = UserPreferences(app)
+        val original = runBlocking { prefs.darkAppearance.first() }
+        try {
+            runBlocking { prefs.setDarkAppearance(true) }
+            openInteractiveReport()
+            compose.onNodeWithText("Ver movimientos").performScrollTo().performClick()
+            val market = compose.onNodeWithText("Mercado")
+            compose.waitUntil(10000) { market.isDisplayed() }
+            market.performClick()
+            compose.onNodeWithContentDescription("Monto").performTextReplacement("360.00")
+            compose.onNodeWithText("Guardar cambios").performClick()
+            compose.waitUntil(10000) { historyEntries().single { it.id == 2L }.amountCents == 36000L }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Guardar cambios").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithContentDescription("Volver a Reportes").performClick()
+            compose.waitUntil(10000) { compose.onNodeWithText("S/ 1,200.00").isDisplayed() }
+            compose.onNodeWithText("S/ 600.00").assertIsDisplayed()
+            compose.onNodeWithText("Comida · 60%").performScrollTo().assertIsDisplayed()
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Días 1 a 7"))
+            compose.onNodeWithContentDescription("Días 1 a 7").performScrollTo().assertIsSelected()
+            compose.onNodeWithContentDescription("Ver gastos de la semana").performScrollTo()
+            compose.onNodeWithText("Del 1 al 7").assertIsDisplayed()
+            compose.onNode(hasText("S/ 360.00") and hasContentDescription("Ver gastos de la semana")).assertIsDisplayed()
+            Thread.sleep(500)
+            capturePreview(app, "reporte-oscuro.png")
+        } finally {
+            runBlocking { prefs.setDarkAppearance(original) }
+        }
+    }
+
+    @Test fun reportBarsOpenOnlySelectedDaysAndHandleZero() {
+        openInteractiveReport()
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasContentDescription("Días 8 a 14"))
+        val second = compose.onNodeWithContentDescription("Días 8 a 14")
+        second.performScrollTo().performClick().assertIsSelected()
+        val detail = compose.onNodeWithContentDescription("Ver gastos de la semana")
+        detail.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("S/ 200.00").assertIsDisplayed()
+        Thread.sleep(400)
+        capturePreview(ApplicationProvider.getApplicationContext(), "reporte-semanas.png")
+        detail.performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Taxi simulado").isDisplayed() }
+        compose.onNodeWithText("Luz").assertIsDisplayed()
+        compose.onNodeWithText("Varios").assertDoesNotExist()
+        compose.onNodeWithText("Mercado").assertDoesNotExist()
+        compose.onNodeWithText("Transferencia").assertDoesNotExist()
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(10000) { compose.onNodeWithText("Luz").isDisplayed() }
+        compose.onNodeWithContentDescription("Volver a Reportes").performClick()
+        list.performScrollToNode(hasContentDescription("Días 8 a 14"))
+        second.assertIsSelected()
+        compose.onNodeWithContentDescription("Días 22 a 28").performClick()
+        compose.onNodeWithText("Sin gastos en estos días").performScrollTo().assertIsNotEnabled()
+        detail.assertDoesNotExist()
+    }
+
     @Test fun reportsSelectMonthAndShowOnlyExpensesInTheSelectedCategory() {
         val zone = ZoneId.systemDefault()
         val current = YearMonth.now(zone)

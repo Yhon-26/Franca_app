@@ -15,7 +15,13 @@ internal data class SpendingTrend(
     val weeks: List<SpendingWeek>, val comparedExpense: Long, val previousExpense: Long, val throughDay: Int?
 )
 internal data class CategorySpending(val categoryId: Long?, val cents: Long)
-internal data class ReportExpenseSelection(val month: YearMonth, val categoryId: Long?)
+internal enum class ReportScope { CATEGORY, INCOME, EXPENSE, WEEK }
+
+internal data class ReportSelection(
+    val month: YearMonth, val scope: ReportScope, val categoryId: Long? = null, val firstDay: Int = 1
+) {
+    val lastDay get() = minOf(firstDay + 6, month.lengthOfMonth())
+}
 
 object FinanceMath {
     fun accountBalances(accounts: List<AccountEntity>, entries: List<TransactionEntity>): Map<Long, Long> {
@@ -93,6 +99,20 @@ object FinanceMath {
             SpendingWeek(index * 7 + 1, minOf((index + 1) * 7, month.lengthOfMonth()), cents)
         }
         return SpendingTrend(weeks, currentExpense, previousExpense, throughDay)
+    }
+
+    internal fun reportEntries(entries: List<TransactionEntity>, selection: ReportSelection, zone: ZoneId): List<TransactionEntity> {
+        val month = selection.month
+        val range = if (selection.scope == ReportScope.WEEK) {
+            val start = month.atDay(selection.firstDay).atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = month.atDay(selection.lastDay).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            start until end
+        } else monthRange(month, zone)
+        return when (selection.scope) {
+            ReportScope.CATEGORY -> reportExpenses(entries, range, selection.categoryId)
+            ReportScope.INCOME -> entries.filter { it.type == EntryType.INCOME && it.occurredAt in range }
+            ReportScope.EXPENSE, ReportScope.WEEK -> entries.filter { it.isExpenseIn(range) }
+        }
     }
 
     internal fun reportExpenses(entries: List<TransactionEntity>, month: LongRange, categoryId: Long?): List<TransactionEntity> =

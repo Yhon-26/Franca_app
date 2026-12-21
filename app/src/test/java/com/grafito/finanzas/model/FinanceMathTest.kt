@@ -9,6 +9,41 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 class FinanceMathTest {
+    @Test fun interactiveReportsExcludeTransfersAndPreserveUncategorizedExpenses() {
+        val month = YearMonth.of(2028, 2)
+        val zone = ZoneId.of("America/Lima")
+        val time = FinanceMath.monthRange(month, zone).first
+        val entries = listOf(
+            TransactionEntity(1, EntryType.INCOME, 4100, 1, occurredAt = time),
+            TransactionEntity(2, EntryType.EXPENSE, 700, 1, occurredAt = time),
+            TransactionEntity(3, EntryType.EXPENSE, 200, 1, categoryId = 1, occurredAt = time),
+            TransactionEntity(4, EntryType.TRANSFER, 900, 1, 2, occurredAt = time),
+            TransactionEntity(5, EntryType.INCOME, 200, 1, occurredAt = time - 1))
+        fun ids(scope: ReportScope) = FinanceMath.reportEntries(entries, ReportSelection(month, scope), zone).map { it.id }
+        assertEquals(listOf(1L), ids(ReportScope.INCOME))
+        assertEquals(listOf(2L, 3L), ids(ReportScope.EXPENSE))
+        assertEquals(listOf(2L), ids(ReportScope.CATEGORY))
+    }
+
+    @Test fun weeklyDetailsReconcileWithChartAcrossShortAndLeapMonths() {
+        val zone = ZoneId.of("America/Lima")
+        for (month in listOf(YearMonth.of(2027, 2), YearMonth.of(2028, 2), YearMonth.of(2027, 4), YearMonth.of(2027, 12))) {
+            val entries = (0..month.lengthOfMonth() + 1).map { day ->
+                val start = month.atDay(1).plusDays(day - 1L).atStartOfDay(zone).toInstant().toEpochMilli()
+                TransactionEntity(day + 1L, EntryType.EXPENSE, 100L + day, 1, occurredAt = start)
+            }
+            val weeks = FinanceMath.spendingTrend(entries, month, zone, month.atEndOfMonth()).weeks
+            val details = weeks.flatMap { week ->
+                val selection = ReportSelection(month, ReportScope.WEEK, firstDay = week.firstDay)
+                val rows = FinanceMath.reportEntries(entries, selection, zone)
+                assertEquals(week.lastDay, selection.lastDay)
+                assertEquals(week.cents, rows.sumOf { it.amountCents })
+                rows
+            }
+            assertEquals(entries.drop(1).dropLast(1), details)
+        }
+    }
+
     @Test fun transfersPreserveTotalAndOpeningIsNotIncome() {
         val cash = AccountEntity(1, "Efectivo", 10_000)
         val yape = AccountEntity(2, "Yape", 2_000)
