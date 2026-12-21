@@ -74,9 +74,10 @@ internal fun QuickActions(visible: Boolean, onClose: () -> Unit, onAction: (Quic
                                 else -> colors.primaryContainer
                             }
                             if (action == QuickAction.RECEIPT) HorizontalDivider(Modifier.padding(horizontal = 10.dp))
-                            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(MaterialTheme.shapes.medium)
+                            val press = rememberPressSource()
+                            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).pressFeedback(press).clip(MaterialTheme.shapes.medium)
                                 .background(if (voice) colors.primary else colors.surface)
-                                .clickable(enabled = visible, role = Role.Button) { onAction(action) }
+                                .clickable(interactionSource = press, indication = androidx.compose.material3.ripple(), enabled = visible, role = Role.Button) { onAction(action) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {

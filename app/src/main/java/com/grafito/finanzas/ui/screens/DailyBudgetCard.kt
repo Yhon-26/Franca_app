@@ -8,6 +8,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.grafito.finanzas.ui.components.pressFeedback
+import com.grafito.finanzas.ui.components.rememberPressSource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import com.grafito.finanzas.ui.components.amountChange
@@ -40,7 +42,8 @@ internal fun DailyBudgetCard(budget: SmartBudget, balance: Long, onBudget: () ->
     var details by rememberSaveable(budget.today) { mutableStateOf(false) }
     val comparison = change(home.weekSpent, home.previousWeek)
 
-    Surface(onClick = { details = true }, modifier = Modifier.fillMaxWidth(),
+    val press = rememberPressSource()
+    Surface(onClick = { details = true }, interactionSource = press, modifier = Modifier.fillMaxWidth().pressFeedback(press),
         color = colors.surface, shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -86,8 +86,14 @@ internal fun MovementRow(
     }
     val highlight = if (highlighted) {
         val opacity = remember(entry.id) { Animatable(0f) }
-        LaunchedEffect(opacity) { opacity.animateTo(1f, tween(220)) }
-        Modifier.drawBehind { drawRect(colors.surfaceVariant, alpha = opacity.value) }
+        LaunchedEffect(opacity) {
+            opacity.animateTo(1f, tween(180))
+            kotlinx.coroutines.delay(2200)
+            opacity.animateTo(0f, tween(450))
+        }
+        Modifier.drawBehind {
+            drawRect(colors.primary, alpha = .11f * opacity.value)
+        }
     } else Modifier
 
     Row(

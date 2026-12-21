@@ -1,6 +1,10 @@
 package com.grafito.finanzas.ui.components
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -117,4 +121,28 @@ internal fun Modifier.amountChange(value: String): Modifier {
         translationY = 6.dp.toPx() * delta
         alpha = 1f - .42f * delta
     }
+}
+
+@Composable
+internal fun rememberPressSource() = remember { MutableInteractionSource() }
+
+/** Follow the control's real press and cancellation events without intercepting gestures. */
+@Composable
+internal fun Modifier.pressFeedback(source: MutableInteractionSource, depth: Float = .025f): Modifier {
+    val pressed = source.collectIsPressedAsState().value
+    val scale = animateFloatAsState(
+        if (pressed) 1f - depth else 1f,
+        if (pressed) tween(75) else spring(dampingRatio = .72f, stiffness = 650f),
+        label = "Pulsación"
+    )
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
+@Composable
+internal fun Modifier.expandArrow(expanded: Boolean): Modifier {
+    val angle = animateFloatAsState(if (expanded) 180f else 0f, tween(210), label = "Desplegar")
+    return graphicsLayer { rotationZ = angle.value }
 }

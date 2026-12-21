@@ -309,7 +309,9 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         scope.launch {
             if (!vm.deleteEntry(item)) return@launch
             val message = if (item.type == EntryType.TRANSFER) "Transferencia eliminada" else "Movimiento eliminado"
-            showUndoNotice(message) { vm.restoreEntry(item) }
+            showUndoNotice(message) {
+                if (vm.restoreEntry(item)) highlightedEntryId = item.id
+            }
         }
     }
     val historyActions = HistoryActions(

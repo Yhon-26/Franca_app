@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.components.pressFeedback
+import com.grafito.finanzas.ui.components.rememberPressSource
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
@@ -83,9 +85,11 @@ internal fun TransferSheet(
                     Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.error)
             }
+            val savePress = rememberPressSource()
             Button(
+                interactionSource = savePress,
                 enabled = !saving && cents != null && from != null && to != null,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp).pressFeedback(savePress),
                 onClick = {
                     if (!saving && cents != null && from != null && to != null) {
                         saving = true

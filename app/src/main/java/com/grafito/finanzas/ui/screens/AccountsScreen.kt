@@ -21,6 +21,8 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.grafito.finanzas.ui.components.pressFeedback
+import com.grafito.finanzas.ui.components.rememberPressSource
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -352,7 +354,9 @@ private fun WalletIndicator(count: Int, current: Int) {
 private fun RowScope.WalletButton(label: String, icon: ImageVector, enabled: Boolean,
                                  primary: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f),
+    val press = rememberPressSource()
+    Surface(onClick = onClick, enabled = enabled, interactionSource = press,
+        modifier = Modifier.weight(1f).pressFeedback(press, .05f),
         shape = RoundedCornerShape(18.dp), color = if (primary) colors.primary else colors.secondaryContainer,
         contentColor = if (primary) colors.onPrimary else colors.onSecondaryContainer) {
         Column(Modifier.padding(vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally,

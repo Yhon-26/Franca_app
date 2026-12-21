@@ -1,5 +1,8 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.components.pressFeedback
+import com.grafito.finanzas.ui.components.rememberPressSource
+import com.grafito.finanzas.ui.components.expandArrow
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
@@ -352,7 +355,9 @@ fun QuickAddSheet(
                     }
                 }
             }
+            val savePress = rememberPressSource()
             Button(
+                interactionSource = savePress,
                 onClick = {
                     if (cents != null && account != null) {
                         val occurredAt = voiceDay?.let { day ->
@@ -364,7 +369,7 @@ fun QuickAddSheet(
                     }
                 },
                 enabled = cents != null && account != null && !saving && (!transfer || (target != null && target != account)),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp).pressFeedback(savePress),
                 shape = MaterialTheme.shapes.medium
             ) { Text(saveLabel) }
         }
@@ -580,8 +585,10 @@ private fun RegisterRow(
     value: String? = null, description: String? = null, expanded: Boolean? = null, actionLabel: String? = null, framed: Boolean = true,
     onClick: () -> Unit
 ) {
+    val press = rememberPressSource()
     Surface(
-        onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().semantics {
+        onClick = onClick, enabled = enabled, interactionSource = press,
+        modifier = Modifier.fillMaxWidth().pressFeedback(press).semantics {
             if (expanded != null) stateDescription = if (expanded) "Expandido" else "Contraído"
             role = Role.Button
             if (actionLabel != null) onClick(label = actionLabel, action = null)
@@ -603,12 +610,9 @@ private fun RegisterRow(
                 Text(value, Modifier.widthIn(max = 124.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            val arrow = when (expanded) {
-                true -> Icons.Outlined.ExpandLess
-                false -> Icons.Outlined.ExpandMore
-                null -> Icons.AutoMirrored.Outlined.KeyboardArrowRight
-            }
-            Icon(arrow, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Icon(if (expanded == null) Icons.AutoMirrored.Outlined.KeyboardArrowRight else Icons.Outlined.ExpandMore,
+                contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp).expandArrow(expanded == true))
         }
     }
 }

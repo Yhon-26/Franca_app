@@ -11,7 +11,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.mutableFloatStateOf
+import android.os.SystemClock
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -53,8 +58,23 @@ internal fun MovementFeedbackHost(
         timeout, containsIcons = true, containsText = true, containsControls = true
     ) ?: timeout
     val dismiss = rememberUpdatedState(onDismiss)
+    // The ring follows the accessibility-adjusted deadline independently of the animation scale.
+    val remaining = remember(notice, duration) { mutableFloatStateOf(1f) }
+    val motion = android.animation.ValueAnimator.areAnimatorsEnabled()
     LaunchedEffect(notice, duration) {
-        delay(duration)
+        if (!motion || notice.undo == null || duration == Long.MAX_VALUE) {
+            delay(duration)
+        } else {
+            val start = SystemClock.uptimeMillis()
+            var elapsed = 0L
+            while (elapsed < duration) {
+                val tick = minOf(50L, duration - elapsed)
+                delay(tick)
+                // Catch up after a delayed frame without extending the time to undo.
+                elapsed = maxOf(elapsed + tick, SystemClock.uptimeMillis() - start)
+                remaining.floatValue = (1f - elapsed.toFloat() / duration).coerceAtLeast(0f)
+            }
+        }
         dismiss.value()
     }
     Surface(
@@ -72,14 +92,32 @@ internal fun MovementFeedbackHost(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(26.dp),
-                shape = CircleShape,
-                color = if (notice.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
-                contentColor = if (notice.error) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onTertiary
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(if (notice.error) Icons.Outlined.Info else Icons.Outlined.Check, contentDescription = null, Modifier.size(16.dp))
+            val colors = MaterialTheme.colorScheme
+            val badge = if (notice.error) colors.error else colors.tertiary
+            val ink = if (notice.error) colors.onError else colors.onTertiary
+            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                if (notice.undo != null && motion) {
+                    Canvas(Modifier.size(30.dp)) {
+                        val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+                        drawCircle(colors.inverseOnSurface.copy(alpha = .22f), style = stroke)
+                        drawArc(colors.inversePrimary, -90f, 360f * remaining.floatValue, false, style = stroke)
+                    }
+                }
+                Box(Modifier.size(23.dp).graphicsLayer {
+                    scaleX = .68f + .32f * reveal.value
+                    scaleY = scaleX
+                }.background(badge, CircleShape), contentAlignment = Alignment.Center) {
+                    if (notice.error) Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = ink)
+                    else Canvas(Modifier.size(16.dp)) {
+                        val start = Offset(size.width * .13f, size.height * .51f)
+                        val corner = Offset(size.width * .4f, size.height * .77f)
+                        val end = Offset(size.width * .89f, size.height * .24f)
+                        val progress = reveal.value
+                        drawLine(ink, start, start + (corner - start) * (progress / .35f).coerceAtMost(1f),
+                            2.dp.toPx(), StrokeCap.Round)
+                        if (progress > .35f) drawLine(ink, corner, corner + (end - corner) * ((progress - .35f) / .65f),
+                            2.dp.toPx(), StrokeCap.Round)
+                    }
                 }
             }
             Text(notice.message, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)

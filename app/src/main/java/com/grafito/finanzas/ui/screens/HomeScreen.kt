@@ -1,5 +1,8 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.components.pressFeedback
+import com.grafito.finanzas.ui.components.rememberPressSource
+import com.grafito.finanzas.ui.components.expandArrow
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -7,7 +10,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.activity.compose.BackHandler
@@ -26,7 +28,11 @@ import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Path
 import com.grafito.finanzas.ui.components.amountChange
@@ -251,7 +257,7 @@ private fun BalanceCard(
     val brand = MaterialTheme.francaBrand
     val spaced = Arrangement.spacedBy(12.dp)
     val total = remember(balances) { Money.format(balances.values.sum()) }
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).balanceBackground().animateContentSize(tween(230)).padding(horizontal = 19.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).balanceBackground().padding(horizontal = 19.dp, vertical = 16.dp)) {
         Text(stringResource(R.string.home_saldo_total), color = brand.onBalance, style = MaterialTheme.typography.labelLarge)
         Text(total, color = brand.onBalance, modifier = Modifier.fillMaxWidth().amountChange(total),
             style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (total.length < 13) 36.sp else 28.sp, letterSpacing = (-1).sp))
@@ -262,19 +268,25 @@ private fun BalanceCard(
         ) {
             Text(if (expanded) "Ocultar saldos por cuenta" else "Ver saldos por cuenta")
             Spacer(Modifier.width(4.dp))
-            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+            Icon(Icons.Outlined.ExpandMore, null, Modifier.expandArrow(expanded))
         }
-        if (expanded) {
-            accounts.take(3).forEach { account ->
-                Text(account.name, color = brand.onBalance, style = MaterialTheme.typography.bodyMedium)
-                val balance = balances.getValue(account.id)
-                val formatted = remember(balance) { Money.format(balance) }
-                Text(formatted, color = brand.onBalance,
-                    style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
-            }
-            if (accounts.size > 3) {
-                TextButton(onClick = onOpenAccounts, colors = ButtonDefaults.textButtonColors(contentColor = brand.onBalance)) {
-                    Text(stringResource(R.string.home_ver_todas_las_cuentas))
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(235), expandFrom = Alignment.Top) + fadeIn(tween(165)),
+            exit = shrinkVertically(tween(190), shrinkTowards = Alignment.Top) + fadeOut(tween(120))
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                accounts.take(3).forEach { account ->
+                    Text(account.name, color = brand.onBalance, style = MaterialTheme.typography.bodyMedium)
+                    val balance = balances.getValue(account.id)
+                    val formatted = remember(balance) { Money.format(balance) }
+                    Text(formatted, color = brand.onBalance,
+                        style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
+                }
+                if (accounts.size > 3) {
+                    TextButton(onClick = onOpenAccounts, colors = ButtonDefaults.textButtonColors(contentColor = brand.onBalance)) {
+                        Text(stringResource(R.string.home_ver_todas_las_cuentas))
+                    }
                 }
             }
         }
@@ -339,6 +351,7 @@ private fun Modifier.balanceBackground(): Modifier {
 
 @Composable
 private fun FavoriteTile(favorite: FavoriteEntity, account: AccountEntity?, category: CategoryEntity?, onRegister: () -> Unit) {
+    val press = rememberPressSource()
     val action = "Usar atajo " + favorite.title
     val amountAndAccount = remember(favorite.amountCents, account?.name) {
         Money.format(favorite.amountCents) + (account?.let { " · " + it.name } ?: "")
@@ -346,7 +359,8 @@ private fun FavoriteTile(favorite: FavoriteEntity, account: AccountEntity?, cate
     val icon = remember(category?.name) { category?.let(::categoryIcon) ?: Icons.Outlined.StarOutline }
     Surface(
         modifier = Modifier.widthIn(min = 140.dp, max = 228.dp).heightIn(min = 76.dp)
-            .clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onRegister)
+            .pressFeedback(press, .04f).clip(MaterialTheme.shapes.medium)
+            .clickable(interactionSource = press, indication = ripple(), role = Role.Button, onClick = onRegister)
             .semantics { contentDescription = action },
         color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)

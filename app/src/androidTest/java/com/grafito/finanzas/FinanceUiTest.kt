@@ -275,6 +275,85 @@ class FinanceUiTest {
         compose.onNodeWithText("Deshacer").assertDoesNotExist()
     }
 
+    @Test fun balanceExpansionMovesSmoothlyAndReversesWithoutChangingMoney() {
+        val toggle = compose.onNodeWithText("Ver saldos por cuenta")
+        val monthly = compose.onNodeWithText("Ingresos")
+        val start = monthly.fetchSemanticsNode().boundsInWindow.top
+        compose.mainClock.autoAdvance = false
+        try {
+            toggle.performClick()
+            compose.mainClock.advanceTimeBy(112)
+            val middle = monthly.fetchSemanticsNode().boundsInWindow.top
+            compose.mainClock.advanceTimeBy(350)
+            val end = monthly.fetchSemanticsNode().boundsInWindow.top
+            assertTrue(end > start)
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                assertTrue("Balance expansion: $start, $middle, $end", middle > start && middle < end)
+            }
+            compose.onNodeWithText("Ocultar saldos por cuenta").performClick()
+            compose.mainClock.advanceTimeBy(96)
+            toggle.performClick()
+            compose.mainClock.advanceTimeBy(380)
+            assertEquals(end, monthly.fetchSemanticsNode().boundsInWindow.top, 1f)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithText("Ocultar saldos por cuenta").performClick()
+        compose.onNodeWithText("S/ 100.00").assertIsDisplayed()
+        assertEquals(start, monthly.fetchSemanticsNode().boundsInWindow.top, 1f)
+        assertTrue(historyEntries().isEmpty())
+    }
+
+    @Test fun walletPressShrinksThenCancelRestoresWithoutOpeningRegister() {
+        compose.onNodeWithContentDescription("Cuentas").performClick()
+        val action = compose.onNodeWithText("Registrar")
+        val label = compose.onNodeWithText("Registrar", useUnmergedTree = true)
+        val original = label.fetchSemanticsNode().boundsInWindow.width
+        action.performTouchInput { down(center) }
+        try {
+            compose.mainClock.advanceTimeBy(300)
+            val pressed = label.fetchSemanticsNode().boundsInWindow.width
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                assertTrue("Expected pressed label narrower: $pressed / $original", pressed < original - 1f)
+            }
+        } finally {
+            action.performTouchInput { cancel() }
+        }
+        compose.waitForIdle()
+        assertEquals(original, label.fetchSemanticsNode().boundsInWindow.width, 1f)
+        compose.onNodeWithContentDescription("Monto").assertDoesNotExist()
+        action.performClick()
+        compose.onNodeWithText("Desde Yape").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Monto").performTextInput("2.50")
+        val save = compose.onNodeWithText("Guardar gasto")
+        save.performTouchInput { down(center); advanceEventTime(150); cancel() }
+        save.assertIsEnabled()
+        assertTrue(historyEntries().isEmpty())
+    }
+
+    @Test fun undoRingAdvancesAndExplicitCloseKeepsTheExpense() {
+        openRegisterWhenReady()
+        compose.onNodeWithContentDescription("Monto").performTextInput("6.50")
+        compose.onNodeWithText("Guardar gasto").performClick()
+        val notice = compose.onNodeWithText("Gasto guardado")
+        compose.waitUntil(10000) { notice.isDisplayed() }
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        fun sample(name: String, millis: Long) {
+            compose.mainClock.advanceTimeBy(millis)
+            compose.waitForIdle()
+            Thread.sleep(120)
+            capturePreview(app, name)
+        }
+        sample("micro-inicio.png", 120)
+        sample("micro-aviso.png", 1750)
+        compose.onNodeWithText("Deshacer").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cerrar aviso").performClick()
+        notice.assertDoesNotExist()
+        compose.onNodeWithText("Deshacer").assertDoesNotExist()
+        compose.onNodeWithText("S/ 93.50").assertIsDisplayed()
+        assertEquals(650L, historyEntries().single().amountCents)
+    }
+
     @Test fun savedMovementShowsDismissibleFeedbackAndCanBeUndone() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         fun saveExpense() {
