@@ -1,6 +1,7 @@
 package com.grafito.finanzas.data
 
 import android.content.Context
+import com.grafito.finanzas.model.HomeLayout
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -15,6 +16,14 @@ import kotlinx.coroutines.flow.map
 internal val Context.financePreferences by preferencesDataStore(name = "grafito_preferences")
 
 class UserPreferences(private val context: Context) {
+    private val homeLayoutKey = stringPreferencesKey("home_layout")
+    internal val homeLayout = context.financePreferences.data
+        .map { HomeLayout.decode(it[homeLayoutKey]) }.distinctUntilChanged()
+
+    internal suspend fun setHomeLayout(value: HomeLayout) {
+        context.financePreferences.edit { it[homeLayoutKey] = value.encode() }
+    }
+
     private val darkAppearanceKey = booleanPreferencesKey("dark_appearance")
     private val weeklyEnabled = booleanPreferencesKey("weekly_summary_enabled")
     private val weeklyMinute = androidx.datastore.preferences.core.intPreferencesKey("weekly_summary_minute")

@@ -46,6 +46,15 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val errors = _errors.asSharedFlow()
 
+    internal val homeLayout = preferences.homeLayout
+        .catch { _errors.emit("No se pudo leer el diseño de Inicio."); emit(HomeLayout()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    internal suspend fun saveHomeLayout(value: HomeLayout) = safely(false) {
+        preferences.setHomeLayout(value)
+        true
+    }
+
     val openQuickOnLaunch = preferences.openQuickOnLaunch.map { it as Boolean? }
         .catch { _errors.emit("No se pudieron leer tus preferencias."); emit(false) }.stateIn(
         viewModelScope, SharingStarted.Eagerly, null

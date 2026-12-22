@@ -74,6 +74,7 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeScreen(
+    layout: HomeLayout,
     data: FinanceState,
     pendingYape: PendingYapeState,
     budget: SmartBudget?, onBudget: () -> Unit,
@@ -94,6 +95,11 @@ internal fun HomeScreen(
     onFavorite: (FavoriteEntity) -> Unit
 ) {
     val homeScroll = rememberScrollState()
+    val previousLayout = remember { mutableStateOf(layout) }
+    androidx.compose.runtime.LaunchedEffect(layout) {
+        if (previousLayout.value != layout) homeScroll.scrollTo(0)
+        previousLayout.value = layout
+    }
     FrancaPages(showYapeInbox, modifier, forward = { _, to -> to }, detail = true) { detail ->
         val page = Modifier
         if (detail) {
@@ -122,11 +128,8 @@ internal fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BalanceCard(data.accounts, data.balances, incomes, expenses, onOpenAccounts)
-                if (budget != null && budget.today == today) {
-                    BudgetWarning(budget, onBudget)
-                    DailyBudgetCard(budget, data.balances.values.sum(), onBudget)
-                }
+                BalanceCard(data.accounts, data.balances, incomes, expenses, layout.compact, onOpenAccounts)
+                if (budget != null && budget.today == today) BudgetWarning(budget, onBudget)
                 val notices = (pendingYape as? PendingYapeState.Available)?.notices.orEmpty()
                 if (notices.isNotEmpty() || pendingYape == PendingYapeState.Failed) {
                     SectionTitle(stringResource(R.string.home_avisos_de_pagos))
@@ -137,44 +140,50 @@ internal fun HomeScreen(
                     }
                 }
                 if (pendingYape == PendingYapeState.Failed) YapePendingLoadError(onRetryYapeInbox)
-                if (data.transactions.isEmpty()) PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.padding(horizontal = 20.dp)) { SectionTitle(stringResource(R.string.home_atajos), "+ Nuevo", onNewFavorite) }
-                if (data.favorites.isNotEmpty()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(data.favorites, key = { it.id }) { favorite ->
-                            val account = accounts[favorite.accountId ?: data.defaultAccountId] ?: data.accounts.firstOrNull()
-                            FavoriteTile(favorite, account, categories[favorite.categoryId]) { onFavorite(favorite) }
+            layout.order.filterNot { it in layout.hidden }.forEach { section ->
+                key(section) {
+                    when (section) {
+                        HomeSection.BUDGET -> if (budget != null && budget.today == today) {
+                            Box(Modifier.padding(horizontal = 20.dp)) {
+                                DailyBudgetCard(budget, data.balances.values.sum(), onBudget)
+                            }
+                        }
+                        HomeSection.SHORTCUTS -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.padding(horizontal = 20.dp)) { SectionTitle(stringResource(R.string.home_atajos), "+ Nuevo", onNewFavorite) }
+                            if (data.favorites.isNotEmpty()) {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 20.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(data.favorites, key = { it.id }) { favorite ->
+                                        val account = accounts[favorite.accountId ?: data.defaultAccountId] ?: data.accounts.firstOrNull()
+                                        FavoriteTile(favorite, account, categories[favorite.categoryId]) { onFavorite(favorite) }
+                                    }
+                                }
+                            }
+                        }
+                        HomeSection.RECENT -> Column(Modifier.padding(horizontal = 20.dp)) {
+                            val recent = remember(data.transactions, layout.recentCount) { data.transactions.take(layout.recentCount) }
+                            SectionTitle(stringResource(R.string.home_ultimos_movimientos), "Ver todos", onSeeAll)
+                            Spacer(Modifier.height(6.dp))
+                            if (recent.isEmpty()) {
+                                EmptyRecentMovements()
+                            } else {
+                                recent.forEachIndexed { index, entry ->
+                                    key(entry.id) {
+                                        val date = remember(entry.occurredAt, today, zone) { homeDate(entry.occurredAt, today, zone) }
+                                        MovementRow(entry, categories[entry.categoryId], accounts, date,
+                                            highlighted = highlightedEntryId == entry.id) { onSelect(entry) }
+                                    }
+                                    if (index != recent.lastIndex) HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                            }
+                        }
+                        HomeSection.SETUP -> Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
                         }
                     }
-                }
-            }
-
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                val recent = remember(data.transactions) { data.transactions.take(5) }
-                SectionTitle(stringResource(R.string.home_ultimos_movimientos), "Ver todos", onSeeAll)
-                Spacer(Modifier.height(6.dp))
-                if (recent.isEmpty()) {
-                    EmptyRecentMovements()
-                } else {
-                    recent.forEachIndexed { index, entry ->
-                        key(entry.id) {
-                            val date = remember(entry.occurredAt, today, zone) { homeDate(entry.occurredAt, today, zone) }
-                            MovementRow(entry, categories[entry.categoryId], accounts, date,
-                                highlighted = highlightedEntryId == entry.id) { onSelect(entry) }
-                        }
-                        if (index != recent.lastIndex) HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                }
-            }
-            if (data.transactions.isNotEmpty()) {
-                Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
                 }
             }
         }
@@ -251,6 +260,7 @@ private fun BalanceCard(
     balances: Map<Long, Long>,
     income: Long,
     expense: Long,
+    compact: Boolean,
     onOpenAccounts: () -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -261,6 +271,7 @@ private fun BalanceCard(
         Text(stringResource(R.string.home_saldo_total), color = brand.onBalance, style = MaterialTheme.typography.labelLarge)
         Text(total, color = brand.onBalance, modifier = Modifier.fillMaxWidth().amountChange(total),
             style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (total.length < 13) 36.sp else 28.sp, letterSpacing = (-1).sp))
+        if (compact) return@Column
         TextButton(
             onClick = { expanded = !expanded },
             colors = ButtonDefaults.textButtonColors(contentColor = brand.onBalance),

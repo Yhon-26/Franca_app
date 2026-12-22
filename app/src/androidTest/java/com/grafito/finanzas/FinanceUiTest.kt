@@ -30,6 +30,8 @@ import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.platform.app.InstrumentationRegistry
 import com.grafito.finanzas.data.*
 import com.grafito.finanzas.model.FinanceMath
+import com.grafito.finanzas.model.HomeLayout
+import com.grafito.finanzas.model.HomeSection
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.ui.screens.reportMonthLabel
 import com.grafito.finanzas.ui.theme.FrancaLightColors
@@ -70,6 +72,127 @@ class FinanceUiTest {
     fun waitForInitialData() {
         val balance = compose.onNodeWithText("Saldo total")
         compose.waitUntil(10_000) { balance.isDisplayed() }
+    }
+
+    private fun withHomeLayout(test: (Application, UserPreferences) -> Unit) {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = UserPreferences(app)
+        val original = runBlocking { prefs.homeLayout.first() }
+        try {
+            test(app, prefs)
+        } finally {
+            runBlocking { prefs.setHomeLayout(original) }
+        }
+    }
+
+    private fun editHome() {
+        compose.onNodeWithContentDescription("Personalizar Inicio").performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("Guardar diseño").isDisplayed() }
+        compose.waitForIdle()
+    }
+
+    @Test fun homeDesignPersistsAndLimitsRecentRows() = withHomeLayout { app, prefs ->
+        val now = System.currentTimeMillis()
+        runBlocking {
+            repository.restore(repository.snapshot().copy(transactions = (1L..8L).map {
+                TransactionEntity(it, EntryType.EXPENSE, 100, 2, categoryId = 1, note = "Viaje $it", occurredAt = now - it * 60000)
+            }))
+        }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Viaje 1").fetchSemanticsNodes().isNotEmpty() }
+        editHome()
+        compose.onNodeWithText("Compacta").performClick()
+        compose.onNodeWithContentDescription("Mostrar Atajos").performClick()
+        repeat(2) {
+            compose.onNodeWithContentDescription("Mover Últimos movimientos").performClick()
+            compose.onNodeWithText("Subir").performClick()
+        }
+        compose.onNodeWithText("3").performScrollTo().performClick()
+        compose.onNodeWithText("3").assertIsSelected()
+        compose.waitForIdle()
+        capturePreview(app, "inicio-editor.png")
+        compose.onNodeWithText("Guardar diseño").performClick()
+        compose.waitUntil(5000) { runBlocking { prefs.homeLayout.first().compact } }
+        val layout = runBlocking { prefs.homeLayout.first() }
+        assertEquals(HomeSection.RECENT, layout.order.first())
+        assertEquals(setOf(HomeSection.SHORTCUTS), layout.hidden)
+        assertEquals(3, layout.recentCount)
+        compose.activityRule.scenario.recreate()
+        waitForInitialData()
+        compose.onNodeWithText("Ver saldos por cuenta").assertDoesNotExist()
+        compose.onNodeWithText("Viaje 3").assertIsDisplayed()
+        compose.onNodeWithText("Viaje 4").assertDoesNotExist()
+        Thread.sleep(600)
+        capturePreview(app, "inicio-personalizado.png")
+        compose.onNodeWithText("Ver todos").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Viaje 4").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(8, runBlocking { repository.snapshot().transactions.size })
+    }
+
+    @Test fun homeDesignCancelAndReset() = withHomeLayout { _, prefs ->
+        val custom = HomeLayout(compact = true, recentCount = 10).toggle(HomeSection.SETUP)
+        runBlocking { prefs.setHomeLayout(custom) }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Ver saldos por cuenta").fetchSemanticsNodes().isEmpty() }
+        editHome()
+        compose.onNodeWithText("Completa").performClick()
+        compose.onNodeWithContentDescription("Cancelar cambios").performClick()
+        compose.onNodeWithText("Guardar diseño").assertDoesNotExist()
+        assertEquals(custom, runBlocking { prefs.homeLayout.first() })
+        editHome()
+        compose.onNodeWithText("Restablecer diseño").performScrollTo().performClick()
+        compose.onNodeWithText("Guardar diseño").performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("Ver saldos por cuenta").isDisplayed() }
+        assertEquals(HomeLayout(), runBlocking { prefs.homeLayout.first() })
+    }
+
+    @Test fun homeDarkDesignKeepsDraftAndTenRows() = withHomeLayout { app, prefs ->
+        val dark = runBlocking { prefs.darkAppearance.first() }
+        try {
+            val now = System.currentTimeMillis()
+            runBlocking {
+                prefs.setDarkAppearance(true)
+                repository.restore(repository.snapshot().copy(transactions = (1L..11L).map {
+                    TransactionEntity(it, EntryType.EXPENSE, 250, 2, categoryId = 1, note = "Taxi $it", occurredAt = now - it * 60000)
+                }))
+            }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Taxi 5").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Taxi 6").assertDoesNotExist()
+            editHome()
+            compose.onNodeWithText("10").performScrollTo().performClick()
+            compose.activityRule.scenario.recreate()
+            compose.waitUntil(10000) { compose.onNodeWithText("Guardar diseño").isDisplayed() }
+            compose.onNodeWithText("10").performScrollTo().assertIsSelected()
+            assertEquals(5, runBlocking { prefs.homeLayout.first().recentCount })
+            compose.waitForIdle()
+            capturePreview(app, "inicio-oscuro.png")
+            compose.onNodeWithText("Guardar diseño").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Taxi 10").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Taxi 10").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Taxi 11").assertDoesNotExist()
+        } finally { runBlocking { prefs.setDarkAppearance(dark) } }
+    }
+
+    @Test fun homeDragChangesOrder() = withHomeLayout { _, prefs ->
+        editHome()
+        compose.onNodeWithContentDescription("Mover Atajos").performTouchInput {
+            swipe(center, center.copy(y = center.y - height * 1.45f), durationMillis = 450)
+        }
+        compose.onNodeWithText("Guardar diseño").performClick()
+        compose.waitUntil(5000) { !compose.onNodeWithText("Guardar diseño").isDisplayed() }
+        assertEquals(HomeSection.SHORTCUTS, runBlocking { prefs.homeLayout.first().order.first() })
+    }
+
+    @Test fun homeHiddenSectionsKeepPendingPayments() = withHomeLayout { app, prefs ->
+        runBlocking {
+            prefs.setHomeLayout(HomeLayout(hidden = HomeSection.entries.toSet()))
+            val id = java.util.UUID.randomUUID().toString().replace("-", "").repeat(2)
+            assertTrue(YapeInbox(FinanceDatabase.get(app)).record(YapeSuggestion(id, 1250, System.currentTimeMillis())))
+        }
+        compose.waitUntil(5000) { compose.onNodeWithText("Yape por revisar").isDisplayed() }
+        compose.onNodeWithText("Saldo total").assertIsDisplayed()
+        compose.onNodeWithText("Configurar Yape y Plin").assertDoesNotExist()
+        compose.onNodeWithText("Últimos movimientos").assertDoesNotExist()
+        compose.onNodeWithText("Yape por revisar").performClick()
+        compose.onNodeWithText("Revisar ingreso de Yape").assertIsDisplayed()
     }
 
     private fun openActions() {
@@ -521,7 +644,7 @@ class FinanceUiTest {
             ))
         }
         compose.onNodeWithContentDescription("Inicio").assertIsSelected()
-        compose.onNodeWithText(Money.format(1_250_058)).assertIsDisplayed()
+        compose.waitUntil(10_000) { compose.onNodeWithText(Money.format(1_250_058)).isDisplayed() }
         compose.onNodeWithText("+ Nuevo").performClick()
         compose.onNodeWithText("Nuevo atajo").assertIsDisplayed()
         compose.onNodeWithContentDescription("Monto").performTextInput("15.00")

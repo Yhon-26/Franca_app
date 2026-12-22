@@ -153,6 +153,8 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     }
     val data by vm.state.collectAsStateWithLifecycle()
     val pendingYape by yape.pending.collectAsStateWithLifecycle()
+    val homeLayout by vm.homeLayout.collectAsStateWithLifecycle()
+    var customizeHome by rememberSaveable { mutableStateOf(false) }
     val openQuickOnLaunch by vm.openQuickOnLaunch.collectAsStateWithLifecycle()
     val loadError by vm.loadError.collectAsStateWithLifecycle()
     var saving by remember { mutableStateOf(false) }
@@ -360,7 +362,16 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                 ) {
                     FrancaBrand()
-                    FilledTonalIconButton(onClick = { openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.nav_settings)) }
+                    Row {
+                        if (isHome && !showYapeInbox && homeLayout != null && data.isLoaded) {
+                            IconButton(onClick = { customizeHome = true }) {
+                                Icon(Icons.Outlined.Tune, "Personalizar Inicio", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        FilledTonalIconButton(onClick = { openSettings() }) {
+                            Icon(Icons.Outlined.Settings, stringResource(R.string.nav_settings))
+                        }
+                    }
                 }
             },
             bottomBar = {
@@ -384,7 +395,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                             Text(stringResource(R.string.main_no_se_pudieron_cargar_tus_datos))
                             Button(onClick = vm::retryInitialization) { Text(stringResource(R.string.action_retry)) }
                         }
-                        !data.isLoaded || data.accounts.isEmpty() -> {
+                        !data.isLoaded || data.accounts.isEmpty() || (tab == Tab.HOME && homeLayout == null) -> {
                             if (!introVisible) {
                                 val layout = when (tab) {
                                     Tab.HOME, Tab.REPORTS, Tab.ACCOUNTS -> SkeletonLayout.SUMMARY
@@ -396,6 +407,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                         else -> when (tab) {
                             Tab.HOME -> {
                                 HomeScreen(
+                                    layout = requireNotNull(homeLayout),
                                     data = data,
                                     pendingYape = pendingYape,
                                     budget = budget, onBudget = ::openReportBudget,
@@ -499,6 +511,16 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     if (quickTransfer && data.accounts.size >= 2) {
         val origin = data.accounts.firstOrNull { it.id == data.defaultAccountId } ?: data.accounts.first()
         TransferSheet(data.accounts, origin.id, saveTransfer, onDismiss = { quickTransfer = false })
+    }
+
+    if (customizeHome && isHome && homeLayout != null) {
+        CustomizeHomeSheet(requireNotNull(homeLayout), onDismiss = { customizeHome = false }) { updated ->
+            if (vm.saveHomeLayout(updated)) {
+                customizeHome = false
+                notice = MovementNotice("Inicio personalizado")
+                true
+            } else false
+        }
     }
 
     dailyDialog?.takeIf { data.isLoaded && !introVisible }?.let { day ->
