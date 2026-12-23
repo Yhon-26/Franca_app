@@ -56,6 +56,25 @@ class ReadableFinanceUiTest {
     private val account = AccountEntity(1, "Ahorros para gastos familiares y emergencias")
     private val amount = Money.MAX_CENTS
 
+    @Test fun largeTypeFitsHomeBalanceAndSectionAction() {
+        compose.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 640.dp)) then
+                    DeviceConfigurationOverride.FontScale(2f)
+            ) {
+                FrancaTheme {
+                    Column(Modifier.padding(horizontal = 20.dp)) {
+                        com.grafito.finanzas.ui.screens.BalanceCard(listOf(account), mapOf(1L to -amount), 0, 0, true) {}
+                        com.grafito.finanzas.ui.components.SectionTitle("Últimos movimientos", "Ver todos") {}
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText(Money.format(-amount), useUnmergedTree = true).assertTextFits()
+        compose.onNodeWithText("Últimos movimientos").assertTextFits()
+        compose.onNodeWithText("Ver todos").assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
+    }
+
     @Test fun loadingIsOneAccessibleStatusAndLeavesWhenTheContentIsReady() {
         val loading = mutableStateOf(true)
         compose.setContent {

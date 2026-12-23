@@ -200,7 +200,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     val sourceShortcut = sourceShortcutId?.let { id -> remember(data.favorites, id) { data.favorites.find { it.id == id } } }
     val transferSelected = transferId?.let { id -> remember(data.transactions, id) { data.transactions.find { it.id == id } } }
     val historyCache = remember(data.transactions, data.accounts, data.categories) {
-        ScreenResultCache<HistoryRequest, Map<LocalDate, List<TransactionEntity>>>()
+        HistoryCache(data)
     }
     val reportCache = remember(data.transactions) { ScreenResultCache<ReportRequest, ReportOverview>() }
     var notice by remember { mutableStateOf<MovementNotice?>(null) }

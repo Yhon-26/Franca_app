@@ -25,5 +25,20 @@ object Money {
         } catch (_: ArithmeticException) { null }
     }
 
+    internal fun spoken(cents: Long): String {
+        // Work with the quotient and remainder separately, including negative balances.
+        val soles = kotlin.math.abs(cents / 100)
+        val fraction = kotlin.math.abs(cents % 100)
+        return buildString {
+            if (cents < 0) append("menos ")
+            append(soles)
+            append(if (soles == 1L) " sol" else " soles")
+            if (fraction != 0L) {
+                append(" con ").append(fraction)
+                append(if (fraction == 1L) " céntimo" else " céntimos")
+            }
+        }
+    }
+
     fun format(cents: Long): String = "S/ ${formatter.get()!!.format(BigDecimal.valueOf(cents, 2))}"
 }

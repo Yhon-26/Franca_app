@@ -66,6 +66,14 @@ internal data class HistoryRequest(
     val zone: ZoneId, val report: ReportSelection?
 )
 
+// Scoped to one immutable snapshot. Switching tabs can reuse the normalized search fields.
+internal class HistoryCache(data: FinanceState) {
+    val accounts by lazy { data.accounts.associateBy { it.id } }
+    val categories by lazy { data.categories.associateBy { it.id } }
+    val search by lazy { MovementSearch(data.transactions, accounts, categories) }
+    val results = ScreenResultCache<HistoryRequest, Map<LocalDate, List<TransactionEntity>>>()
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HistoryScreen(
@@ -78,7 +86,7 @@ internal fun HistoryScreen(
     initialEndDay: Long? = initialDay,
     initialCutoff: Int? = null,
     onBackToReport: () -> Unit = {},
-    navigationCache: ScreenResultCache<HistoryRequest, Map<LocalDate, List<TransactionEntity>>>? = null,
+    navigationCache: HistoryCache? = null,
     actions: HistoryActions,
     onSelect: (TransactionEntity) -> Unit
 ) {
@@ -91,8 +99,9 @@ internal fun HistoryScreen(
     var endDay by rememberSaveable { mutableStateOf(initialEndDay) }
     var panel by rememberSaveable { mutableStateOf<HistoryFilterPanel?>(null) }
     val focus = LocalFocusManager.current
-    val accounts = remember(data.accounts) { data.accounts.associateBy { it.id } }
-    val categories = remember(data.categories) { data.categories.associateBy { it.id } }
+    val history = navigationCache ?: remember(data.transactions, data.accounts, data.categories) { HistoryCache(data) }
+    val accounts = history.accounts
+    val categories = history.categories
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val hasMovements = data.transactions.isNotEmpty()
@@ -114,12 +123,12 @@ internal fun HistoryScreen(
         startDay = null
         endDay = null
     }
-    val search = remember(data.transactions, accounts, categories) { MovementSearch(data.transactions, accounts, categories) }
+    val search = history.search
     val settledQuery by produceState(query, query) {
         if (query.isNotBlank()) delay(120)
         value = query
     }
-    val cache = navigationCache ?: remember(search) { ScreenResultCache() }
+    val cache = history.results
     val request = HistoryRequest(settledQuery, type, selectedAccount?.id, period, zone, reportSelection)
     val grouped = key(cache, zone, reportSelection) {
         produceState(cache[request], request) {

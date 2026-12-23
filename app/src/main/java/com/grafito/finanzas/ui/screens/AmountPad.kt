@@ -91,12 +91,21 @@ internal fun AmountPad(visible: Boolean, value: TextFieldValue, enabled: Boolean
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // All digits 1–9 have identical insertion rules. Zero can replace a leading zero.
+            val digitsEnabled = remember(value) { value.editAmount("1") != value }
+            val zeroEnabled = remember(value) { value.editAmount("0") != value }
+            val separatorEnabled = remember(value) { value.editAmount(".") != value }
             for (row in listOf("123", "456", "789", ".0<")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (key in row) {
                         val erase = key == '<'
                         val input = if (erase) "" else key.toString()
-                        val next = value.editAmount(input)
+                        val canInsert = when (key) {
+                            '<' -> value.text.isNotEmpty()
+                            '.' -> separatorEnabled
+                            '0' -> zeroEnabled
+                            else -> digitsEnabled
+                        }
                         val source = remember { MutableInteractionSource() }
                         val pressed by source.collectIsPressedAsState()
                         val scale by animateFloatAsState(if (pressed) .93f else 1f, tween(if (pressed) 55 else 125))
@@ -107,13 +116,13 @@ internal fun AmountPad(visible: Boolean, value: TextFieldValue, enabled: Boolean
                             else -> key.toString()
                         }
                         Box(
-                            Modifier.weight(1f).height(height).graphicsLayer { scaleX = scale; scaleY = scale }
+                            Modifier.weight(1f).heightIn(min = height).graphicsLayer { scaleX = scale; scaleY = scale }
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(if (erase) colors.secondaryContainer else colors.surface)
                                 .semantics { contentDescription = label }
                                 .combinedClickable(
                                     interactionSource = source, indication = ripple(),
-                                    enabled = enabled && (next != value || erase && value.text.isNotEmpty()),
+                                    enabled = enabled && canInsert,
                                     role = Role.Button,
                                     onLongClickLabel = if (erase) "Borrar todo" else null,
                                     onLongClick = if (erase) ({ onKey("clear") }) else null,

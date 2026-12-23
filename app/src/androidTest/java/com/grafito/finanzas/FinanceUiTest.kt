@@ -1071,6 +1071,72 @@ class FinanceUiTest {
 
     private fun historyEntries() = runBlocking { repository.snapshot().transactions.sortedBy { it.id } }
 
+    @Test fun accessibleActionsReorderHomeWithoutDragging() = withHomeLayout { _, prefs ->
+        compose.onNodeWithContentDescription("Saldo total, 100 soles").assertIsDisplayed()
+        compose.onNodeWithText("Ver saldos por cuenta")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Contraído")).performClick()
+        compose.onNodeWithText("Ocultar saldos por cuenta")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expandido"))
+        editHome()
+        val handle = compose.onNodeWithContentDescription("Mover Atajos")
+        handle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Posición 2 de 4"))
+        val actions = handle.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle {
+            assertTrue(actions.single { it.label == "Subir" }.action())
+        }
+        handle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Posición 1 de 4"))
+        compose.onNodeWithText("Guardar diseño").performClick()
+        compose.waitUntil(5000) { runBlocking { prefs.homeLayout.first().order.first() == HomeSection.SHORTCUTS } }
+    }
+
+    @Test fun movementDescriptionsAndActionsDistinguishTransfers() {
+        val entries = gestureHistory()
+        val expense = compose.onNodeWithContentDescription("Gasto, 12 soles con 50 céntimos, Taxi de prueba", substring = true)
+        expense.assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithContentDescription("Ingreso, 80 soles, Venta de prueba", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Transferencia, 30 soles, De Yape a Efectivo", substring = true)
+            .assertIsDisplayed().assertHasClickAction()
+        val actions = expense.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle {
+            assertTrue(actions.single { it.label == "Opciones del movimiento" }.action())
+        }
+        compose.onNodeWithText("Repetir movimiento").assertIsDisplayed()
+        assertEquals(entries, historyEntries())
+    }
+
+    @Test fun searchLargeHistoryAcrossTabs() {
+        val original = gestureHistory(4997)
+        val snapshot = runBlocking { repository.snapshot() }
+        val accounts = snapshot.accounts.associateBy { it.id }
+        val categories = snapshot.categories.associateBy { it.id }
+        val index = com.grafito.finanzas.model.MovementSearch(original, accounts, categories)
+        fun timedSearch(): Long {
+            val start = System.nanoTime()
+            val matches = index.filter("pasaje 4996", null)
+            val elapsed = System.nanoTime() - start
+            assertEquals("Pasaje 4996", matches.single().note)
+            return elapsed
+        }
+        val first = timedSearch()
+        val median = List(7) { timedSearch() }.sorted()[3]
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        File(app.getExternalFilesDir(null), "search-times.txt").writeText(
+            "rows=${original.size}, firstUs=${first / 1000}, warmMedianUs=${median / 1000}"
+        )
+        val search = compose.onNodeWithText("Buscar movimiento")
+        search.performTextInput("pasaje 4996")
+        search.performImeAction()
+        compose.waitUntil(15000) { compose.onNodeWithText("Pasaje 4996").isDisplayed() }
+        compose.onNodeWithContentDescription("Inicio").performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("Saldo total").isDisplayed() }
+        compose.onNodeWithContentDescription("Movimientos").performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("Pasaje 4996").isDisplayed() }
+        search.performTextReplacement("12,50")
+        search.performImeAction()
+        compose.waitUntil(10000) { compose.onNodeWithText("Taxi de prueba").isDisplayed() }
+        assertEquals(original, historyEntries())
+    }
+
     @Test fun smallAndVerticalDragsLeaveHistoryIntact() {
         val original = gestureHistory(24)
         val row = compose.onNodeWithText("Taxi de prueba")

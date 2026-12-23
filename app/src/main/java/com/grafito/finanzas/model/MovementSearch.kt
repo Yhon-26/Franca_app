@@ -53,7 +53,23 @@ internal class MovementSearch(
     }
 
     private fun matches(entry: TransactionEntity, terms: List<MovementSearchTerm>): Boolean {
-        val text = fields.getOrPut(entry.id) {
+        var text: String? = null
+        var wholeAmount: String? = null
+        for (term in terms) {
+            if (term.cents == entry.amountCents) continue
+            if (term.isWholeNumber) {
+                val soles = wholeAmount ?: (entry.amountCents / 100).toString().also { wholeAmount = it }
+                if (term.text in soles) continue
+            }
+            // Numbers can also be part of a note or account name.
+            val searchable = text ?: searchableText(entry).also { text = it }
+            if (term.text !in searchable) return false
+        }
+        return true
+    }
+
+    private fun searchableText(entry: TransactionEntity): String =
+        fields.getOrPut(entry.id) {
             val typeName = when (entry.type) {
                 EntryType.INCOME -> "ingreso"
                 EntryType.TRANSFER -> "transferencia"
@@ -62,18 +78,12 @@ internal class MovementSearch(
             buildString {
                 append(typeName)
                 append(' ')
-                append(categoryNameKey(entry.note))
+                if (entry.note.isNotBlank()) append(categoryNameKey(entry.note))
                 accountNames[entry.accountId]?.let { append(' '); append(it) }
                 entry.toAccountId?.let(accountNames::get)?.let { append(' '); append(it) }
                 categoryNames[entry.categoryId]?.let { append(' '); append(it) }
             }
         }
-        val wholeAmount = if (terms.any(MovementSearchTerm::isWholeNumber)) (entry.amountCents / 100).toString() else ""
-        return terms.all { term ->
-            term.text in text || term.cents == entry.amountCents ||
-                (term.isWholeNumber && term.text in wholeAmount)
-        }
-    }
 }
 
 internal enum class MovementDateFilter {

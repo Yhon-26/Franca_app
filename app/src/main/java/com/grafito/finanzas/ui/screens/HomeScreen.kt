@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -255,7 +257,7 @@ private fun EmptyRecentMovements() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BalanceCard(
+internal fun BalanceCard(
     accounts: List<AccountEntity>,
     balances: Map<Long, Long>,
     income: Long,
@@ -266,14 +268,21 @@ private fun BalanceCard(
     var expanded by rememberSaveable { mutableStateOf(false) }
     val brand = MaterialTheme.francaBrand
     val spaced = Arrangement.spacedBy(12.dp)
-    val total = remember(balances) { Money.format(balances.values.sum()) }
+    val cents = remember(balances) { balances.values.sum() }
+    val total = remember(cents) { Money.format(cents) }
+    val spoken = remember(cents) { "Saldo total, " + Money.spoken(cents) }
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).balanceBackground().padding(horizontal = 19.dp, vertical = 16.dp)) {
-        Text(stringResource(R.string.home_saldo_total), color = brand.onBalance, style = MaterialTheme.typography.labelLarge)
-        Text(total, color = brand.onBalance, modifier = Modifier.fillMaxWidth().amountChange(total),
-            style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (total.length < 13) 36.sp else 28.sp, letterSpacing = (-1).sp))
+        Column(Modifier.semantics(mergeDescendants = true) { contentDescription = spoken }) {
+            Text(stringResource(R.string.home_saldo_total), color = brand.onBalance, style = MaterialTheme.typography.labelLarge)
+            Text(total, color = brand.onBalance, modifier = Modifier.fillMaxWidth().amountChange(total),
+                maxLines = if (LocalDensity.current.fontScale > 1.3f && total.length > 12) 2 else 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 36.sp, stepSize = 1.sp),
+                style = MaterialTheme.typography.headlineLarge.copy(letterSpacing = (-1).sp))
+        }
         if (compact) return@Column
         TextButton(
             onClick = { expanded = !expanded },
+            modifier = Modifier.semantics { stateDescription = if (expanded) "Expandido" else "Contraído" },
             colors = ButtonDefaults.textButtonColors(contentColor = brand.onBalance),
             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)
         ) {
@@ -318,7 +327,9 @@ private fun BalanceCard(
 private fun BalanceTotal(label: String, amount: Long, icon: ImageVector, modifier: Modifier) {
     val onBalance = MaterialTheme.francaBrand.onBalance
     val formatted = remember(amount) { Money.format(amount) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val description = remember(label, amount) { "$label del mes, " + Money.spoken(amount) }
+    Column(modifier.semantics(mergeDescendants = true) { contentDescription = description },
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(22.dp).background(onBalance.copy(alpha = 0.18f), CircleShape),
                 contentAlignment = Alignment.Center) {

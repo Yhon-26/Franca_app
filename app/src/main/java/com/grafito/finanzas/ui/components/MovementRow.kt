@@ -22,6 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,6 +86,15 @@ internal fun MovementRow(
         }
         sign + Money.format(entry.amountCents)
     }
+    val description = remember(entry.type, entry.amountCents, title, detail, account, destination, dateLabel) {
+        val kind = when (entry.type) {
+            EntryType.INCOME -> "Ingreso"
+            EntryType.TRANSFER -> "Transferencia"
+            else -> "Gasto"
+        }
+        val origin = if (isTransfer) "De $account a $destination, $dateLabel" else detail
+        listOfNotNull(kind, Money.spoken(entry.amountCents), title.takeUnless { it == kind }, origin).joinToString(", ")
+    }
     val highlight = if (highlighted) {
         val opacity = remember(entry.id) { Animatable(0f) }
         LaunchedEffect(opacity) {
@@ -98,7 +109,9 @@ internal fun MovementRow(
 
     Row(
         modifier.fillMaxWidth().heightIn(min = 60.dp).clip(MaterialTheme.shapes.small).then(highlight)
+            .semantics { contentDescription = description }
             .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onOptions,
+                onClickLabel = if (isTransfer) "Ver detalles de la transferencia" else "Editar movimiento",
                 onLongClickLabel = if (onOptions != null) "Opciones del movimiento" else null).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

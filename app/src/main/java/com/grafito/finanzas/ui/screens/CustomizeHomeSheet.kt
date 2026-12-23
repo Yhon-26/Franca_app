@@ -22,6 +22,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -119,7 +122,13 @@ internal fun CustomizeHomeSheet(initial: HomeLayout, onDismiss: () -> Unit, onSa
                         Row(Modifier.padding(end = 10.dp).heightIn(min = 58.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box {
                                 IconButton(onClick = { menu = true }, enabled = !saving,
-                                    modifier = Modifier.pointerInput(section, saving) {
+                                    modifier = Modifier.semantics {
+                                        stateDescription = "Posición ${index + 1} de ${layout.order.size}"
+                                        if (!saving) customActions = buildList {
+                                            if (index > 0) add(CustomAccessibilityAction("Subir") { move(-1) })
+                                            if (index < layout.order.lastIndex) add(CustomAccessibilityAction("Bajar") { move(1) })
+                                        }
+                                    }.pointerInput(section, saving) {
                                         if (saving) return@pointerInput
                                         val step = rowHeight + 8.dp.toPx()
                                         fun stop() { dragging = false; offset = 0f }
