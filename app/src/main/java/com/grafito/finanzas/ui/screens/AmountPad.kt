@@ -63,7 +63,7 @@ internal fun ColumnScope.RegisterBody(
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f), content = form)
                 if (padOpen) {
-                    Column(Modifier.weight(.85f).verticalScroll(rememberScrollState())) {
+                    Column(Modifier.weight(.85f).verticalScroll(rememberScrollState(), overscrollEffect = null)) {
                         AmountPad(true, amount, enabled, onKey)
                     }
                 }
@@ -72,7 +72,7 @@ internal fun ColumnScope.RegisterBody(
             Column(Modifier.fillMaxSize()) {
                 form()
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(Modifier.heightIn(max = padHeight).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = padHeight).verticalScroll(rememberScrollState(), overscrollEffect = null)) {
                     AmountPad(padOpen, amount, enabled, onKey)
                 }
             }

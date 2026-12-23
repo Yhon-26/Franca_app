@@ -51,11 +51,13 @@ internal fun TransferSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !saving }),
-        containerColor = MaterialTheme.colorScheme.background, dragHandle = { RegisterSheetHandle() }
+        containerColor = MaterialTheme.colorScheme.background, dragHandle = null,
+        // Only the fields and keypad scroll. Passing their fling to the sheet moves the save bar.
+        sheetGesturesEnabled = false
     ) {
         val sheetFocus = LocalFocusManager.current
         BackHandler(enabled = padOpen && picker == null) { sheetFocus.clearFocus(); padOpen = false }
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding()) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding().padding(top = 8.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.transfer_transferir_dinero), Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -65,7 +67,7 @@ internal fun TransferSheet(
             }
             RegisterBody(padOpen, amount, !saving, onKey = { amount = amount.editAmount(it); failed = false }) {
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+                    Modifier.weight(1f).verticalScroll(rememberScrollState(), overscrollEffect = null).padding(horizontal = 20.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     RegisterAmount(amount, { amount = it; failed = false }, enabled = !saving, padOpen = padOpen,

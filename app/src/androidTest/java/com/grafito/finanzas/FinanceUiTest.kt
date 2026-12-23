@@ -512,6 +512,74 @@ class FinanceUiTest {
         assertEquals(1, runBlocking { repository.snapshot().transactions.size })
     }
 
+    private fun checkFormAnchors(close: String, save: String, name: String, types: Boolean) {
+        val header = compose.onNodeWithContentDescription(close)
+        val key = compose.onNodeWithContentDescription("5")
+        val submit = compose.onNodeWithText(save)
+        compose.waitUntil(10000) { header.isDisplayed() && key.isDisplayed() && submit.isDisplayed() }
+        compose.waitForIdle()
+        val anchors = listOf(header, key, submit) + if (types) listOf(compose.onNodeWithText("Ingreso")) else emptyList()
+        fun positions() = anchors.map { it.fetchSemanticsNode().boundsInWindow.top }
+        val initial = positions()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val start = header.fetchSemanticsNode().boundsInWindow
+        val pad = key.fetchSemanticsNode().boundsInWindow
+        val distance = pad.top - start.bottom
+        val x = pad.center.x - start.left
+        val y = distance * .72f
+        listOf(true, false).forEach { upward ->
+            header.performTouchInput {
+                val from = if (upward) y else distance * .46f
+                down(androidx.compose.ui.geometry.Offset(x, from))
+                for (step in 1..15) {
+                    moveTo(androidx.compose.ui.geometry.Offset(x, from + (if (upward) -1 else 1) * y * step / 15), 20)
+                }
+            }
+            val during = try {
+                compose.waitForIdle()
+                capturePreview(app, "$name-$upward.png")
+                positions()
+            } finally {
+                header.performTouchInput { up() }
+            }
+            assertEquals("Posiciones durante el arrastre ($name, arriba=$upward)", initial, during)
+            assertEquals(initial, positions())
+        }
+    }
+
+    @Test fun registerStaysAnchoredDuringDrag() {
+        compose.onNodeWithContentDescription("Movimientos").performClick()
+        openRegisterWhenReady()
+        compose.onNodeWithContentDescription("5").performClick()
+        checkFormAnchors("Cerrar registro", "Guardar gasto", "registro", true)
+        compose.onNodeWithContentDescription("Monto").performScrollTo().assertTextContains("5")
+        assertTrue(historyEntries().isEmpty())
+    }
+
+    @Test fun editStaysAnchoredDuringDrag() {
+        val entries = gestureHistory()
+        compose.onNodeWithText("Taxi de prueba").performClick()
+        checkFormAnchors("Cerrar registro", "Guardar cambios", "edicion", true)
+        compose.onNodeWithText("Eliminar movimiento").performScrollTo().assertIsDisplayed()
+        val amount = compose.onNodeWithContentDescription("Monto")
+        amount.assertTextContains("12.50")
+        compose.onNodeWithContentDescription("Borrar dígito").performClick()
+        compose.waitUntil(5000) { amount.isDisplayed() }
+        amount.assertTextContains("12.5")
+        compose.onNodeWithContentDescription("9").performClick()
+        amount.assertIsDisplayed().assertTextContains("12.59")
+        capturePreview(ApplicationProvider.getApplicationContext(), "edicion-monto.png")
+        compose.onNodeWithContentDescription("Cerrar registro").performClick()
+        assertEquals(entries, historyEntries())
+    }
+
+    @Test fun transferStaysAnchoredDuringDrag() {
+        openActions()
+        compose.onNodeWithText("Transferencia").performClick()
+        checkFormAnchors("Cerrar transferencia", "Guardar transferencia", "transferencia", false)
+        assertTrue(historyEntries().isEmpty())
+    }
+
     @Test fun customPadEditsDecimalsAndSavesOnce() {
         openRegisterWhenReady()
         fun key(label: String) = compose.onNodeWithContentDescription(label)

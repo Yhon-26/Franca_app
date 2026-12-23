@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -160,7 +162,9 @@ fun QuickAddSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
         scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
-        dragHandle = { RegisterSheetHandle() }
+        dragHandle = null,
+        // Only the fields and keypad scroll. Passing their fling to the sheet moves the save bar.
+        sheetGesturesEnabled = false
     ) {
         val focus = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
@@ -183,7 +187,7 @@ fun QuickAddSheet(
             keyboard?.hide()
             picker = null
         }
-        val panel = Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding()
+        val panel = Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding().padding(top = 8.dp)
         when (picker) {
             RegisterPicker.ACCOUNT -> {
                 RegisterAccountPicker(data.accounts, account?.id, onDismiss = { picker = null },
@@ -227,9 +231,20 @@ fun QuickAddSheet(
                     true
                 }
             }
+            if (!favoriteOnly && !transfer) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    MovementTypes(type, enabled = !saving) { next ->
+                        if (type != next) {
+                            playSound(FrancaCue.TAP)
+                            type = next
+                            categoryId = null
+                        }
+                    }
+                }
+            }
             RegisterBody(padOpen, amount, !saving, onKey = { amount = amount.editAmount(it) }) {
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState(), overscrollEffect = null)
                         .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -255,15 +270,6 @@ fun QuickAddSheet(
                                     today.minusDays(1) -> "Ayer"
                                     else -> date.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
                                 })
-                            }
-                        }
-                    }
-                    if (!favoriteOnly && !transfer) {
-                        MovementTypes(type, enabled = !saving) { next ->
-                            if (type != next) {
-                                playSound(FrancaCue.TAP)
-                                type = next
-                                categoryId = null
                             }
                         }
                     }
@@ -449,6 +455,14 @@ internal fun RegisterAmount(
     editable: Boolean = true, padOpen: Boolean, onToggle: (Boolean) -> Unit, onFocus: () -> Unit
 ) {
     val amount = value.text
+    // Editing with the fixed pad should never leave the changing number off screen.
+    val amountView = remember { BringIntoViewRequester() }
+    var lastAmount by remember { mutableStateOf(amount) }
+    LaunchedEffect(amount) {
+        val changed = lastAmount != amount
+        lastAmount = amount
+        if (changed && padOpen) amountView.bringIntoView()
+    }
     val invalid = amount.isNotEmpty() && Money.parse(amount) == null &&
         !(padOpen && (amount.endsWith('.') || amount.endsWith(',') || amount in listOf("0", "0.0", "0,0")))
     val colors = MaterialTheme.colorScheme
@@ -478,7 +492,7 @@ internal fun RegisterAmount(
                 }
             }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        BoxWithConstraints(Modifier.fillMaxWidth().bringIntoViewRequester(amountView)) {
             val measurer = rememberTextMeasurer()
             val displayAmount = GroupedRegisterAmount.filter(AnnotatedString(amount.ifEmpty { "0.00" })).text.text
             val prefixWidth = with(LocalDensity.current) { 8.dp.roundToPx() } +
