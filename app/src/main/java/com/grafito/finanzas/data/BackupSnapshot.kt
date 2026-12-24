@@ -12,7 +12,8 @@ data class BackupSnapshot(
     val favorites: List<FavoriteEntity>,
     val defaultAccountId: Long?,
     val createdAt: Long = System.currentTimeMillis(),
-    val budgets: List<MonthlyBudgetEntity> = emptyList()
+    val budgets: List<MonthlyBudgetEntity> = emptyList(),
+    val goals: List<Goal> = emptyList()
 ) {
     fun validate() {
         fun ids(values: List<Long>): Set<Long> {
@@ -21,6 +22,11 @@ data class BackupSnapshot(
         }
         require(accounts.isNotEmpty() && accounts.size <= 1_000 && categories.size <= MAX_BACKUP_CATEGORIES && createdAt >= 0)
         val accountIds = ids(accounts.map { it.id })
+        require(goals.size <= 1000 && goals.distinctBy { it.id }.size == goals.size)
+        goals.forEach {
+            require(it.accountId in accountIds)
+            it.validate()
+        }
         val categoryIds = ids(categories.map { it.id })
         ids(transactions.map { it.id }); ids(favorites.map { it.id })
         require(defaultAccountId == null || defaultAccountId in accountIds)
@@ -59,6 +65,7 @@ data class BackupSnapshot(
                 "destination" to it.toAccountId, "category" to it.categoryId, "note" to it.note, "occurredAt" to it.occurredAt,
                 "recipientKey" to it.recipientKey, "receiptFingerprint" to it.receiptFingerprint, "bcpOperationFingerprint" to it.bcpOperationFingerprint) }),
             "favorites" to array(favorites.map { obj("id" to it.id, "title" to it.title, "amount" to it.amountCents, "category" to it.categoryId, "account" to it.accountId) }),
+            "goals" to array(goals.map { it.json() }),
             "budgets" to array(budgets.map { obj("month" to it.month, "amount" to it.amountCents) })
         ).toString().toByteArray(Charsets.UTF_8)
     }
@@ -90,7 +97,8 @@ data class BackupSnapshot(
                     if (it.isNull("recipientKey")) null else it.string("recipientKey")) },
                 list("favorites") { FavoriteEntity(it.number("id"), it.string("title"), it.number("amount"), it.optionalNumber("category"), it.optionalNumber("account")) },
                 root.optionalNumber("defaultAccountId"), root.number("createdAt"),
-                if (root.has("budgets")) list("budgets") { MonthlyBudgetEntity(it.string("month"), it.number("amount")) } else emptyList()
+                if (root.has("budgets")) list("budgets") { MonthlyBudgetEntity(it.string("month"), it.number("amount")) } else emptyList(),
+                if (root.has("goals")) list("goals", Goal::read) else emptyList()
             ).also { it.validate() }
         }
     }

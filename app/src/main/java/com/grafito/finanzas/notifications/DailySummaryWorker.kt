@@ -122,10 +122,15 @@ class DailySummaryWorker(context: Context, params: WorkerParameters) : Coroutine
             val privateText = "Abre Franca para ver tu ${heading(weekly).lowercase()}"
             val firstLine = if (summary.count == 0) "Sin ingresos ni gastos" else
                 "Ingresos ${Money.format(summary.income)} · Gastos ${Money.format(summary.expenses)}"
+            val goals = if (locked) emptyList() else FinanceDatabase.get(context).dao().allGoals()
             val details = if (locked) privateText else buildString {
                 appendLine(firstLine)
                 appendLine("${if (weekly) "Balance semanal" else "Balance del día"} · ${Money.format(summary.net)}")
                 append("Saldo total · ${Money.format(summary.total)}")
+                if (goals.isNotEmpty()) append("\nReservado hoy · ${Money.format(goals.sumOf { it.reserved })}")
+                if (!weekly) goals.firstOrNull { it.reminder && !it.paused && !it.archived && it.saved < it.target }?.let {
+                    append("\nRecuerda tu aporte para ${it.name}")
+                }
                 summary.leadingCategory?.let { append("\n$it · ${Money.format(summary.leadingAmount)}") }
             }
             val intent = Intent(context, MainActivity::class.java).setAction(OPEN)

@@ -5,6 +5,14 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FinanceDao {
+    @Query("SELECT * FROM savings ORDER BY archived, priority DESC, rowid")
+    fun goals(): Flow<List<Goal>>
+    @Query("SELECT * FROM savings ORDER BY archived, priority DESC, rowid")
+    suspend fun allGoals(): List<Goal>
+    @Upsert suspend fun saveGoal(goal: Goal)
+    @Delete suspend fun deleteGoal(goal: Goal)
+    @Query("DELETE FROM savings") suspend fun clearGoals()
+
     @Query("SELECT * FROM accounts ORDER BY id")
     fun accounts(): Flow<List<AccountEntity>>
     @Query("SELECT * FROM categories ORDER BY id")

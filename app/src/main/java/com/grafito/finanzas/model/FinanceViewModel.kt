@@ -25,8 +25,11 @@ data class FinanceState(
     val homeMonth: YearMonth? = null,
     val homeZone: ZoneId? = null,
     val homeIncome: Long = 0,
-    val homeExpenses: Long = 0
+    val homeExpenses: Long = 0,
+    val goals: List<Goal> = emptyList()
 )
+
+val FinanceState.available get() = balances.values.sum() - goals.sumOf { it.reserved }
 
 private data class LedgerOverview(
     val accounts: List<AccountEntity>, val entries: List<TransactionEntity>,
@@ -72,12 +75,12 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
         }
-        combine(ledger, dao.categories(), dao.favorites(), dao.settings()) { current, categories, favorites, settings ->
+        combine(ledger, dao.categories(), dao.favorites(), dao.settings(), dao.goals()) { current, categories, favorites, settings, goals ->
             FinanceState(
                 current.accounts, current.entries, categories, favorites,
                 defaultAccountId = settings?.defaultAccountId ?: current.accounts.firstOrNull()?.id,
                 balances = current.balances, homeMonth = current.month, homeZone = current.zone,
-                homeIncome = current.totals.income, homeExpenses = current.totals.expenses
+                goals = goals, homeIncome = current.totals.income, homeExpenses = current.totals.expenses
             )
         }.catch { loadError.value = true }
     }.combine(initialized) { data, ready -> data.copy(isLoaded = ready) }
@@ -98,6 +101,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun updateOpenQuick(value: Boolean) { viewModelScope.launch { safely(Unit) { preferences.setOpenQuick(value) } } }
     fun updateDefaultAccount(id: Long) { viewModelScope.launch { safely(Unit) { repository.setDefaultAccount(id) } } }
     fun updateFavoriteAccount(favorite: FavoriteEntity, id: Long) { viewModelScope.launch { safely(Unit) { repository.setFavoriteAccount(favorite, id) } } }
+
+    suspend fun changeGoal(before: Goal?, after: Goal?): String? =
+        safely("No se pudo guardar la meta.") { repository.changeGoal(before, after) }
 
     suspend fun addAccount(name: String, openingBalance: Long = 0L): Boolean {
         return safely(false) { repository.addAccount(name, openingBalance) }

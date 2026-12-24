@@ -8,7 +8,7 @@ import androidx.room.withTransaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [AccountEntity::class, CategoryEntity::class, TransactionEntity::class, FavoriteEntity::class, SettingsEntity::class, YapeSuggestion::class, BcpMailSuggestion::class, MonthlyBudgetEntity::class], version = 11, exportSchema = true)
+@Database(entities = [AccountEntity::class, CategoryEntity::class, TransactionEntity::class, FavoriteEntity::class, SettingsEntity::class, YapeSuggestion::class, BcpMailSuggestion::class, MonthlyBudgetEntity::class, Goal::class], version = 12, exportSchema = true)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun dao(): FinanceDao
     abstract fun yapeSuggestions(): YapeSuggestionDao
@@ -86,11 +86,22 @@ abstract class FinanceDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE yape_suggestions ADD COLUMN merchantName TEXT")
             }
         }
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE savings (
+                    id TEXT NOT NULL PRIMARY KEY, accountId INTEGER NOT NULL, name TEXT NOT NULL,
+                    target INTEGER NOT NULL, icon TEXT NOT NULL, color INTEGER NOT NULL, priority INTEGER NOT NULL,
+                    deadline INTEGER, featured INTEGER NOT NULL, paused INTEGER NOT NULL, archived INTEGER NOT NULL,
+                    reminder INTEGER NOT NULL, created INTEGER NOT NULL, history TEXT NOT NULL,
+                    FOREIGN KEY(accountId) REFERENCES accounts(id) ON DELETE RESTRICT)""")
+                db.execSQL("CREATE INDEX index_savings_accountId ON savings(accountId)")
+            }
+        }
         @Volatile private var instance: FinanceDatabase? = null
         fun get(context: Context): FinanceDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, FinanceDatabase::class.java, "grafito_finances.db")
                 .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .build().also { it.budgets.start(context.applicationContext); instance = it }
         }
     }

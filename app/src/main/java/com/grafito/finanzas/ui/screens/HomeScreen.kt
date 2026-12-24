@@ -77,6 +77,7 @@ import java.util.Locale
 @Composable
 internal fun HomeScreen(
     layout: HomeLayout,
+    onGoals: (String?) -> Unit,
     data: FinanceState,
     pendingYape: PendingYapeState,
     budget: SmartBudget?, onBudget: () -> Unit,
@@ -130,7 +131,7 @@ internal fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BalanceCard(data.accounts, data.balances, incomes, expenses, layout.compact, onOpenAccounts)
+                BalanceCard(data.accounts, data.balances, incomes, expenses, layout.compact, data.goals.sumOf { it.reserved }, onOpenAccounts)
                 if (budget != null && budget.today == today) BudgetWarning(budget, onBudget)
                 val notices = (pendingYape as? PendingYapeState.Available)?.notices.orEmpty()
                 if (notices.isNotEmpty() || pendingYape == PendingYapeState.Failed) {
@@ -148,7 +149,7 @@ internal fun HomeScreen(
                     when (section) {
                         HomeSection.BUDGET -> if (budget != null && budget.today == today) {
                             Box(Modifier.padding(horizontal = 20.dp)) {
-                                DailyBudgetCard(budget, data.balances.values.sum(), onBudget)
+                                DailyBudgetCard(budget, data.available, onBudget)
                             }
                         }
                         HomeSection.SHORTCUTS -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -182,6 +183,7 @@ internal fun HomeScreen(
                                 }
                             }
                         }
+                        HomeSection.GOALS -> GoalHighlights(data, onGoals)
                         HomeSection.SETUP -> Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
                         }
@@ -263,6 +265,7 @@ internal fun BalanceCard(
     income: Long,
     expense: Long,
     compact: Boolean,
+    reserved: Long = 0,
     onOpenAccounts: () -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -278,6 +281,10 @@ internal fun BalanceCard(
                 maxLines = if (LocalDensity.current.fontScale > 1.3f && total.length > 12) 2 else 1,
                 autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 36.sp, stepSize = 1.sp),
                 style = MaterialTheme.typography.headlineLarge.copy(letterSpacing = (-1).sp))
+        }
+        if (reserved > 0) {
+            Text("Disponible ${Money.format(cents - reserved)} · Reservado ${Money.format(reserved)}",
+                color = brand.onBalance, style = MaterialTheme.typography.bodyMedium)
         }
         if (compact) return@Column
         TextButton(

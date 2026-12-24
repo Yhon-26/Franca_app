@@ -72,6 +72,12 @@ internal object ManualVoice {
         return if (cents in 1..Money.MAX_CENTS) cents to index else null
     }
 
+    fun savingsAmount(phrase: String): Long? {
+        if (phrase.length !in 1..80 || '-' in phrase) return null
+        val words = tokens.findAll(phrase).map { categoryNameKey(it.value) }.toList()
+        return amount(words, 0)?.takeIf { it.second == words.size }?.first
+    }
+
     fun parse(phrase: String, data: FinanceState, today: LocalDate = LocalDate.now()): SpokenMovement? {
         if (phrase.length !in 1..180 || '-' in phrase || '$' in phrase) return null
         val raw = tokens.findAll(phrase).map { it.value }.toList()

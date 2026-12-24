@@ -39,6 +39,7 @@ private val HomeSection.title get() = when (this) {
     HomeSection.BUDGET -> "Presupuesto diario"
     HomeSection.SHORTCUTS -> "Atajos"
     HomeSection.RECENT -> "Últimos movimientos"
+    HomeSection.GOALS -> "Metas de ahorro"
     HomeSection.SETUP -> "Configurar avisos"
 }
 

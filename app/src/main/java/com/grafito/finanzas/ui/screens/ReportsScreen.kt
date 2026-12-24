@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.model.available
+
 import com.grafito.finanzas.ui.components.FrancaSkeleton
 import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.R
@@ -173,7 +175,7 @@ internal fun ReportsScreen(
                 val prominent = (prioritizeBudget && month == currentMonth) || insights != null && (insights.alerts.isNotEmpty() || insights.suggested != null || insights.level > 0)
                 if (prominent) {
                     item(key = "smart-budget") {
-                        MonthlyBudget(month, report.totals.expenses, data.balances.values.sum(), Modifier.padding(top = 14.dp), insights)
+                        MonthlyBudget(month, report.totals.expenses, data.available, Modifier.padding(top = 14.dp), insights)
                     }
                     items(insights?.alerts.orEmpty(), key = { "alert-${it.category}" }) { alert ->
                         CategoryWarning(alert) {
@@ -223,7 +225,7 @@ internal fun ReportsScreen(
                     }
                 }
                 if (!prominent) item(key = "budget") {
-                    MonthlyBudget(month, report.totals.expenses, data.balances.values.sum(), Modifier.padding(top = 18.dp), insights)
+                    MonthlyBudget(month, report.totals.expenses, data.available, Modifier.padding(top = 18.dp), insights)
                 }
             }
         }

@@ -1,5 +1,7 @@
 package com.grafito.finanzas
 
+import androidx.compose.material.icons.outlined.Savings
+
 import com.grafito.finanzas.ui.components.FrancaSkeleton
 import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.ui.screens.SettingsPage
@@ -154,6 +156,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     val data by vm.state.collectAsStateWithLifecycle()
     val pendingYape by yape.pending.collectAsStateWithLifecycle()
     val homeLayout by vm.homeLayout.collectAsStateWithLifecycle()
+    var goalPage by rememberSaveable { mutableStateOf<String?>(null) }
     var customizeHome by rememberSaveable { mutableStateOf(false) }
     val openQuickOnLaunch by vm.openQuickOnLaunch.collectAsStateWithLifecycle()
     val loadError by vm.loadError.collectAsStateWithLifecycle()
@@ -364,6 +367,9 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                     FrancaBrand()
                     Row {
                         if (isHome && !showYapeInbox && homeLayout != null && data.isLoaded) {
+                            IconButton(onClick = { goalPage = "" }) {
+                                Icon(androidx.compose.material.icons.Icons.Outlined.Savings, "Abrir metas de ahorro")
+                            }
                             IconButton(onClick = { customizeHome = true }) {
                                 Icon(Icons.Outlined.Tune, "Personalizar Inicio", tint = MaterialTheme.colorScheme.primary)
                             }
@@ -407,6 +413,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                         else -> when (tab) {
                             Tab.HOME -> {
                                 HomeScreen(
+                                    onGoals = { goalPage = it.orEmpty() },
                                     layout = requireNotNull(homeLayout),
                                     data = data,
                                     pendingYape = pendingYape,
@@ -455,7 +462,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                 onTransfer = saveTransfer,
                                 onDeleteAccount = { account ->
                                     scope.launch {
-                                        if (!vm.deleteAccount(account)) notice = MovementNotice("No se puede eliminar una cuenta con movimientos ni la única cuenta", error = true)
+                                        if (!vm.deleteAccount(account)) notice = MovementNotice("Conserva al menos una cuenta. Solo puedes borrar cuentas sin movimientos ni metas.", error = true)
                                     }
                                 }
                             )
@@ -513,6 +520,9 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         TransferSheet(data.accounts, origin.id, saveTransfer, onDismiss = { quickTransfer = false })
     }
 
+    goalPage?.let { initial ->
+        com.grafito.finanzas.ui.screens.GoalsDialog(data, budget, initial, vm::changeGoal) { goalPage = null }
+    }
     if (customizeHome && isHome && homeLayout != null) {
         CustomizeHomeSheet(requireNotNull(homeLayout), onDismiss = { customizeHome = false }) { updated ->
             if (vm.saveHomeLayout(updated)) {

@@ -165,6 +165,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
     suspend fun deleteAccount(account: AccountEntity): Boolean = mutex.withLock {
         database.withTransaction {
             if (dao.accountsCount() <= 1 || dao.countAccountTransactions(account.id) > 0) return@withTransaction false
+            if (dao.allGoals().any { it.accountId == account.id }) return@withTransaction false
             dao.deleteAccount(account)
             true
         }
@@ -178,9 +179,35 @@ class FinanceRepository(private val database: FinanceDatabase) {
         }
     }
 
+    suspend fun changeGoal(before: Goal?, after: Goal?): String? = mutex.withLock {
+        database.withTransaction {
+            val goals = dao.allGoals()
+            val current = goals.find { it.id == (before ?: after)?.id }
+            if (current != before) return@withTransaction "La meta cambió. Vuelve a abrirla."
+            if (after == null) {
+                dao.deleteGoal(requireNotNull(before))
+                return@withTransaction null
+            }
+            require(before == null || before.id == after.id)
+            if (before == null && goals.size >= 1000) return@withTransaction "Alcanzaste el límite de metas."
+            if (runCatching { after.validate() }.isFailure)
+                return@withTransaction "Revisa el objetivo y el saldo de cada aporte."
+            val previous = before?.takeIf { it.accountId == after.accountId }?.reserved ?: 0L
+            if (after.reserved > previous) {
+                val balance = com.grafito.finanzas.model.FinanceMath.accountBalances(
+                    dao.allAccounts(), dao.allTransactions()
+                ).getValue(after.accountId)
+                val other = goals.filter { it.accountId == after.accountId && it.id != after.id }.sumOf { it.reserved }
+                if (after.reserved > balance - other) return@withTransaction "Saldo disponible insuficiente en esta cuenta."
+            }
+            dao.saveGoal(after)
+            null
+        }
+    }
+
     suspend fun snapshot(): BackupSnapshot = mutex.withLock {
         database.withTransaction { BackupSnapshot(dao.allAccounts(), dao.allCategories(), dao.allTransactions(),
-            dao.allFavorites(), dao.currentSettings()?.defaultAccountId, budgets = dao.allBudgets()) }
+            dao.allFavorites(), dao.currentSettings()?.defaultAccountId, budgets = dao.allBudgets(), goals = dao.allGoals()) }
     }
 
     suspend fun restore(snapshot: BackupSnapshot) = mutex.withLock {
@@ -188,6 +215,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
         database.withTransaction {
             database.yapeSuggestions().dismissAll()
             database.bcpMailSuggestions().dismissAll()
+            dao.clearGoals()
             dao.clearBudgets()
             dao.clearTransactions(); dao.clearFavorites(); dao.clearSettings(); dao.clearCategories(); dao.clearAccounts()
             snapshot.accounts.forEach { dao.insertAccount(it) }
@@ -195,6 +223,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
             snapshot.transactions.forEach { dao.insertTransaction(it) }
             snapshot.favorites.forEach { dao.insertFavorite(it) }
             dao.setSettings(SettingsEntity(defaultAccountId = snapshot.defaultAccountId))
+            snapshot.goals.forEach { dao.saveGoal(it) }
             snapshot.budgets.forEach { dao.setBudget(it) }
             dao.ensureCategoryCatalog()
         }
