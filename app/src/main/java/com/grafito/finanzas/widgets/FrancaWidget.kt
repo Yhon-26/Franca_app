@@ -6,7 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.util.Log
+import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import androidx.room.InvalidationTracker
 import androidx.room.withTransaction
@@ -27,7 +32,38 @@ class BalanceWidget : FrancaWidget()
 class QuickWidget : FrancaWidget()
 class DailyWidget : FrancaWidget()
 
-internal data class WidgetAmounts(val total: Long, val available: Long?, val spent: Long)
+internal data class WidgetAmounts(val total: Long, val available: Long?, val spent: Long, val limit: Long?)
+
+internal data class DailyMeter(val label: String, val fraction: Float, val color: Int) {
+    fun image(): Bitmap {
+        val bitmap = Bitmap.createBitmap(900, 18, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = 0x40FFFFFF
+        canvas.drawRoundRect(0f, 0f, 900f, 18f, 9f, 9f, paint)
+        if (fraction > 0f) {
+            paint.color = color
+            canvas.drawRoundRect(0f, 0f, (900f * fraction).coerceAtLeast(18f), 18f, 9f, 9f, paint)
+        }
+        return bitmap
+    }
+
+    companion object {
+        fun from(amounts: WidgetAmounts?, mask: String): DailyMeter {
+            val neutral = 0xFFE1EAFF.toInt()
+            val exhausted = 0xFFFFABA5.toInt()
+            if (amounts == null) return DailyMeter(mask, 0f, neutral)
+            val limit = amounts.limit ?: return DailyMeter("Sin presupuesto", 0f, neutral)
+            if (amounts.spent > limit) return DailyMeter("Excedido", 1f, exhausted)
+            if (amounts.spent == limit) return DailyMeter("Agotado", 1f, exhausted)
+            val ratio = amounts.spent.toDouble() / limit
+            val color = if (ratio >= 0.8) 0xFFFFD575.toInt() else 0xFF70F3CD.toInt()
+            val percent = (ratio * 100 + 1e-9).toInt().coerceIn(0, 99)
+            val label = if (percent == 0 && amounts.spent > 0) "<1 % usado" else "$percent % usado"
+            return DailyMeter(label, ratio.toFloat(), color)
+        }
+    }
+}
 
 open class FrancaWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -79,7 +115,7 @@ open class FrancaWidget : AppWidgetProvider() {
                 val reserved = dao.allGoals().sumOf { it.reserved }
                 val budget = SmartBudget.calculate(date, zone, dao.budgetExpenses(start, end).first(),
                     emptyMap(), dao.monthlyBudget(month.toString()).first())
-                WidgetAmounts(total, budget.availableToday(total - reserved), budget.home.todaySpent)
+                WidgetAmounts(total, budget.availableToday(total - reserved), budget.home.todaySpent, budget.todayLimit)
             }
 
         internal suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
@@ -147,6 +183,15 @@ open class FrancaWidget : AppWidgetProvider() {
                 val mask = context.getString(R.string.widget_mask)
                 setTextViewText(R.id.widget_balance, amounts?.let { Money.format(it.total) } ?: mask)
                 if (full) {
+                    val meter = DailyMeter.from(amounts, context.getString(R.string.widget_private))
+                    setTextViewTextSize(R.id.widget_balance_label, TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setTextViewText(R.id.widget_status, meter.label)
+                    setTextColor(R.id.widget_status, meter.color)
+                    setImageViewBitmap(R.id.widget_progress, meter.image())
+                    val short = height in 1 until 215
+                    setViewVisibility(R.id.widget_budget_row, if (short) View.GONE else View.VISIBLE)
+                    setContentDescription(R.id.widget_progress, if (short)
+                        context.getString(R.string.widget_budget) + ", " + meter.label else null)
                     setTextViewText(R.id.widget_left, if (amounts == null) mask else
                         amounts.available?.let(Money::format) ?: "Sin presupuesto")
                     setTextViewText(R.id.widget_spent, amounts?.let { Money.format(it.spent) } ?: mask)
@@ -155,8 +200,8 @@ open class FrancaWidget : AppWidgetProvider() {
                     setOnClickPendingIntent(R.id.widget_register, open("register"))
                     setOnClickPendingIntent(R.id.widget_voice, open("voice"))
                 }
-                val compact = height in 1 until (if (full) 210 else if (actions) 152 else 106)
-                setViewVisibility(R.id.widget_balance_label, if (compact) android.view.View.GONE else android.view.View.VISIBLE)
+                val compact = height in 1 until (if (full) 240 else if (actions) 152 else 106)
+                setViewVisibility(R.id.widget_balance_label, if (compact) View.GONE else View.VISIBLE)
             }
         }
     }

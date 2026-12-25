@@ -12,4 +12,6 @@
     <string name="widget_total">Saldo total</string>
     <string name="widget_left">Disponible hoy</string>
     <string name="widget_spent">Gastado hoy</string>
+    <string name="widget_budget">Presupuesto diario</string>
+    <string name="widget_private">••••</string>
 </resources>

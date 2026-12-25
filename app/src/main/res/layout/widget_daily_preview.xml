@@ -6,6 +6,18 @@
         android:orientation="vertical" android:paddingStart="14dp" android:paddingEnd="10dp" android:paddingBottom="10dp">
         <include layout="@layout/widget_header" />
         <include layout="@layout/widget_money" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+        <LinearLayout android:id="@+id/widget_budget_row" android:layout_width="match_parent"
+            android:layout_height="23dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                android:text="@string/widget_budget" android:textColor="#E1EAFF" android:gravity="center_vertical"
+                android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp" />
+            <TextView android:id="@+id/widget_status" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="match_parent" android:gravity="end|center_vertical" android:textStyle="bold"
+                android:maxLines="1" android:textColor="#FFFFFF" android:text="@string/widget_private"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp" />
+        </LinearLayout>
+        <ImageView android:id="@+id/widget_progress" android:layout_width="match_parent" android:layout_height="7dp"
+            android:scaleType="fitXY" android:src="@drawable/widget_glass" android:contentDescription="@string/widget_budget" />
         <include layout="@layout/widget_stats" />
         <include layout="@layout/widget_actions" />
     </LinearLayout>
