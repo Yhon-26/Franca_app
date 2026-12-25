@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_actions" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:orientation="horizontal">
+    <TextView android:id="@+id/widget_register" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="44dp" android:gravity="center" android:text="@string/widget_register" android:maxLines="1"
+        android:textStyle="bold" android:textColor="#1642DD" android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp" android:autoSizeStepGranularity="1sp"
+        android:background="@drawable/widget_action" android:paddingHorizontal="9dp"
+        android:drawableStart="@drawable/widget_plus" android:drawablePadding="2dp" />
+    <TextView android:layout_width="8dp" android:layout_height="1dp" />
+    <TextView android:id="@+id/widget_voice" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="44dp" android:gravity="center" android:text="@string/widget_voice" android:maxLines="1"
+        android:textStyle="bold" android:textColor="#FFFFFF" android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp" android:autoSizeStepGranularity="1sp"
+        android:background="@drawable/widget_glass" android:paddingHorizontal="9dp"
+        android:drawableStart="@drawable/widget_mic" android:drawablePadding="2dp" />
+</LinearLayout>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="widget_balance">Franca · Saldo</string>
+    <string name="widget_balance_desc">Consulta el saldo total de tus cuentas.</string>
+    <string name="widget_quick">Franca · Accesos rápidos</string>
+    <string name="widget_quick_desc">Saldo, registro de movimientos y Franca Voz.</string>
+    <string name="widget_daily">Franca · Mi día</string>
+    <string name="widget_daily_desc">Saldo, disponible para hoy, gastos y accesos rápidos.</string>
+    <string name="widget_mask">S/ ••••</string>
+    <string name="widget_show">Mostrar importes</string>
+    <string name="widget_register">Registrar</string>
+    <string name="widget_voice">Franca Voz</string>
+    <string name="widget_total">Saldo total</string>
+    <string name="widget_left">Disponible hoy</string>
+    <string name="widget_spent">Gastado hoy</string>
+</resources>

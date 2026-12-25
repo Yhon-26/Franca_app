@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="horizontal" android:gravity="center_vertical"
+    android:layout_width="match_parent" android:layout_height="42dp">
+    <ImageView android:layout_width="0dp" android:layout_weight="1" android:layout_height="21dp"
+        android:scaleType="fitStart" android:src="@drawable/franca_wordmark" android:contentDescription="Franca" />
+    <ImageButton android:id="@+id/widget_eye" android:layout_width="44dp" android:layout_height="42dp"
+        android:src="@drawable/widget_hidden" android:background="@android:color/transparent"
+        android:contentDescription="@string/widget_show" />
+</LinearLayout>

@@ -584,6 +584,21 @@ class FinanceUiTest {
         assertTrue(historyEntries().isEmpty())
     }
 
+    @Test fun widgetOpensRegisterAndPreservesDraft() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val view = compose.runOnIdle {
+            com.grafito.finanzas.widgets.FrancaWidget.render(context,
+                com.grafito.finanzas.widgets.QuickWidget::class.java, 5, null, false)
+                .apply(context, android.widget.FrameLayout(context))
+        }
+        compose.runOnIdle { view.findViewById<android.view.View>(R.id.widget_register).performClick() }
+        compose.waitUntil(12000) { compose.onNodeWithText("Guardar gasto").isDisplayed() }
+        compose.onNodeWithContentDescription("5").performClick()
+        compose.runOnIdle { view.findViewById<android.view.View>(R.id.widget_register).performClick() }
+        compose.onNodeWithContentDescription("Monto").assertTextContains("5")
+        assertTrue(historyEntries().isEmpty())
+    }
+
     @Test fun customPadEditsDecimalsAndSavesOnce() {
         openRegisterWhenReady()
         fun key(label: String) = compose.onNodeWithContentDescription(label)
@@ -1439,7 +1454,14 @@ class FinanceUiTest {
             "income" -> EntryType.INCOME
             else -> EntryType.TRANSFER
         }
-        if (InstrumentationRegistry.getArguments().getString("quickMenu") == "true") {
+        if (InstrumentationRegistry.getArguments().getString("fromWidget") == "true") {
+            compose.runOnIdle {
+                com.grafito.finanzas.widgets.FrancaWidget.render(app,
+                    com.grafito.finanzas.widgets.DailyWidget::class.java, 6, null, false)
+                    .apply(app, android.widget.FrameLayout(app))
+                    .findViewById<android.view.View>(R.id.widget_voice).performClick()
+            }
+        } else if (InstrumentationRegistry.getArguments().getString("quickMenu") == "true") {
             openActions()
             compose.onNodeWithText("Franca Voz").performClick()
         } else openRegisterWhenReady()

@@ -86,11 +86,19 @@ class MainActivity : ComponentActivity() {
         summaryDay = intent.getLongExtra(DailySummaryWorker.DAY, today).takeIf { it in today - (if (weeklyRequested != null) 8 else 2)..today }
     }
 
+    private var widgetRequest by mutableStateOf<String?>(null)
+    private fun readWidget(intent: Intent) {
+        if (intent.component?.className == com.grafito.finanzas.widgets.FrancaWidget.LAUNCH) {
+            widgetRequest = intent.action
+        }
+    }
+
     private var calendarIntent by mutableStateOf<Intent?>(null)
     private var openBudget by mutableStateOf(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        readWidget(intent)
         if (intent.action == CalendarWorker.OPEN) calendarIntent = intent
         readSummaryIntent(intent)
         if (intent.action == BudgetMonitor.OPEN) openBudget = true
@@ -104,6 +112,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
+            readWidget(intent)
             if (intent.action == CalendarWorker.OPEN) calendarIntent = intent
             openBudget = intent.action == BudgetMonitor.OPEN
             readSummaryIntent(intent)
@@ -133,7 +142,7 @@ class MainActivity : ComponentActivity() {
                                 Modifier.clearAndSetSemantics { hideFromAccessibility() }
                             } else Modifier
                             Box(Modifier.fillMaxSize().then(screenSemantics)) {
-                                MainApp(vm, yape, showIntro, openBudget, summaryDay, weeklyRequested, calendarIntent, { calendarIntent = null }) {
+                                MainApp(vm, yape, showIntro, openBudget, summaryDay, weeklyRequested, calendarIntent, { calendarIntent = null }, widgetRequest, { widgetRequest = null }) {
                                     openBudget = false
                                     summaryDay = null
                                 }
@@ -152,7 +161,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisible: Boolean,
-                    budgetRequested: Boolean, requestedDay: Long?, weeklyRequested: Int?, calendarRequest: Intent?, clearRequest: () -> Unit, consumed: () -> Unit) {
+                    budgetRequested: Boolean, requestedDay: Long?, weeklyRequested: Int?, calendarRequest: Intent?, clearRequest: () -> Unit, widgetRequest: String?, handledWidget: () -> Unit, consumed: () -> Unit) {
     val budget by vm.budgets.state.collectAsStateWithLifecycle()
     androidx.lifecycle.compose.LifecycleResumeEffect(vm) {
         vm.budgets.refreshDate()
@@ -278,7 +287,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     LaunchedEffect(data.isLoaded, data.accounts.size, openQuickOnLaunch, introVisible) {
         if (!introVisible && data.isLoaded && data.accounts.isNotEmpty() && openQuickOnLaunch != null && !checkedLaunch) {
             checkedLaunch = true
-            if (openQuickOnLaunch == true && calendarRequest == null && !calendarOpen && !budgetRequested && requestedDay == null) showQuick = true
+            if (widgetRequest == null && openQuickOnLaunch == true && calendarRequest == null && !calendarOpen && !budgetRequested && requestedDay == null) showQuick = true
         }
     }
 
@@ -302,6 +311,23 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         createShortcut = asShortcut
         showQuick = true
     }
+    LaunchedEffect(widgetRequest, data.isLoaded, data.accounts.size, introVisible) {
+        val request = widgetRequest ?: return@LaunchedEffect
+        if (introVisible || !data.isLoaded || data.accounts.isEmpty()) return@LaunchedEffect
+        checkedLaunch = true
+        // Preserve any unfinished entry when the launcher returns to an open form.
+        if (!showQuick && editingId == null) {
+            when (request) {
+                "register", "voice" -> {
+                    quickAction = if (request == "voice") QuickAction.VOICE else null
+                    openCreate()
+                }
+                "home" -> currentTab = Tab.HOME
+            }
+        }
+        handledWidget()
+    }
+
     fun openEdit(item: TransactionEntity) {
         playSound(FrancaCue.TAP)
         if (item.type == EntryType.TRANSFER) transferId = item.id

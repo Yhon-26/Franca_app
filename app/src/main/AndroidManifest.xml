@@ -31,6 +31,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity-alias android:name=".widgets.Launch" android:targetActivity=".MainActivity" android:exported="false" />
+        <receiver android:name=".widgets.BalanceWidget" android:exported="false" android:label="@string/widget_balance">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_balance" />
+        </receiver>
+        <receiver android:name=".widgets.QuickWidget" android:exported="false" android:label="@string/widget_quick">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick" />
+        </receiver>
+        <receiver android:name=".widgets.DailyWidget" android:exported="false" android:label="@string/widget_daily">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_daily" />
+        </receiver>
         <activity
             android:name=".receipts.BcpMailReviewActivity"
             android:theme="@style/Theme.Franca.PaymentReview"

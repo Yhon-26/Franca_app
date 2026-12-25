@@ -37,6 +37,21 @@ class UserPreferences(private val context: Context) {
     private val dailyEnabled = booleanPreferencesKey("daily_summary_enabled")
     private val dailyMinute = androidx.datastore.preferences.core.intPreferencesKey("daily_summary_minute")
     private val lastSummary = longPreferencesKey("last_daily_summary")
+    private val visibleWidgets = androidx.datastore.preferences.core.stringSetPreferencesKey("visible_widgets")
+    internal suspend fun widgetPrivacy(): Pair<Boolean, Set<String>> {
+        val prefs = context.financePreferences.data.first()
+        return (prefs[appLockKey] ?: false) to prefs[visibleWidgets].orEmpty()
+    }
+
+    internal suspend fun widgetVisibility(id: Int, toggle: Boolean) {
+        context.financePreferences.edit { prefs ->
+            val visible = prefs[visibleWidgets].orEmpty()
+            val key = id.toString()
+            prefs[visibleWidgets] = if (toggle && prefs[appLockKey] != true && key !in visible)
+                visible + key else visible - key
+        }
+    }
+
     private val appLockKey = booleanPreferencesKey("app_lock_enabled")
     private val openQuickKey = booleanPreferencesKey("open_quick_on_launch")
     private val interfaceSoundsKey = booleanPreferencesKey("interface_sounds")
@@ -82,7 +97,11 @@ class UserPreferences(private val context: Context) {
 
     val appLockEnabled: Flow<Boolean> = context.financePreferences.data.map { it[appLockKey] ?: false }
     suspend fun setAppLock(enabled: Boolean) {
-        context.financePreferences.edit { it[appLockKey] = enabled }
+        context.financePreferences.edit {
+            it[appLockKey] = enabled
+            if (enabled) it.remove(visibleWidgets)
+        }
+        com.grafito.finanzas.widgets.FrancaWidget.refresh(context.applicationContext)
         if (enabled) context.getSystemService(android.app.NotificationManager::class.java)
             .apply {
                 cancel(com.grafito.finanzas.notifications.DailySummaryWorker.ID)
