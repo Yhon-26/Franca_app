@@ -180,6 +180,12 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         if (calendarRequest != null && data.isLoaded) calendarOpen = true
     }
     var calendarDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var reconcileId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var proposal by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<TransactionEntity?, Any>(
+        save = { if (it == null) emptyList() else listOf(it.type, it.amountCents, it.accountId, it.note, it.occurredAt) },
+        restore = { TransactionEntity(type = it[0] as String, amountCents = it[1] as Long, accountId = it[2] as Long,
+            note = it[3] as String, occurredAt = it[4] as Long) }
+    )) { mutableStateOf<TransactionEntity?>(null) }
     var showDebts by rememberSaveable { mutableStateOf(false) }
     var goalPage by rememberSaveable { mutableStateOf<String?>(null) }
     var customizeHome by rememberSaveable { mutableStateOf(false) }
@@ -292,6 +298,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     }
 
     fun closeRegister() {
+        proposal = null
         calendarDay = null
         quickAction = null
         showQuick = false
@@ -498,6 +505,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                     actions = historyActions, navigationCache = historyCache, onSelect = { openEdit(it) })
                             }
                             Tab.ACCOUNTS -> AccountsScreen(
+                                onReconcile = { reconcileId = it },
                                 onDebts = { showDebts = true },
                                 data = data,
                                 modifier = page,
@@ -580,6 +588,14 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         calendarOpen = false
         openEdit(it)
     }, close = { calendarOpen = false; clearRequest() })
+    data.accounts.find { it.id == reconcileId }?.let { account ->
+        ReconcileDialog(account, data, onEdit = ::openEdit, onDraft = { item ->
+            openCreate(accountId = item.accountId)
+            proposal = item
+            calendarDay = java.time.Instant.ofEpochMilli(item.occurredAt)
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        }, close = { reconcileId = null })
+    }
     if (showDebts) DebtDialog(data.debts, vm::changeDebt) { showDebts = false }
     goalPage?.let { initial ->
         com.grafito.finanzas.ui.screens.GoalsDialog(data, budget, initial, vm::changeGoal) { goalPage = null }
@@ -637,6 +653,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
             data = data,
             editing = editing,
             repeated = repeated,
+            proposal = proposal,
             sourceShortcut = sourceShortcut,
             initialDay = calendarDay,
             initialAccountId = registerAccountId,

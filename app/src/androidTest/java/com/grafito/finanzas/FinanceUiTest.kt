@@ -2007,6 +2007,77 @@ class FinanceUiTest {
         }
     }
 
+    private fun openReconciliation() {
+        compose.onNodeWithContentDescription("Cuentas").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Conciliar").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Conciliar").performScrollTo().performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("Saldo real").isDisplayed() }
+    }
+
+    @Test fun reconcileExpenseWithConfirmation() {
+        openReconciliation()
+        compose.onNodeWithText("Saldo real").performClick()
+        for (digit in listOf("8", "5")) compose.onNodeWithContentDescription(digit).performClick()
+        compose.onNodeWithText("Aplicar importe").performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("En Franca sobran S/ 15.00").isDisplayed() }
+        capturePreview(ApplicationProvider.getApplicationContext(), "conciliar.png")
+        compose.onNodeWithText("Revisar gasto por diferencia").performScrollTo().performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("Guardar gasto").isDisplayed() }
+        assertTrue(historyEntries().isEmpty())
+        compose.onNodeWithText("Guardar gasto").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("Los saldos coinciden").isDisplayed() }
+        val saved = historyEntries().single()
+        assertEquals(1500L, saved.amountCents)
+        assertEquals(2L, saved.accountId)
+        assertEquals(EntryType.EXPENSE, saved.type)
+    }
+
+    @Test fun reconcileZeroAndCancel() {
+        openReconciliation()
+        compose.onNodeWithText("Saldo real").performClick()
+        compose.onNodeWithContentDescription("0").performClick()
+        compose.onNodeWithText("Aplicar importe").performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("En Franca sobran S/ 100.00").isDisplayed() }
+        compose.onNodeWithContentDescription("Cerrar conciliación").performClick()
+        assertTrue(historyEntries().isEmpty())
+    }
+
+    @Test fun reconcileDuplicatesStayUntouched() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val row = TransactionEntity(1, EntryType.EXPENSE, 1250, 2, categoryId = 1, note = "Taxi doble")
+        runBlocking { repository.restore(repository.snapshot().copy(transactions = listOf(row, row.copy(id = 2)))) }
+        openReconciliation()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Posible duplicado").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Posible duplicado").performScrollTo()
+        capturePreview(app, "conciliar-doble.png")
+        compose.onNodeWithContentDescription("Cerrar conciliación").performClick()
+        assertEquals(2, historyEntries().size)
+    }
+
+    @Test fun reconcileImportedFileOnDevice() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("filePicker") == "true")
+        openReconciliation()
+        compose.onNodeWithText("Importar estado de cuenta").performClick()
+        // DocumentsUI temporarily owns the window, so Compose has no active roots.
+        compose.waitUntil(150000) {
+            runCatching { compose.onAllNodesWithText("Posible movimiento faltante").fetchSemanticsNodes().isNotEmpty() }
+                .getOrDefault(false)
+        }
+        compose.waitForIdle()
+        Thread.sleep(500) // Let the system picker finish its closing animation.
+        capturePreview(ApplicationProvider.getApplicationContext(), "conciliar-csv.png")
+        compose.onNodeWithText("Revisar como nuevo").performScrollTo().performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("Guardar gasto").isDisplayed() }
+        assertTrue(historyEntries().isEmpty())
+        compose.onNodeWithText("Guardar gasto").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("1 de 1 filas coinciden.", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        val saved = historyEntries().single()
+        assertEquals(1250L, saved.amountCents)
+        assertEquals(2L, saved.accountId)
+        assertEquals("Taxi simulado", saved.note)
+        assertEquals(java.time.LocalDate.of(2026, 4, 15), java.time.Instant.ofEpochMilli(saved.occurredAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+    }
+
     private fun openWallet() {
         val now = System.currentTimeMillis()
         runBlocking {
@@ -2074,6 +2145,10 @@ class FinanceUiTest {
         openWallet()
         walletRow("Plin").performScrollTo().performClick()
         walletRow("Plin").assertIsSelected()
+        capturePreview(ApplicationProvider.getApplicationContext(), "conciliar-billetera.png")
+        compose.onNodeWithText("Conciliar").performClick()
+        compose.onNodeWithText("Plin · S/ 280.00").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cerrar conciliación").performClick()
         compose.onNodeWithText("Registrar").performClick()
         compose.onNodeWithText("Desde Plin").assertIsDisplayed()
         compose.onNodeWithContentDescription("Cerrar registro").performClick()

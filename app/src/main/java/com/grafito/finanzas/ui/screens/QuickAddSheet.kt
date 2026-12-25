@@ -89,6 +89,7 @@ fun QuickAddSheet(
     initialDay: Long? = null,
     sourceShortcut: FavoriteEntity? = null,
     repeated: TransactionEntity? = null,
+    proposal: TransactionEntity? = null,
     initialAccountId: Long? = null,
     initialIncome: Boolean = false,
     startVoice: Boolean = false,
@@ -99,7 +100,7 @@ fun QuickAddSheet(
     onDelete: (TransactionEntity) -> Unit
 ) {
     // Repeating starts a new manual entry. Never copy receipt, recipient, date or operation IDs.
-    val initialEntry = editing ?: repeated
+    val initialEntry = editing ?: proposal ?: repeated
     var type by rememberSaveable(initialEntry?.id, favoriteOnly) {
         mutableStateOf(if (initialIncome || initialEntry?.type == EntryType.INCOME) EntryType.INCOME else EntryType.EXPENSE)
     }
@@ -143,6 +144,7 @@ fun QuickAddSheet(
     val canAddFavorite = !favoriteOnly && editing == null && sourceShortcut == null && type == EntryType.EXPENSE
     val title = when {
         editing != null -> "Editar movimiento"
+        proposal != null -> "Revisar movimiento"
         repeated != null -> "Repetir movimiento"
         favoriteOnly -> "Nuevo atajo"
         sourceShortcut != null -> sourceShortcut.title

@@ -41,11 +41,11 @@ internal fun PlanChip(selected: Boolean, onClick: () -> Unit, label: @Composable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlanAmount(label: String, value: String, optional: Boolean = false, update: (String) -> Unit) {
+internal fun PlanAmount(label: String, value: String, optional: Boolean = false, allowZero: Boolean = false, update: (String) -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    RegisterRow(label, Icons.Outlined.Payments, true, value = Money.parse(value)?.let(Money::format) ?: "S/ 0.00") {
+    RegisterRow(label, Icons.Outlined.Payments, true, value = if (allowZero && value.isBlank()) "Ingresar" else Money.parse(value)?.let(Money::format) ?: "S/ 0.00") {
         focus.clearFocus()
         keyboard?.hide()
         editing = true
@@ -65,7 +65,8 @@ internal fun PlanAmount(label: String, value: String, optional: Boolean = false,
                 AmountPad(pad, draft, true) { draft = draft.editAmount(it) }
                 Button({ update(draft.text); editing = false },
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp),
-                    enabled = Money.parse(draft.text) != null || optional && draft.text.isBlank()) { Text("Aplicar importe") }
+                    enabled = Money.parse(draft.text) != null || optional && draft.text.isBlank() ||
+                        allowZero && draft.text.matches(Regex("0([.,]0{1,2})?"))) { Text("Aplicar importe") }
             }
         }
     }
