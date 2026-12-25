@@ -77,6 +77,7 @@ import java.util.Locale
 @Composable
 internal fun HomeScreen(
     layout: HomeLayout,
+    onCalendar: (CalendarEvent?) -> Unit,
     onGoals: (String?) -> Unit,
     data: FinanceState,
     pendingYape: PendingYapeState,
@@ -132,6 +133,7 @@ internal fun HomeScreen(
         ) {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 BalanceCard(data.accounts, data.balances, incomes, expenses, layout.compact, data.goals.sumOf { it.reserved }, onOpenAccounts)
+
                 if (budget != null && budget.today == today) BudgetWarning(budget, onBudget)
                 val notices = (pendingYape as? PendingYapeState.Available)?.notices.orEmpty()
                 if (notices.isNotEmpty() || pendingYape == PendingYapeState.Failed) {
@@ -183,6 +185,7 @@ internal fun HomeScreen(
                                 }
                             }
                         }
+                        HomeSection.CALENDAR -> Upcoming(data, today, onCalendar)
                         HomeSection.GOALS -> GoalHighlights(data, onGoals)
                         HomeSection.SETUP -> Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)

@@ -13,7 +13,8 @@ data class BackupSnapshot(
     val defaultAccountId: Long?,
     val createdAt: Long = System.currentTimeMillis(),
     val budgets: List<MonthlyBudgetEntity> = emptyList(),
-    val goals: List<Goal> = emptyList()
+    val goals: List<Goal> = emptyList(),
+    val events: List<CalendarEvent> = emptyList()
 ) {
     fun validate() {
         fun ids(values: List<Long>): Set<Long> {
@@ -32,6 +33,9 @@ data class BackupSnapshot(
         require(defaultAccountId == null || defaultAccountId in accountIds)
         accounts.forEach { require(it.name.isNotBlank() && it.name.length <= 40 && it.openingBalanceCents in 0..Money.MAX_CENTS && it.createdAt >= 0) }
         categories.forEach { require(it.name.isNotBlank() && it.name.length <= 80 && it.emoji.length <= 32 && it.type in listOf(EntryType.EXPENSE, EntryType.INCOME)) }
+        validateCalendar(events, accountIds, categories)
+        val goalAccounts = goals.associate { it.id to it.accountId }
+        require(events.all { it.goalId == null || goalAccounts[it.goalId] == it.account })
         val categoriesById = categories.associateBy { it.id }
         val fingerprints = transactions.flatMap { listOfNotNull(it.receiptFingerprint, it.bcpOperationFingerprint) }
         require(fingerprints.toSet().size == fingerprints.size && fingerprints.all(receiptFingerprintFormat::matches))
@@ -65,6 +69,7 @@ data class BackupSnapshot(
                 "destination" to it.toAccountId, "category" to it.categoryId, "note" to it.note, "occurredAt" to it.occurredAt,
                 "recipientKey" to it.recipientKey, "receiptFingerprint" to it.receiptFingerprint, "bcpOperationFingerprint" to it.bcpOperationFingerprint) }),
             "favorites" to array(favorites.map { obj("id" to it.id, "title" to it.title, "amount" to it.amountCents, "category" to it.categoryId, "account" to it.accountId) }),
+            "events" to array(events.map { it.json() }),
             "goals" to array(goals.map { it.json() }),
             "budgets" to array(budgets.map { obj("month" to it.month, "amount" to it.amountCents) })
         ).toString().toByteArray(Charsets.UTF_8)
@@ -98,7 +103,8 @@ data class BackupSnapshot(
                 list("favorites") { FavoriteEntity(it.number("id"), it.string("title"), it.number("amount"), it.optionalNumber("category"), it.optionalNumber("account")) },
                 root.optionalNumber("defaultAccountId"), root.number("createdAt"),
                 if (root.has("budgets")) list("budgets") { MonthlyBudgetEntity(it.string("month"), it.number("amount")) } else emptyList(),
-                if (root.has("goals")) list("goals", Goal::read) else emptyList()
+                if (root.has("goals")) list("goals", Goal::read) else emptyList(),
+                if (root.has("events")) list("events", CalendarEvent::read) else emptyList()
             ).also { it.validate() }
         }
     }

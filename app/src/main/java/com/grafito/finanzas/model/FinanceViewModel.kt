@@ -26,7 +26,8 @@ data class FinanceState(
     val homeZone: ZoneId? = null,
     val homeIncome: Long = 0,
     val homeExpenses: Long = 0,
-    val goals: List<Goal> = emptyList()
+    val goals: List<Goal> = emptyList(),
+    val events: List<CalendarEvent> = emptyList()
 )
 
 val FinanceState.available get() = balances.values.sum() - goals.sumOf { it.reserved }
@@ -82,7 +83,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 balances = current.balances, homeMonth = current.month, homeZone = current.zone,
                 goals = goals, homeIncome = current.totals.income, homeExpenses = current.totals.expenses
             )
-        }.catch { loadError.value = true }
+        }.combine(dao.events()) { data, events -> data.copy(events = events) }
+            .catch { loadError.value = true }
     }.combine(initialized) { data, ready -> data.copy(isLoaded = ready) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FinanceState())
 
@@ -101,6 +103,11 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun updateOpenQuick(value: Boolean) { viewModelScope.launch { safely(Unit) { preferences.setOpenQuick(value) } } }
     fun updateDefaultAccount(id: Long) { viewModelScope.launch { safely(Unit) { repository.setDefaultAccount(id) } } }
     fun updateFavoriteAccount(favorite: FavoriteEntity, id: Long) { viewModelScope.launch { safely(Unit) { repository.setFavoriteAccount(favorite, id) } } }
+
+    suspend fun calendar(change: CalendarChange) = safely(false) {
+        repository.calendar(change)
+        true
+    }
 
     suspend fun changeGoal(before: Goal?, after: Goal?): String? =
         safely("No se pudo guardar la meta.") { repository.changeGoal(before, after) }

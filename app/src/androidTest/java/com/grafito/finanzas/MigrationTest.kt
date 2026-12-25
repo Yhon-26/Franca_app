@@ -31,6 +31,8 @@ class MigrationTest {
 
     @Test fun versionEightKeepsPendingPayments() = validateMigration(8)
 
+    @Test fun versionTwelveAddsCalendar() = validateMigration(12)
+    @Test fun versionElevenAddsSavingsAndCalendar() = validateMigration(11)
     @Test fun versionTenKeepsPendingPayments() = validateMigration(10)
     @Test fun versionNineKeepsMovementsWithoutRecipientHistory() = validateMigration(9)
 
@@ -76,7 +78,7 @@ class MigrationTest {
         fun openRoom() = Room.databaseBuilder(context, FinanceDatabase::class.java, name)
             .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
             .addMigrations(FinanceDatabase.MIGRATION_1_2, FinanceDatabase.MIGRATION_2_3, FinanceDatabase.MIGRATION_3_4,
-                FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7, FinanceDatabase.MIGRATION_7_8, FinanceDatabase.MIGRATION_8_9, FinanceDatabase.MIGRATION_9_10, FinanceDatabase.MIGRATION_10_11, FinanceDatabase.MIGRATION_11_12).build()
+                FinanceDatabase.MIGRATION_4_5, FinanceDatabase.MIGRATION_5_6, FinanceDatabase.MIGRATION_6_7, FinanceDatabase.MIGRATION_7_8, FinanceDatabase.MIGRATION_8_9, FinanceDatabase.MIGRATION_9_10, FinanceDatabase.MIGRATION_10_11, FinanceDatabase.MIGRATION_11_12, FinanceDatabase.MIGRATION_12_13).build()
         val migrated = openRoom()
         try {
             migrated.openHelper.writableDatabase.apply {

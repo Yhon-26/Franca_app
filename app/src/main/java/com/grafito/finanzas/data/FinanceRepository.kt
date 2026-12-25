@@ -165,7 +165,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
     suspend fun deleteAccount(account: AccountEntity): Boolean = mutex.withLock {
         database.withTransaction {
             if (dao.accountsCount() <= 1 || dao.countAccountTransactions(account.id) > 0) return@withTransaction false
-            if (dao.allGoals().any { it.accountId == account.id }) return@withTransaction false
+            if (dao.allGoals().any { it.accountId == account.id } || dao.allEvents().any { it.account == account.id }) return@withTransaction false
             dao.deleteAccount(account)
             true
         }
@@ -185,6 +185,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
             val current = goals.find { it.id == (before ?: after)?.id }
             if (current != before) return@withTransaction "La meta cambió. Vuelve a abrirla."
             if (after == null) {
+                dao.allEvents().filter { it.goalId == before?.id && it.goalId != null }.forEach { dao.deleteEvent(it) }
                 dao.deleteGoal(requireNotNull(before))
                 return@withTransaction null
             }
@@ -200,14 +201,23 @@ class FinanceRepository(private val database: FinanceDatabase) {
                 val other = goals.filter { it.accountId == after.accountId && it.id != after.id }.sumOf { it.reserved }
                 if (after.reserved > balance - other) return@withTransaction "Saldo disponible insuficiente en esta cuenta."
             }
+            if (before != null && (before.accountId != after.accountId || after.archived)) {
+                dao.allEvents().filter { it.goalId == after.id }.forEach {
+                    dao.saveEvent(it.copy(account = after.accountId, cancelled = it.cancelled || after.archived))
+                }
+            }
             dao.saveGoal(after)
             null
         }
     }
 
+    suspend fun calendar(change: CalendarChange) = mutex.withLock {
+        database.withTransaction { dao.applyCalendar(change) }
+    }
+
     suspend fun snapshot(): BackupSnapshot = mutex.withLock {
         database.withTransaction { BackupSnapshot(dao.allAccounts(), dao.allCategories(), dao.allTransactions(),
-            dao.allFavorites(), dao.currentSettings()?.defaultAccountId, budgets = dao.allBudgets(), goals = dao.allGoals()) }
+            dao.allFavorites(), dao.currentSettings()?.defaultAccountId, budgets = dao.allBudgets(), goals = dao.allGoals(), events = dao.allEvents()) }
     }
 
     suspend fun restore(snapshot: BackupSnapshot) = mutex.withLock {
@@ -215,6 +225,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
         database.withTransaction {
             database.yapeSuggestions().dismissAll()
             database.bcpMailSuggestions().dismissAll()
+            dao.clearEvents()
             dao.clearGoals()
             dao.clearBudgets()
             dao.clearTransactions(); dao.clearFavorites(); dao.clearSettings(); dao.clearCategories(); dao.clearAccounts()
@@ -223,6 +234,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
             snapshot.transactions.forEach { dao.insertTransaction(it) }
             snapshot.favorites.forEach { dao.insertFavorite(it) }
             dao.setSettings(SettingsEntity(defaultAccountId = snapshot.defaultAccountId))
+            snapshot.events.forEach { dao.saveEvent(it) }
             snapshot.goals.forEach { dao.saveGoal(it) }
             snapshot.budgets.forEach { dao.setBudget(it) }
             dao.ensureCategoryCatalog()

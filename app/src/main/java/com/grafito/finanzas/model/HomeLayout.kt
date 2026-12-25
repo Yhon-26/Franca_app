@@ -1,6 +1,6 @@
 package com.grafito.finanzas.model
 
-internal enum class HomeSection { BUDGET, SHORTCUTS, RECENT, GOALS, SETUP }
+internal enum class HomeSection { BUDGET, SHORTCUTS, RECENT, GOALS, CALENDAR, SETUP }
 
 internal data class HomeLayout(
     val order: List<HomeSection> = HomeSection.entries,

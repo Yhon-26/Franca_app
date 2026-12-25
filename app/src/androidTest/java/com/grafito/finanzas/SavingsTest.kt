@@ -35,6 +35,11 @@ class SavingsTest {
         waitFor("Saldo total")
     }
 
+    @After fun resetSimulatedLayout() = runBlocking {
+        UserPreferences(app).setHomeLayout(HomeLayout())
+        UserPreferences(app).setDarkAppearance(false)
+    }
+
     private fun waitFor(label: String) {
         ui.waitUntil(15000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }

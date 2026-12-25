@@ -86,6 +86,7 @@ private val amountCharacters = Regex("[0-9.,]*")
 fun QuickAddSheet(
     data: FinanceState,
     editing: TransactionEntity?,
+    initialDay: Long? = null,
     sourceShortcut: FavoriteEntity? = null,
     repeated: TransactionEntity? = null,
     initialAccountId: Long? = null,
@@ -111,7 +112,7 @@ fun QuickAddSheet(
     }
     var categoryId by rememberSaveable(initialEntry?.id, sourceShortcut?.id) { mutableStateOf(initialEntry?.categoryId ?: sourceShortcut?.categoryId) }
     var note by rememberSaveable(initialEntry?.id, sourceShortcut?.id) { mutableStateOf((initialEntry?.note ?: sourceShortcut?.title).orEmpty()) }
-    var voiceDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var voiceDay by rememberSaveable { mutableStateOf(initialDay) }
     var destination by rememberSaveable { mutableStateOf<Long?>(null) }
     var transcript by rememberSaveable { mutableStateOf<String?>(null) }
     val transfer = type == EntryType.TRANSFER
@@ -251,6 +252,8 @@ fun QuickAddSheet(
                     transcript?.let { phrase ->
                         Text("«$phrase»", style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (voiceDay != null) {
                         val date = LocalDate.ofEpochDay(requireNotNull(voiceDay))
                         val today = LocalDate.now()
                         Row(verticalAlignment = Alignment.CenterVertically) {

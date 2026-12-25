@@ -8,7 +8,7 @@ import androidx.room.withTransaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [AccountEntity::class, CategoryEntity::class, TransactionEntity::class, FavoriteEntity::class, SettingsEntity::class, YapeSuggestion::class, BcpMailSuggestion::class, MonthlyBudgetEntity::class, Goal::class], version = 12, exportSchema = true)
+@Database(entities = [AccountEntity::class, CategoryEntity::class, TransactionEntity::class, FavoriteEntity::class, SettingsEntity::class, YapeSuggestion::class, BcpMailSuggestion::class, MonthlyBudgetEntity::class, Goal::class, CalendarEvent::class], version = 13, exportSchema = true)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun dao(): FinanceDao
     abstract fun yapeSuggestions(): YapeSuggestionDao
@@ -97,11 +97,21 @@ abstract class FinanceDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX index_savings_accountId ON savings(accountId)")
             }
         }
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE calendar_events (
+                    id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, day INTEGER NOT NULL, cents INTEGER NOT NULL,
+                    account INTEGER NOT NULL, income INTEGER NOT NULL, category INTEGER, minute INTEGER NOT NULL,
+                    notes TEXT NOT NULL, priority INTEGER NOT NULL, estimate INTEGER NOT NULL, lead INTEGER NOT NULL,
+                    interval INTEGER NOT NULL, monthly INTEGER NOT NULL, untilDay INTEGER, parent TEXT, slot INTEGER NOT NULL,
+                    cancelled INTEGER NOT NULL, links TEXT NOT NULL, rejected TEXT NOT NULL, lastDay INTEGER NOT NULL, goalId TEXT)""")
+            }
+        }
         @Volatile private var instance: FinanceDatabase? = null
         fun get(context: Context): FinanceDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, FinanceDatabase::class.java, "grafito_finances.db")
                 .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                 .build().also { it.budgets.start(context.applicationContext); instance = it }
         }
     }

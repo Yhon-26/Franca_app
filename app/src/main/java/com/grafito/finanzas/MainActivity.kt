@@ -1,6 +1,8 @@
 package com.grafito.finanzas
 
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.CalendarMonth
+import com.grafito.finanzas.notifications.CalendarWorker
 
 import com.grafito.finanzas.ui.components.FrancaSkeleton
 import com.grafito.finanzas.ui.components.SkeletonLayout
@@ -84,10 +86,12 @@ class MainActivity : ComponentActivity() {
         summaryDay = intent.getLongExtra(DailySummaryWorker.DAY, today).takeIf { it in today - (if (weeklyRequested != null) 8 else 2)..today }
     }
 
+    private var calendarIntent by mutableStateOf<Intent?>(null)
     private var openBudget by mutableStateOf(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == CalendarWorker.OPEN) calendarIntent = intent
         readSummaryIntent(intent)
         if (intent.action == BudgetMonitor.OPEN) openBudget = true
     }
@@ -100,6 +104,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
+            if (intent.action == CalendarWorker.OPEN) calendarIntent = intent
             openBudget = intent.action == BudgetMonitor.OPEN
             readSummaryIntent(intent)
         }
@@ -128,7 +133,7 @@ class MainActivity : ComponentActivity() {
                                 Modifier.clearAndSetSemantics { hideFromAccessibility() }
                             } else Modifier
                             Box(Modifier.fillMaxSize().then(screenSemantics)) {
-                                MainApp(vm, yape, showIntro, openBudget, summaryDay, weeklyRequested) {
+                                MainApp(vm, yape, showIntro, openBudget, summaryDay, weeklyRequested, calendarIntent, { calendarIntent = null }) {
                                     openBudget = false
                                     summaryDay = null
                                 }
@@ -147,7 +152,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisible: Boolean,
-                    budgetRequested: Boolean, requestedDay: Long?, weeklyRequested: Int?, consumed: () -> Unit) {
+                    budgetRequested: Boolean, requestedDay: Long?, weeklyRequested: Int?, calendarRequest: Intent?, clearRequest: () -> Unit, consumed: () -> Unit) {
     val budget by vm.budgets.state.collectAsStateWithLifecycle()
     androidx.lifecycle.compose.LifecycleResumeEffect(vm) {
         vm.budgets.refreshDate()
@@ -156,6 +161,16 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     val data by vm.state.collectAsStateWithLifecycle()
     val pendingYape by yape.pending.collectAsStateWithLifecycle()
     val homeLayout by vm.homeLayout.collectAsStateWithLifecycle()
+    var homeEvent by remember { mutableStateOf<Intent?>(null) }
+    var calendarOpen by rememberSaveable { mutableStateOf(false) }
+    val calendarContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(data.events, data.isLoaded) {
+        if (data.isLoaded) CalendarWorker.schedule(calendarContext, data.events.any { it.lead >= 0 })
+    }
+    LaunchedEffect(calendarRequest, data.isLoaded) {
+        if (calendarRequest != null && data.isLoaded) calendarOpen = true
+    }
+    var calendarDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var goalPage by rememberSaveable { mutableStateOf<String?>(null) }
     var customizeHome by rememberSaveable { mutableStateOf(false) }
     val openQuickOnLaunch by vm.openQuickOnLaunch.collectAsStateWithLifecycle()
@@ -262,11 +277,12 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     LaunchedEffect(data.isLoaded, data.accounts.size, openQuickOnLaunch, introVisible) {
         if (!introVisible && data.isLoaded && data.accounts.isNotEmpty() && openQuickOnLaunch != null && !checkedLaunch) {
             checkedLaunch = true
-            if (openQuickOnLaunch == true && !budgetRequested && requestedDay == null) showQuick = true
+            if (openQuickOnLaunch == true && calendarRequest == null && !calendarOpen && !budgetRequested && requestedDay == null) showQuick = true
         }
     }
 
     fun closeRegister() {
+        calendarDay = null
         quickAction = null
         showQuick = false
         repeatId = null
@@ -374,6 +390,9 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                 Icon(Icons.Outlined.Tune, "Personalizar Inicio", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
+                        if (currentTab == Tab.HISTORY && data.isLoaded) {
+                            IconButton({ calendarOpen = true }) { Icon(Icons.Outlined.CalendarMonth, "Calendario financiero") }
+                        }
                         FilledTonalIconButton(onClick = { openSettings() }) {
                             Icon(Icons.Outlined.Settings, stringResource(R.string.nav_settings))
                         }
@@ -413,6 +432,10 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                         else -> when (tab) {
                             Tab.HOME -> {
                                 HomeScreen(
+                                    onCalendar = { event ->
+                                        homeEvent = event?.let { Intent().putExtra("date", it.day).putExtra("target", it.id) }
+                                        calendarOpen = true
+                                    },
                                     onGoals = { goalPage = it.orEmpty() },
                                     layout = requireNotNull(homeLayout),
                                     data = data,
@@ -462,7 +485,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                 onTransfer = saveTransfer,
                                 onDeleteAccount = { account ->
                                     scope.launch {
-                                        if (!vm.deleteAccount(account)) notice = MovementNotice("Conserva al menos una cuenta. Solo puedes borrar cuentas sin movimientos ni metas.", error = true)
+                                        if (!vm.deleteAccount(account)) notice = MovementNotice("Conserva al menos una cuenta. Solo puedes borrar cuentas sin movimientos, metas ni eventos.", error = true)
                                     }
                                 }
                             )
@@ -520,6 +543,14 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         TransferSheet(data.accounts, origin.id, saveTransfer, onDismiss = { quickTransfer = false })
     }
 
+    if (calendarOpen) com.grafito.finanzas.ui.screens.FinancialCalendar(data, vm::calendar, calendarRequest ?: homeEvent, { homeEvent = null; clearRequest() }, onAdd = {
+        calendarOpen = false
+        calendarDay = it
+        openCreate()
+    }, onSelect = {
+        calendarOpen = false
+        openEdit(it)
+    }, close = { calendarOpen = false; clearRequest() })
     goalPage?.let { initial ->
         com.grafito.finanzas.ui.screens.GoalsDialog(data, budget, initial, vm::changeGoal) { goalPage = null }
     }
@@ -577,6 +608,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
             editing = editing,
             repeated = repeated,
             sourceShortcut = sourceShortcut,
+            initialDay = calendarDay,
             initialAccountId = registerAccountId,
             initialIncome = quickAction == QuickAction.INCOME,
             startVoice = quickAction == QuickAction.VOICE,

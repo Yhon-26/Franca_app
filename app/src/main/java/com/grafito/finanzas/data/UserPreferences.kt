@@ -16,6 +16,12 @@ import kotlinx.coroutines.flow.map
 internal val Context.financePreferences by preferencesDataStore(name = "grafito_preferences")
 
 class UserPreferences(private val context: Context) {
+    private val insightsKey = booleanPreferencesKey("calendar_insights")
+    internal val insightsEnabled = context.financePreferences.data.map { it[insightsKey] ?: true }
+    internal suspend fun setInsights(enabled: Boolean) {
+        context.financePreferences.edit { it[insightsKey] = enabled }
+    }
+
     private val homeLayoutKey = stringPreferencesKey("home_layout")
     internal val homeLayout = context.financePreferences.data
         .map { HomeLayout.decode(it[homeLayoutKey]) }.distinctUntilChanged()
