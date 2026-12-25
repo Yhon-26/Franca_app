@@ -47,13 +47,15 @@ internal fun Upcoming(data: FinanceState, today: LocalDate, open: (CalendarEvent
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Próximos pagos", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton({ open(null) }) { Text("Calendario financiero") }
+            FilledTonalButton({ open(null) }) { Text("Calendario financiero") }
         }
         if (bills.isNotEmpty() || next != null) {
-            Card(Modifier.fillMaxWidth()) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 (bills.take(3) + listOfNotNull(next)).forEach { due ->
                     val e = due.event
                     Row(Modifier.fillMaxWidth().clickable { open(e) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PlanIcon(if (e.income) Icons.Outlined.SouthWest else Icons.Outlined.NorthEast)
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(e.title, fontWeight = FontWeight.Bold)
                             val timing = when (val days = e.day - start) {
@@ -86,7 +88,7 @@ internal fun ForecastPanel(data: FinanceState, month: YearMonth, today: LocalDat
         Text("Disponible al ${month.atEndOfMonth().label("dd/MM")}", style = MaterialTheme.typography.titleMedium)
         Text(Money.format(values.last()), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = color)
         Text("Desde hoy · incluye importes estimados", style = MaterialTheme.typography.bodySmall)
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp)) {
                 Text("${LocalDate.ofEpochDay(result.days.keys.elementAt(index)).label("d MMM")} · ${Money.format(values[index])}")
                 Canvas(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(112.dp)) {
@@ -168,6 +170,7 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
         epoch = (if (mode == 1) day.plusWeeks(step) else day.plusMonths(step)).toEpochDay()
     }
     Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        PlanBars()
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -185,9 +188,9 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
                     TextButton({ epoch = today.toEpochDay(); insights = false }) { Text("Hoy") }
                     IconButton(close) { Icon(Icons.Outlined.Close, "Cerrar calendario") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Mes", "Semana", "Agenda", "Saldo").forEachIndexed { i, label ->
-                        FilterChip(mode == i && !insights, { mode = i; insights = false }, { Text(label) })
+                        PlanChip(mode == i && !insights, { mode = i; insights = false }, { Text(label) })
                     }
                 }
                 LazyColumn(Modifier.weight(1f).pointerInput(day, mode) {
@@ -204,16 +207,7 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
                             }
                             IconButton({ move(1) }) { Icon(Icons.Outlined.ChevronRight, "Siguiente") }
                         }
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                            Row(Modifier.padding(14.dp)) {
-                                listOf("Ingresos" to totals.income, "Gastos" to totals.expenses).forEach { (title, amount) ->
-                                    Column(Modifier.weight(1f)) {
-                                        Text(title, style = MaterialTheme.typography.labelMedium)
-                                        Text(Money.format(amount), fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
+                        PlanSummary("Ingresos · ${Money.format(totals.income)}", "Gastos · ${Money.format(totals.expenses)}")
                     }
                     if (insights) {
                         item {
@@ -302,16 +296,13 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
                         item { Text(date.label("EEEE d 'de' MMMM"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
                         items(planned[date].orEmpty()) { due ->
                             val event = due.event
-                            Card({
+                            RegisterRow(event.title, if (event.income) Icons.Outlined.SouthWest else Icons.Outlined.NorthEast,
+                                true, value = Money.format(event.cents),
+                                description = "${event.timeText()} · ${due.status(today.toEpochDay())}") {
                                 editing = due
                                 draft = event
-                            }, Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Text(event.title, fontWeight = FontWeight.Bold)
-                                    Text("${event.timeText()} · ${due.status(today.toEpochDay())} · ${Money.format(event.cents)}")
-                                    if (due.paid > 0) Text("Restante · ${Money.format(due.left)}")
-                                }
                             }
+                            if (due.paid > 0) Text("Restante · ${Money.format(due.left)}")
                         }
                         items(entries[date].orEmpty(), key = { it.id }) { entry ->
                             MovementRow(entry, categories[entry.categoryId], accounts, date.label("dd/MM")) { onSelect(entry) }
@@ -320,7 +311,7 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
                         if (date !in entries && date !in savings && date !in planned) item { Text("Sin movimientos", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (day <= today) OutlinedButton({ onAdd(epoch) }, Modifier.weight(1f)) { Text("Registrar el ${day.label("dd/MM")}") }
                     Button({
                         editing = null

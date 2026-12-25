@@ -54,7 +54,7 @@ class SavingsTest {
     private fun open() {
         ui.onNodeWithContentDescription("Abrir metas de ahorro").performClick()
         waitFor("Reservado · " + Money.format(runBlocking { repo.snapshot().goals.sumOf { it.reserved } }))
-        tap(if (runBlocking { repo.snapshot().goals.isEmpty() }) "Nueva meta" else "✈️  Viaje")
+        tap(if (runBlocking { repo.snapshot().goals.isEmpty() }) "Nueva meta" else "Viaje")
     }
 
     private fun capture(name: String) {
@@ -79,10 +79,15 @@ class SavingsTest {
     @Test fun creation() {
         seed()
         open()
-        tap("✈️ Viaje")
+        tap("Viaje")
         capture("meta-formulario")
-        ui.onNodeWithText("Objetivo").performTextInput("2000")
-        ui.onNodeWithText("Ahorro inicial (opcional)").performClick().performTextInput("400")
+        tap("Objetivo")
+        for (digit in "2000") ui.onNodeWithContentDescription(digit.toString()).performClick()
+        capture("meta-pad")
+        tap("Aplicar importe")
+        tap("Ahorro inicial (opcional)")
+        ui.onNodeWithContentDescription("Monto").performTextReplacement("400")
+        tap("Aplicar importe")
         ui.onNodeWithText("Guardar meta").assertIsDisplayed()
         capture("meta-teclado")
         tap("Guardar meta")
@@ -94,7 +99,7 @@ class SavingsTest {
         tap("Editar")
         ui.onNodeWithText("Nombre").performTextReplacement("Cusco")
         tap("Guardar meta")
-        waitFor("✈️  Cusco")
+        waitFor("Cusco")
         tap("Eliminar")
         tap("Eliminar meta")
         ui.waitUntil(5000) { runBlocking { repo.snapshot().goals.isEmpty() } }
@@ -102,9 +107,9 @@ class SavingsTest {
 
     @Test fun highlights() {
         seed(trip, trip.copy(id = java.util.UUID.randomUUID().toString(), name = "Laptop", icon = "💻", color = 2, target = 400000))
-        waitFor("✈️  Viaje")
+        waitFor("Viaje")
         capture("meta-inicio")
-        tap("✈️  Viaje")
+        tap("Viaje")
         waitFor("Plan de ahorro")
         capture("meta-plan")
     }
@@ -170,7 +175,7 @@ class SavingsTest {
             tap("Aportar o retirar")
             tap("S/ 100")
             tap("Confirmar importe")
-            waitFor("🎉 ¡Llegaste al $percent %!")
+            waitFor("¡Llegaste al $percent %!")
             tap("Continuar")
         }
     }
@@ -191,7 +196,7 @@ class SavingsTest {
 
     @Test fun reopen() {
         Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("reopen") == "true")
-        waitFor("✈️  Viaje")
+        waitFor("Viaje")
         assertEquals(40000L, runBlocking { repo.snapshot().goals.single().saved })
     }
 
@@ -206,6 +211,6 @@ class SavingsTest {
             assertEquals(original.goals, repo.snapshot().goals)
         }
         ui.activityRule.scenario.recreate()
-        waitFor("✈️  Viaje")
+        waitFor("Viaje")
     }
 }

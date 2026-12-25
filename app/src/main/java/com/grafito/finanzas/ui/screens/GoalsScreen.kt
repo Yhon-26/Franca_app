@@ -4,9 +4,8 @@ import android.app.DatePickerDialog
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -15,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.ZoneId
 import androidx.compose.ui.window.Dialog
@@ -28,6 +26,16 @@ import java.time.format.DateTimeFormatter
 
 private val templates = listOf("🎯" to "Personalizada", "✈️" to "Viaje", "🛟" to "Emergencias",
     "💻" to "Tecnología", "🎓" to "Estudios", "🏠" to "Vivienda", "🚗" to "Vehículo")
+// Stored symbols remain compatible with existing savings and backups.
+private fun goalIcon(symbol: String) = when (symbol) {
+    "✈️" -> Icons.Outlined.Flight
+    "🛟" -> Icons.Outlined.HealthAndSafety
+    "💻" -> Icons.Outlined.Laptop
+    "🎓" -> Icons.Outlined.School
+    "🏠" -> Icons.Outlined.Home
+    "🚗" -> Icons.Outlined.DirectionsCar
+    else -> Icons.Outlined.Savings
+}
 private val colors = listOf(Color(0xFF246BFF), Color(0xFF009B79), Color(0xFF9759E5), Color(0xFFE98221))
 private val priorities = listOf("Baja", "Media", "Alta")
 private fun Long.dateLabel() = LocalDate.ofEpochDay(this).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
@@ -38,7 +46,7 @@ internal fun GoalHighlights(data: FinanceState, open: (String?) -> Unit) {
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Metas de ahorro", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton({ open(if (data.goals.isEmpty()) "new" else null) }) { Text(if (data.goals.isEmpty()) "Crear meta" else "Ver todas") }
+            FilledTonalButton({ open(if (data.goals.isEmpty()) "new" else null) }) { Text(if (data.goals.isEmpty()) "Crear meta" else "Ver todas") }
         }
         data.goals.filter { it.featured && !it.archived }.forEach { goal ->
             GoalCard(goal) { open(goal.id) }
@@ -60,10 +68,12 @@ private fun GoalCard(goal: Goal, open: () -> Unit) {
         else -> "Quedan $days días"
     }
     Card(onClick = open, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${goal.icon}  ${goal.name}", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                PlanIcon(goalIcon(goal.icon))
+                Spacer(Modifier.width(10.dp))
+                Text(goal.name, Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 Text("${goal.saved * 100 / goal.target} %", fontWeight = FontWeight.Bold)
             }
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(7.dp),
@@ -122,7 +132,8 @@ internal fun GoalsDialog(data: FinanceState, budget: SmartBudget?, initial: Stri
         }
     }
     Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
+        PlanBars()
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val title = when (page) {
@@ -142,8 +153,8 @@ internal fun GoalsDialog(data: FinanceState, budget: SmartBudget?, initial: Stri
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (page) {
                             Page.LIST -> {
-                                Text("Disponible · ${Money.format(data.available)}")
-                                Text("Reservado · ${Money.format(data.goals.sumOf { it.reserved })}")
+                                PlanSummary("Disponible · ${Money.format(data.available)}",
+                                    "Reservado · ${Money.format(data.goals.sumOf { it.reserved })}")
                                 Button({
                                     selected = ""
                                     page = Page.EDIT
@@ -170,15 +181,9 @@ internal fun GoalsDialog(data: FinanceState, budget: SmartBudget?, initial: Stri
         }
     }
     if (milestone > 0) AlertDialog(onDismissRequest = { milestone = 0 },
-        title = { Text(if (milestone == 100) "🏆 ¡Meta cumplida!" else "🎉 ¡Llegaste al $milestone %!") },
+        title = { Text(if (milestone == 100) "¡Meta cumplida!" else "¡Llegaste al $milestone %!") },
         text = { Text("${achieved?.name.orEmpty()} · ${Money.format(achieved?.saved ?: 0)} ahorrados") },
         confirmButton = { TextButton({ milestone = 0 }) { Text("Continuar") } })
-}
-
-@Composable
-private fun AmountField(label: String, value: String, update: (String) -> Unit) {
-    OutlinedTextField(value, update, Modifier.fillMaxWidth(), label = { Text(label) }, prefix = { Text("S/ ") },
-        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 }
 
 @Composable
@@ -198,19 +203,19 @@ private fun ColumnScope.GoalEditor(data: FinanceState, goal: Goal?, save: (Goal)
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             templates.forEach { (symbol, label) ->
-                FilterChip(icon == symbol, {
+                PlanChip(icon == symbol, {
                     if (name.isBlank() || templates.any { it.second == name }) name = if (symbol == "🎯") "" else label
                     icon = symbol
-                }, { Text("$symbol $label") })
+                }, { Text(label) }, leadingIcon = { Icon(goalIcon(symbol), null, Modifier.size(18.dp)) })
             }
         }
-        OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Nombre") })
-        AmountField("Objetivo", target) { target = it }
-        if (goal == null) AmountField("Ahorro inicial (opcional)", start) { start = it }
+        PlanText("Nombre", name, Icons.Outlined.Edit) { name = it.take(40) }
+        PlanAmount("Objetivo", target) { target = it }
+        if (goal == null) PlanAmount("Ahorro inicial (opcional)", start, optional = true) { start = it }
         Text("Cuenta de origen")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             data.accounts.forEach {
-                FilterChip(account == it.id, { account = it.id }, { Text(it.name) })
+                PlanChip(account == it.id, { account = it.id }, { Text(it.name) })
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -226,21 +231,21 @@ private fun ColumnScope.GoalEditor(data: FinanceState, goal: Goal?, save: (Goal)
         }
         Text("Prioridad")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            priorities.forEachIndexed { i, label -> FilterChip(priority == i, { priority = i }, { Text(label) }) }
+            priorities.forEachIndexed { i, label -> PlanChip(priority == i, { priority = i }, { Text(label) }) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Azul", "Verde", "Violeta", "Ámbar").forEachIndexed { i, label ->
-                FilterChip(color == i, { color = i }, { Text(label) },
-                    leadingIcon = { Text("●", color = colors[i]) })
+                PlanChip(color == i, { color = i }, { Text(label) },
+                    leadingIcon = { Box(Modifier.size(14.dp).background(colors[i], androidx.compose.foundation.shape.CircleShape)) })
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(featured, { featured = it })
-            Text("Destacar en Inicio")
+            Text("Destacar en Inicio", Modifier.weight(1f))
+            Switch(featured, { featured = it })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(reminder, { reminder = it })
-            Text("Recordar en el resumen diario si está activo")
+            Text("Recordar en el resumen diario si está activo", Modifier.weight(1f))
+            Switch(reminder, { reminder = it })
         }
     }
     val amount = Money.parse(target)
@@ -253,7 +258,7 @@ private fun ColumnScope.GoalEditor(data: FinanceState, goal: Goal?, save: (Goal)
             save(base.copy(name = name.trim(), accountId = id, target = amount, icon = icon,
                 color = color, priority = priority, deadline = deadline, featured = featured, reminder = reminder))
         }
-    }, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && id != null && amount != null && initial != null &&
+    }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = name.isNotBlank() && id != null && amount != null && initial != null &&
         amount >= (goal?.saved ?: initial)) { Text("Guardar meta") }
 }
 
@@ -300,12 +305,12 @@ private fun ContributionEditor(goal: Goal, index: Int, save: (Goal) -> Unit) {
     var amount by rememberSaveable { mutableStateOf(old?.cents?.let { kotlin.math.abs(it).inputAmount() }.orEmpty()) }
     var withdraw by rememberSaveable { mutableStateOf((old?.cents ?: 0) < 0) }
     var confirm by remember { mutableStateOf(false) }
-    Text("${goal.icon}  ${goal.name} · ${Money.format(goal.saved)}")
+    Text("${goal.name} · ${Money.format(goal.saved)}")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(!withdraw, { withdraw = false }, { Text("Aportar") })
-        FilterChip(withdraw, { withdraw = true }, { Text("Retirar") })
+        PlanChip(!withdraw, { withdraw = false }, { Text("Aportar") })
+        PlanChip(withdraw, { withdraw = true }, { Text("Retirar") })
     }
-    AmountField("Importe", amount) { amount = it }
+    PlanAmount("Importe", amount) { amount = it }
     Row(verticalAlignment = Alignment.CenterVertically) {
         listOf(10, 50, 100).forEach { TextButton({ amount = it.toString() }) { Text("S/ $it") } }
         ManualVoiceButton(true, false, {}) { phrase ->

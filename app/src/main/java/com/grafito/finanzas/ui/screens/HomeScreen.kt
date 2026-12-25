@@ -352,7 +352,7 @@ private fun BalanceTotal(label: String, amount: Long, icon: ImageVector, modifie
 }
 
 @Composable
-private fun Modifier.balanceBackground(): Modifier {
+internal fun Modifier.balanceBackground(): Modifier {
     val brand = MaterialTheme.francaBrand
     return drawWithCache {
         val w = size.width

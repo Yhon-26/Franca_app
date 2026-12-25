@@ -406,7 +406,7 @@ internal fun RegisterSheetHandle() {
 }
 
 @Composable
-private fun RegisterHeader(title: String, closeLabel: String, onClose: () -> Unit, enabled: Boolean = true, action: @Composable () -> Unit = {}) {
+internal fun RegisterHeader(title: String, closeLabel: String, onClose: () -> Unit, enabled: Boolean = true, action: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
         action()
@@ -597,7 +597,7 @@ internal fun RegisterCategoryField(category: CategoryEntity?, enabled: Boolean, 
 }
 
 @Composable
-private fun RegisterRow(
+internal fun RegisterRow(
     title: String, icon: ImageVector, enabled: Boolean,
     value: String? = null, description: String? = null, expanded: Boolean? = null, actionLabel: String? = null, framed: Boolean = true,
     onClick: () -> Unit

@@ -6,6 +6,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -69,12 +71,13 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
         }
     }
     Dialog({ if (!busy) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
+        PlanBars()
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (before == null) "Nuevo evento" else "Detalle del evento", Modifier.weight(1f),
                         style = MaterialTheme.typography.titleLarge)
-                    TextButton(close, enabled = !busy) { Text("Cerrar") }
+                    IconButton(close, enabled = !busy) { Icon(Icons.Outlined.Close, "Cerrar") }
                 }
                 if (error) Text("Revisa los datos o vuelve a abrir el evento.", color = MaterialTheme.colorScheme.error)
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -100,8 +103,7 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
                             }
                         }
                         Text("Pendiente · ${Money.format(before.left)}", style = MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(partial, { partial = it }, Modifier.fillMaxWidth(), singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), label = { Text("Importe a confirmar") })
+                        PlanAmount("Importe a confirmar", partial) { partial = it }
                         val payment = Money.parse(partial)
                         Button({ pending = CalendarChange(before, seed, payment = payment) }, Modifier.fillMaxWidth(),
                             enabled = payment != null && payment <= before.left && !busy) {
@@ -111,17 +113,17 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
                     }
                     Options {
                         listOf("Gasto", "Ingreso").forEachIndexed { i, label ->
-                            FilterChip(!saving && income == (i == 1), { income = i == 1; category = null; saving = false; goalId = null }, { Text(label) },
+                            PlanChip(!saving && income == (i == 1), { income = i == 1; category = null; saving = false; goalId = null }, { Text(label) },
                                 enabled = seed.links.isEmpty())
                         }
-                        FilterChip(saving, { saving = true; income = false; category = null },
+                        PlanChip(saving, { saving = true; income = false; category = null },
                             { Text("Meta") }, enabled = seed.links.isEmpty())
-                        FilterChip(estimate, { estimate = !estimate }, { Text("Estimado") })
+                        PlanChip(estimate, { estimate = !estimate }, { Text("Estimado") })
                     }
                     if (before == null) Options {
                         listOf("Sueldo", "Alquiler", "Agua", "Electricidad", "Internet", "Telefonía", "Netflix",
                             "Spotify", "Gimnasio", "Educación", "Seguros", "Préstamos", "Ahorro").forEach { template ->
-                            FilterChip(name == template, {
+                            PlanChip(name == template, {
                                 name = template
                                 saving = template == "Ahorro"
                                 goalId = null
@@ -131,9 +133,8 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
                             }, { Text(template) })
                         }
                     }
-                    OutlinedTextField(name, { name = it.take(64) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Concepto") })
-                    OutlinedTextField(amount, { amount = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), label = { Text("Importe previsto") }, prefix = { Text("S/ ") })
+                    PlanText("Concepto", name, Icons.Outlined.Edit) { name = it.take(64) }
+                    PlanAmount("Importe previsto", amount) { amount = it }
                     Options {
                         OutlinedButton({
                             DatePickerDialog(context, { _, y, m, d -> date = LocalDate.of(y, m + 1, d).toEpochDay() },
@@ -149,7 +150,7 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
                         Options {
                             listOf("Una vez", "Diaria", "Semanal", "Quincenal", "Mensual", "Bimestral",
                                 "Trimestral", "Semestral", "Anual", "Personalizada").forEachIndexed { i, label ->
-                                FilterChip(repeatMode == i, { repeatMode = i }, { Text(label) })
+                                PlanChip(repeatMode == i, { repeatMode = i }, { Text(label) })
                             }
                         }
                         if (repeatMode == 9) {
@@ -166,7 +167,7 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
                         Text("Aplicar cambios a")
                         Options {
                             listOf("Solo esta fecha", "Esta y siguientes", "Toda la serie").forEachIndexed { i, label ->
-                                FilterChip(series.ordinal == i, { series = SeriesScope.entries[i] }, { Text(label) })
+                                PlanChip(series.ordinal == i, { series = SeriesScope.entries[i] }, { Text(label) })
                             }
                         }
                     }
@@ -174,7 +175,7 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
                         Text("Selecciona una meta activa")
                         Options {
                             data.goals.filter { !it.paused && !it.archived && it.saved < it.target }.forEach { item ->
-                                FilterChip(goalId == item.id, {
+                                PlanChip(goalId == item.id, {
                                     goalId = item.id
                                     account = item.accountId
                                     name = "Ahorro · ${item.name}"
@@ -186,30 +187,30 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
                         Text("Cuenta")
                         Options {
                             data.accounts.forEach {
-                                FilterChip(account == it.id, { account = it.id }, { Text(it.name) }, enabled = seed.links.isEmpty())
+                                PlanChip(account == it.id, { account = it.id }, { Text(it.name) }, enabled = seed.links.isEmpty())
                             }
                         }
                         Text("Categoría")
                         Options {
-                            FilterChip(category == null, { category = null }, { Text("Sin categoría") })
+                            PlanChip(category == null, { category = null }, { Text("Sin categoría") })
                             data.categories.filter { it.type == (if (income) EntryType.INCOME else EntryType.EXPENSE) }.forEach {
-                                FilterChip(category == it.id, { category = it.id }, { Text(it.name) })
+                                PlanChip(category == it.id, { category = it.id }, { Text(it.name) })
                             }
                         }
                     }
                     Text("Prioridad")
                     Options {
                         listOf("Baja", "Media", "Alta").forEachIndexed { i, label ->
-                            FilterChip(priority == i, { priority = i }, { Text(label) })
+                            PlanChip(priority == i, { priority = i }, { Text(label) })
                         }
                     }
-                    OutlinedTextField(notes, { notes = it.take(160) }, Modifier.fillMaxWidth(), label = { Text("Notas") })
+                    PlanText("Notas", notes, Icons.Outlined.Description) { notes = it.take(160) }
                     OutlinedTextField(lead, { lead = it.filter(Char::isDigit).take(3) }, Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         label = { Text("Avisar días antes · 0 el mismo día") })
                     Options {
                         listOf(-1, 0, 1, 3, 7).forEach { days ->
-                            FilterChip((lead.toIntOrNull() ?: -1) == days,
+                            PlanChip((lead.toIntOrNull() ?: -1) == days,
                                 { lead = if (days < 0) "" else days.toString() },
                                 { Text(when (days) { -1 -> "Sin aviso"; 0 -> "El día"; 1 -> "1 día"; else -> "$days días" }) })
                         }
@@ -238,7 +239,7 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
                         goalId = goalId, interval = interval, monthly = repeatMode in 4..8, lastDay = lastDay && repeatMode in 4..8,
                         category = category, account = account, priority = priority, estimate = estimate,
                         notes = notes, lead = lead.toIntOrNull() ?: -1), series))
-                }, Modifier.fillMaxWidth(), enabled = !busy && name.isNotBlank() && value != null &&
+                }, Modifier.fillMaxWidth().padding(vertical = 10.dp).heightIn(min = 52.dp), enabled = !busy && name.isNotBlank() && value != null &&
                     (!saving || goal != null) && (repeatMode != 9 || interval in 1..365) && value >= (before?.paid ?: 0) && (lead.toIntOrNull() ?: -1) <= 365) { Text("Guardar evento") }
             }
         }

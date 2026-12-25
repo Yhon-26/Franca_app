@@ -149,7 +149,7 @@ internal fun FrancaWindowTheme(window: Window, transparent: Boolean = false, con
 
 @Composable
 @Suppress("DEPRECATION")
-private fun FrancaSystemBars(window: Window, dark: Boolean) {
+internal fun FrancaSystemBars(window: Window, dark: Boolean) {
     val background = MaterialTheme.colorScheme.background.toArgb()
     SideEffect {
         window.setBackgroundDrawable(ColorDrawable(background))
