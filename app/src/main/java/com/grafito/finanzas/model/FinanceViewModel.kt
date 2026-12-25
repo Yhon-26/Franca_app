@@ -27,7 +27,8 @@ data class FinanceState(
     val homeIncome: Long = 0,
     val homeExpenses: Long = 0,
     val goals: List<Goal> = emptyList(),
-    val events: List<CalendarEvent> = emptyList()
+    val events: List<CalendarEvent> = emptyList(),
+    val debts: List<Debt> = emptyList()
 )
 
 val FinanceState.available get() = balances.values.sum() - goals.sumOf { it.reserved }
@@ -84,6 +85,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 goals = goals, homeIncome = current.totals.income, homeExpenses = current.totals.expenses
             )
         }.combine(dao.events()) { data, events -> data.copy(events = events) }
+            .combine(dao.debts()) { data, debts -> data.copy(debts = debts) }
             .catch { loadError.value = true }
     }.combine(initialized) { data, ready -> data.copy(isLoaded = ready) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FinanceState())
@@ -103,6 +105,10 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun updateOpenQuick(value: Boolean) { viewModelScope.launch { safely(Unit) { preferences.setOpenQuick(value) } } }
     fun updateDefaultAccount(id: Long) { viewModelScope.launch { safely(Unit) { repository.setDefaultAccount(id) } } }
     fun updateFavoriteAccount(favorite: FavoriteEntity, id: Long) { viewModelScope.launch { safely(Unit) { repository.setFavoriteAccount(favorite, id) } } }
+
+    suspend fun changeDebt(before: Debt?, after: Debt?) = safely(false) {
+        repository.changeDebt(before, after)
+    }
 
     suspend fun calendar(change: CalendarChange) = safely(false) {
         repository.calendar(change)

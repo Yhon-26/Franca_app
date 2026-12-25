@@ -8,7 +8,7 @@ import androidx.room.withTransaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [AccountEntity::class, CategoryEntity::class, TransactionEntity::class, FavoriteEntity::class, SettingsEntity::class, YapeSuggestion::class, BcpMailSuggestion::class, MonthlyBudgetEntity::class, Goal::class, CalendarEvent::class], version = 13, exportSchema = true)
+@Database(entities = [AccountEntity::class, CategoryEntity::class, TransactionEntity::class, FavoriteEntity::class, SettingsEntity::class, YapeSuggestion::class, BcpMailSuggestion::class, MonthlyBudgetEntity::class, Goal::class, CalendarEvent::class, Debt::class], version = 14, exportSchema = true)
 abstract class FinanceDatabase : RoomDatabase() {
     abstract fun dao(): FinanceDao
     abstract fun yapeSuggestions(): YapeSuggestionDao
@@ -107,11 +107,19 @@ abstract class FinanceDatabase : RoomDatabase() {
                     cancelled INTEGER NOT NULL, links TEXT NOT NULL, rejected TEXT NOT NULL, lastDay INTEGER NOT NULL, goalId TEXT)""")
             }
         }
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE debts (
+                    id TEXT NOT NULL PRIMARY KEY, person TEXT NOT NULL, receivable INTEGER NOT NULL,
+                    principal INTEGER NOT NULL, concept TEXT NOT NULL, due INTEGER,
+                    created INTEGER NOT NULL, payments TEXT NOT NULL)""")
+            }
+        }
         @Volatile private var instance: FinanceDatabase? = null
         fun get(context: Context): FinanceDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, FinanceDatabase::class.java, "grafito_finances.db")
                 .openHelperFactory(EncryptedFinanceOpenHelper.Factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .build().also { it.budgets.start(context.applicationContext); instance = it }
         }
     }

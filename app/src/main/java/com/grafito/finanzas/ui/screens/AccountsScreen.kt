@@ -68,6 +68,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun AccountsScreen(
     data: FinanceState, modifier: Modifier = Modifier,
+    onDebts: () -> Unit,
     onQuickAdd: (Long) -> Unit,
     onHistory: (Long) -> Unit,
     onAddAccount: suspend (String, Long) -> Boolean,
@@ -154,6 +155,9 @@ fun AccountsScreen(
                         transferSourceId = selected.id
                     }
                     WalletButton("Historial", Icons.AutoMirrored.Outlined.ReceiptLong, ready) { onHistory(selected.id) }
+                }
+                Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
+                    RegisterRow("Deudas y préstamos", Icons.Outlined.SwapHoriz, true, onClick = onDebts)
                 }
                 Text("Todas las cuentas", Modifier.padding(start = 20.dp, top = 24.dp, bottom = 8.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium)

@@ -106,6 +106,7 @@ class FinanceUiTest {
             compose.onNodeWithContentDescription("Mover Últimos movimientos").performClick()
             compose.onNodeWithText("Subir").performClick()
         }
+        compose.onNodeWithTag("home-sections").performScrollToKey("count")
         compose.onNodeWithText("3").performScrollTo().performClick()
         compose.onNodeWithText("3").assertIsSelected()
         compose.waitForIdle()
@@ -138,6 +139,7 @@ class FinanceUiTest {
         compose.onNodeWithText("Guardar diseño").assertDoesNotExist()
         assertEquals(custom, runBlocking { prefs.homeLayout.first() })
         editHome()
+        compose.onNodeWithTag("home-sections").performScrollToKey("count")
         compose.onNodeWithText("Restablecer diseño").performScrollTo().performClick()
         compose.onNodeWithText("Guardar diseño").performClick()
         compose.waitUntil(5000) { compose.onNodeWithText("Ver saldos por cuenta").isDisplayed() }
@@ -157,9 +159,11 @@ class FinanceUiTest {
             compose.waitUntil(5000) { compose.onAllNodesWithText("Taxi 5").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Taxi 6").assertDoesNotExist()
             editHome()
+            compose.onNodeWithTag("home-sections").performScrollToKey("count")
             compose.onNodeWithText("10").performScrollTo().performClick()
             compose.activityRule.scenario.recreate()
             compose.waitUntil(10000) { compose.onNodeWithText("Guardar diseño").isDisplayed() }
+            compose.onNodeWithTag("home-sections").performScrollToKey("count")
             compose.onNodeWithText("10").performScrollTo().assertIsSelected()
             assertEquals(5, runBlocking { prefs.homeLayout.first().recentCount })
             compose.waitForIdle()
@@ -1147,12 +1151,12 @@ class FinanceUiTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expandido"))
         editHome()
         val handle = compose.onNodeWithContentDescription("Mover Atajos")
-        handle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Posición 2 de 4"))
+        handle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Posición 2 de ${HomeSection.entries.size}"))
         val actions = handle.fetchSemanticsNode().config[SemanticsActions.CustomActions]
         compose.runOnIdle {
             assertTrue(actions.single { it.label == "Subir" }.action())
         }
-        handle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Posición 1 de 4"))
+        handle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Posición 1 de ${HomeSection.entries.size}"))
         compose.onNodeWithText("Guardar diseño").performClick()
         compose.waitUntil(5000) { runBlocking { prefs.homeLayout.first().order.first() == HomeSection.SHORTCUTS } }
     }

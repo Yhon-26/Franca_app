@@ -211,13 +211,27 @@ class FinanceRepository(private val database: FinanceDatabase) {
         }
     }
 
+    suspend fun changeDebt(before: Debt?, after: Debt?): Boolean = mutex.withLock {
+        database.withTransaction {
+            val id = (before ?: after)?.id ?: return@withTransaction false
+            val debts = dao.allDebts()
+            if (debts.find { it.id == id } != before) return@withTransaction false
+            if (after == null) dao.deleteDebt(requireNotNull(before)) else {
+                if (after.id != id || before == null && debts.size >= 10000) return@withTransaction false
+                after.validate()
+                dao.saveDebt(after)
+            }
+            true
+        }
+    }
+
     suspend fun calendar(change: CalendarChange) = mutex.withLock {
         database.withTransaction { dao.applyCalendar(change) }
     }
 
     suspend fun snapshot(): BackupSnapshot = mutex.withLock {
         database.withTransaction { BackupSnapshot(dao.allAccounts(), dao.allCategories(), dao.allTransactions(),
-            dao.allFavorites(), dao.currentSettings()?.defaultAccountId, budgets = dao.allBudgets(), goals = dao.allGoals(), events = dao.allEvents()) }
+            dao.allFavorites(), dao.currentSettings()?.defaultAccountId, budgets = dao.allBudgets(), goals = dao.allGoals(), events = dao.allEvents(), debts = dao.allDebts()) }
     }
 
     suspend fun restore(snapshot: BackupSnapshot) = mutex.withLock {
@@ -226,6 +240,8 @@ class FinanceRepository(private val database: FinanceDatabase) {
             database.yapeSuggestions().dismissAll()
             database.bcpMailSuggestions().dismissAll()
             dao.clearEvents()
+            dao.clearDebts()
+            snapshot.debts.forEach { dao.saveDebt(it) }
             dao.clearGoals()
             dao.clearBudgets()
             dao.clearTransactions(); dao.clearFavorites(); dao.clearSettings(); dao.clearCategories(); dao.clearAccounts()

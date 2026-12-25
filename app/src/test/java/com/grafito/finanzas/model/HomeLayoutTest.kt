@@ -10,7 +10,7 @@ class HomeLayoutTest {
 
     @Test fun repairsOrderAndIgnoresUnknownSections() {
         val layout = HomeLayout.decode("RECENT,OLD,RECENT|OLD,SETUP|10|true")
-        assertEquals(listOf(HomeSection.RECENT, HomeSection.BUDGET, HomeSection.SHORTCUTS, HomeSection.GOALS, HomeSection.CALENDAR, HomeSection.SETUP), layout.order)
+        assertEquals(listOf(HomeSection.RECENT, HomeSection.BUDGET, HomeSection.SHORTCUTS, HomeSection.GOALS, HomeSection.CALENDAR, HomeSection.DEBTS, HomeSection.SETUP), layout.order)
         assertEquals(setOf(HomeSection.SETUP), layout.hidden)
         assertEquals(10, layout.recentCount)
     }

@@ -78,6 +78,7 @@ import java.util.Locale
 internal fun HomeScreen(
     layout: HomeLayout,
     onCalendar: (CalendarEvent?) -> Unit,
+    onDebts: () -> Unit,
     onGoals: (String?) -> Unit,
     data: FinanceState,
     pendingYape: PendingYapeState,
@@ -186,6 +187,7 @@ internal fun HomeScreen(
                             }
                         }
                         HomeSection.CALENDAR -> Upcoming(data, today, onCalendar)
+                        HomeSection.DEBTS -> DebtHighlights(data.debts, onDebts)
                         HomeSection.GOALS -> GoalHighlights(data, onGoals)
                         HomeSection.SETUP -> Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)

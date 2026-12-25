@@ -22,6 +22,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.stateDescription
@@ -39,6 +40,7 @@ private val HomeSection.title get() = when (this) {
     HomeSection.BUDGET -> "Presupuesto diario"
     HomeSection.SHORTCUTS -> "Atajos"
     HomeSection.RECENT -> "Últimos movimientos"
+    HomeSection.DEBTS -> "Deudas y préstamos"
     HomeSection.GOALS -> "Metas de ahorro"
     HomeSection.CALENDAR -> "Próximos pagos"
     HomeSection.SETUP -> "Configurar avisos"
@@ -74,7 +76,7 @@ internal fun CustomizeHomeSheet(initial: HomeLayout, onDismiss: () -> Unit, onSa
                 Text("Personalizar Inicio", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 IconButton(enabled = !saving, onClick = onDismiss) { Icon(Icons.Outlined.Close, "Cancelar cambios") }
             }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            LazyColumn(Modifier.weight(1f).testTag("home-sections"), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item("balance") {
                     Text("Tarjeta de saldo", style = MaterialTheme.typography.titleMedium)

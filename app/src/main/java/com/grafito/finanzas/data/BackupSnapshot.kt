@@ -14,7 +14,8 @@ data class BackupSnapshot(
     val createdAt: Long = System.currentTimeMillis(),
     val budgets: List<MonthlyBudgetEntity> = emptyList(),
     val goals: List<Goal> = emptyList(),
-    val events: List<CalendarEvent> = emptyList()
+    val events: List<CalendarEvent> = emptyList(),
+    val debts: List<Debt> = emptyList()
 ) {
     fun validate() {
         fun ids(values: List<Long>): Set<Long> {
@@ -33,6 +34,8 @@ data class BackupSnapshot(
         require(defaultAccountId == null || defaultAccountId in accountIds)
         accounts.forEach { require(it.name.isNotBlank() && it.name.length <= 40 && it.openingBalanceCents in 0..Money.MAX_CENTS && it.createdAt >= 0) }
         categories.forEach { require(it.name.isNotBlank() && it.name.length <= 80 && it.emoji.length <= 32 && it.type in listOf(EntryType.EXPENSE, EntryType.INCOME)) }
+        require(debts.size <= 10000 && debts.distinctBy { it.id }.size == debts.size)
+        debts.forEach { it.validate() }
         validateCalendar(events, accountIds, categories)
         val goalAccounts = goals.associate { it.id to it.accountId }
         require(events.all { it.goalId == null || goalAccounts[it.goalId] == it.account })
@@ -69,6 +72,7 @@ data class BackupSnapshot(
                 "destination" to it.toAccountId, "category" to it.categoryId, "note" to it.note, "occurredAt" to it.occurredAt,
                 "recipientKey" to it.recipientKey, "receiptFingerprint" to it.receiptFingerprint, "bcpOperationFingerprint" to it.bcpOperationFingerprint) }),
             "favorites" to array(favorites.map { obj("id" to it.id, "title" to it.title, "amount" to it.amountCents, "category" to it.categoryId, "account" to it.accountId) }),
+            "debts" to array(debts.map { it.json() }),
             "events" to array(events.map { it.json() }),
             "goals" to array(goals.map { it.json() }),
             "budgets" to array(budgets.map { obj("month" to it.month, "amount" to it.amountCents) })
@@ -104,7 +108,8 @@ data class BackupSnapshot(
                 root.optionalNumber("defaultAccountId"), root.number("createdAt"),
                 if (root.has("budgets")) list("budgets") { MonthlyBudgetEntity(it.string("month"), it.number("amount")) } else emptyList(),
                 if (root.has("goals")) list("goals", Goal::read) else emptyList(),
-                if (root.has("events")) list("events", CalendarEvent::read) else emptyList()
+                if (root.has("events")) list("events", CalendarEvent::read) else emptyList(),
+                if (root.has("debts")) list("debts", Debt::read) else emptyList()
             ).also { it.validate() }
         }
     }

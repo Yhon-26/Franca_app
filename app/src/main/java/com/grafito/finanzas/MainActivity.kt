@@ -171,6 +171,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         if (calendarRequest != null && data.isLoaded) calendarOpen = true
     }
     var calendarDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showDebts by rememberSaveable { mutableStateOf(false) }
     var goalPage by rememberSaveable { mutableStateOf<String?>(null) }
     var customizeHome by rememberSaveable { mutableStateOf(false) }
     val openQuickOnLaunch by vm.openQuickOnLaunch.collectAsStateWithLifecycle()
@@ -436,6 +437,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                         homeEvent = event?.let { Intent().putExtra("date", it.day).putExtra("target", it.id) }
                                         calendarOpen = true
                                     },
+                                    onDebts = { showDebts = true },
                                     onGoals = { goalPage = it.orEmpty() },
                                     layout = requireNotNull(homeLayout),
                                     data = data,
@@ -470,6 +472,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                     actions = historyActions, navigationCache = historyCache, onSelect = { openEdit(it) })
                             }
                             Tab.ACCOUNTS -> AccountsScreen(
+                                onDebts = { showDebts = true },
                                 data = data,
                                 modifier = page,
                                 onQuickAdd = { accountId -> openCreate(accountId = accountId) },
@@ -551,6 +554,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         calendarOpen = false
         openEdit(it)
     }, close = { calendarOpen = false; clearRequest() })
+    if (showDebts) DebtDialog(data.debts, vm::changeDebt) { showDebts = false }
     goalPage?.let { initial ->
         com.grafito.finanzas.ui.screens.GoalsDialog(data, budget, initial, vm::changeGoal) { goalPage = null }
     }

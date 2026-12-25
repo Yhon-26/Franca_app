@@ -5,6 +5,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FinanceDao {
+    @Query("SELECT * FROM debts ORDER BY created DESC, id") fun debts(): Flow<List<Debt>>
+    @Query("SELECT * FROM debts ORDER BY created DESC, id") suspend fun allDebts(): List<Debt>
+    @Upsert suspend fun saveDebt(debt: Debt)
+    @Delete suspend fun deleteDebt(debt: Debt)
+    @Query("DELETE FROM debts") suspend fun clearDebts()
+
     @Query("SELECT * FROM calendar_events ORDER BY id") fun events(): Flow<List<CalendarEvent>>
     @Query("SELECT * FROM calendar_events ORDER BY id") suspend fun allEvents(): List<CalendarEvent>
     @Upsert suspend fun saveEvent(event: CalendarEvent)
