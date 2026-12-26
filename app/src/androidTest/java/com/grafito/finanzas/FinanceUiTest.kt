@@ -2007,6 +2007,62 @@ class FinanceUiTest {
         }
     }
 
+    private fun openQuestions(): Application {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val now = System.currentTimeMillis()
+        runBlocking {
+            val current = repository.snapshot()
+            repository.restore(current.copy(categories = current.categories.filterNot { it.name == "Alimentación" } + CategoryEntity(90000, "Alimentación", ""),
+                transactions = listOf(
+                    TransactionEntity(1, EntryType.EXPENSE, 1250, 2, categoryId = 1, note = "Taxi simulado", occurredAt = now),
+                    TransactionEntity(2, EntryType.EXPENSE, 1800, 1, categoryId = 90000, note = "Almuerzo", occurredAt = now),
+                    TransactionEntity(3, EntryType.TRANSFER, 5000, 2, toAccountId = 1, occurredAt = now))))
+        }
+        compose.waitUntil(10000) { compose.onNodeWithContentDescription("Franca Inteligente").isDisplayed() }
+        compose.waitForIdle()
+        compose.waitUntil(10000) { compose.onNodeWithText("S/ 69.50").isDisplayed() }
+        Thread.sleep(400)
+        capturePreview(app, "smart-home.png")
+        compose.onNodeWithContentDescription("Franca Inteligente").performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("¿Qué quieres saber?").isDisplayed() }
+        return app
+    }
+
+    @Test fun askByTextAndSuggestion() {
+        val app = openQuestions()
+        Thread.sleep(400)
+        capturePreview(app, "smart-ask.png")
+        compose.onNodeWithText("¿Cuánto gasté en comida este mes?").performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("S/ 18.00").isDisplayed() }
+        compose.onNodeWithText("Ver preguntas").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("¿Cuánto gasté hoy?")
+        compose.onNodeWithContentDescription("Enviar pregunta").performClick()
+        compose.waitUntil(5000) { compose.onNode(hasText("S/ 30.50") and hasAnyAncestor(isDialog())).isDisplayed() }
+        Thread.sleep(400)
+        capturePreview(app, "smart-result.png")
+        compose.onNodeWithContentDescription("Cerrar preguntas").performClick()
+        assertEquals(3, historyEntries().size)
+    }
+
+    @Test fun askTransportAndUnknown() {
+        openQuestions()
+        compose.onNodeWithText("Muéstrame todos mis pagos de transporte").performScrollTo().performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("S/ 12.50").isDisplayed() }
+        compose.onNode(hasSetTextAction()).performTextInput("Borra mis gastos")
+        compose.onNodeWithContentDescription("Enviar pregunta").performClick()
+        compose.waitUntil(5000) { compose.onNodeWithText("Necesito más detalle").isDisplayed() }
+        assertEquals(3, historyEntries().size)
+    }
+
+    @Test fun askWithRealVoice() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("questionsVoice") == "true")
+        val app = openQuestions()
+        compose.waitUntil(150000) { compose.onNode(hasText("S/ 30.50") and hasAnyAncestor(isDialog())).isDisplayed() }
+        Thread.sleep(400)
+        capturePreview(app, "smart-dictation.png")
+        assertEquals(3, historyEntries().size)
+    }
+
     private fun openReconciliation() {
         compose.onNodeWithContentDescription("Cuentas").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Conciliar").fetchSemanticsNodes().isNotEmpty() }

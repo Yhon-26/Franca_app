@@ -26,6 +26,11 @@ internal object RecipientHistory {
     private fun hash(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 
+    fun visibleMerchant(note: String, recipientKey: String?): String? {
+        val merchant = Merchant.identify(note) ?: return null
+        return merchant.displayName.takeIf { hash("merchant:${merchant.identity}") == recipientKey }
+    }
+
     fun plin(bodies: List<String>) = plinRecipient(bodies)?.key
     fun plinRecipient(bodies: List<String>): Recipient? = bodies.mapNotNull {
         recipient.matchEntire(it.trim().replace(Regex("""[\s\p{Z}]+"""), " "))?.groupValues?.get(1)?.let { name -> identify("plin", name) }

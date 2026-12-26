@@ -186,6 +186,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         restore = { TransactionEntity(type = it[0] as String, amountCents = it[1] as Long, accountId = it[2] as Long,
             note = it[3] as String, occurredAt = it[4] as Long) }
     )) { mutableStateOf<TransactionEntity?>(null) }
+    var questionsOpen by rememberSaveable { mutableStateOf(false) }
     var showDebts by rememberSaveable { mutableStateOf(false) }
     var goalPage by rememberSaveable { mutableStateOf<String?>(null) }
     var customizeHome by rememberSaveable { mutableStateOf(false) }
@@ -414,9 +415,12 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                     Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp).heightIn(min = 48.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FrancaBrand()
+                    Box(Modifier.weight(1f)) { FrancaBrand() }
                     Row {
                         if (isHome && !showYapeInbox && homeLayout != null && data.isLoaded) {
+                            IconButton(onClick = { questionsOpen = true }) {
+                                Icon(Icons.Outlined.AutoAwesome, "Franca Inteligente", tint = MaterialTheme.colorScheme.primary)
+                            }
                             IconButton(onClick = { goalPage = "" }) {
                                 Icon(androidx.compose.material.icons.Icons.Outlined.Savings, "Abrir metas de ahorro")
                             }
@@ -596,6 +600,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                 .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
         }, close = { reconcileId = null })
     }
+    if (questionsOpen) QuestionsDialog(data, budget) { questionsOpen = false }
     if (showDebts) DebtDialog(data.debts, vm::changeDebt) { showDebts = false }
     goalPage?.let { initial ->
         com.grafito.finanzas.ui.screens.GoalsDialog(data, budget, initial, vm::changeGoal) { goalPage = null }

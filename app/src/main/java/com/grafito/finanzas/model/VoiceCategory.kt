@@ -135,6 +135,14 @@ internal object VoiceCategory {
         return chosen.copy(concept = concept?.takeIf { key(it).isNotBlank() }?.replaceFirstChar { it.uppercase() })
     }
 
+    fun queryTerms(category: CategoryEntity): List<String> {
+        val name = key(category.name)
+        return listOf(name) + aliases[name].orEmpty()
+    }
+
+    fun queryCategory(text: String, categories: List<CategoryEntity>): VoiceIntent =
+        resolve(key(text), categories)
+
     private fun resolve(words: String, available: List<CategoryEntity>): VoiceIntent {
         val exact = available.filter { key(it.name) == words }
         if (exact.size > 1) return VoiceIntent.Ambiguous
