@@ -2027,6 +2027,91 @@ class FinanceUiTest {
         }
     }
 
+    private fun openCenter(fromReports: Boolean = false): Application {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val today = LocalDate.now()
+        val first = today.withDayOfMonth(1)
+        fun time(day: LocalDate) = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val expenses = listOf(
+            TransactionEntity(1, EntryType.EXPENSE, 12300, 2, categoryId = 1, note = "Taxi actual", occurredAt = time(first)),
+            TransactionEntity(2, EntryType.EXPENSE, 10000, 2, categoryId = 1, note = "Taxi anterior", occurredAt = time(first.minusMonths(1))),
+            TransactionEntity(3, EntryType.TRANSFER, 9000, 2, toAccountId = 1, occurredAt = time(first))
+        ) + (0L..2L).map {
+            TransactionEntity(10 + it, EntryType.EXPENSE, 1990, 2, note = "Música", occurredAt = time(first.minusMonths(it)))
+        } + (1L..4L).map {
+            TransactionEntity(20 + it, EntryType.EXPENSE, 750, 1, note = "Café $it", occurredAt = time(today))
+        }
+        runBlocking {
+            val current = repository.snapshot()
+            repository.restore(current.copy(accounts = current.accounts.map { it.copy(openingBalanceCents = 120000) },
+                transactions = expenses, goals = listOf(Goal(accountId = 1, name = "Mi laptop", target = 80000, icon = "💻",
+                    history = listOf(Contribution(20000, time(first.minusMonths(1))), Contribution(6000, time(first)), Contribution(-1000, time(today))))),
+                budgets = listOf(MonthlyBudgetEntity(YearMonth.from(today).toString(), 18000))))
+        }
+        if (fromReports) {
+            compose.onNodeWithContentDescription("Reportes").performClick()
+            compose.waitUntil(6000) { compose.onNodeWithContentDescription("Centro de inteligencia financiera").isDisplayed() }
+            compose.onNodeWithContentDescription("Centro de inteligencia financiera").performClick()
+        } else {
+            compose.onNodeWithContentDescription("Franca Inteligente").performClick()
+            compose.onNodeWithText("Centro de inteligencia financiera").performClick()
+        }
+        compose.waitUntil(10000) { compose.onNode(hasText("S/ 172.90") and hasAnyAncestor(isDialog())).isDisplayed() }
+        compose.waitUntil(10000) { compose.onNodeWithText("Presupuesto · S/ 180.00").isDisplayed() }
+        return app
+    }
+
+    @Test fun centerComparesAndSimulates() {
+        val app = openCenter()
+        Thread.sleep(550)
+        capturePreview(app, "centro-resumen.png")
+        compose.onNodeWithText("Subió 23 %").assertIsDisplayed()
+        compose.onNodeWithText("Comparar movimientos").performScrollTo().performClick()
+        compose.onNode(hasText("Taxi actual") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        compose.onNode(hasText("Taxi anterior") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        compose.onNodeWithText("Volver al resumen").performClick()
+        compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Ver gastos del mes")))
+            .performScrollToNode(hasText("Ahorro posible · S/ 7.50"))
+        compose.onNodeWithText("Ahorro posible · S/ 7.50").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("50 %").performScrollTo().performClick()
+        compose.onNodeWithText("Ahorro posible · S/ 15.00").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Ver gastos pequeños").performScrollTo().performClick()
+        compose.onNodeWithText("Movimientos · 4").assertIsDisplayed()
+        assertEquals(10, historyEntries().size)
+        assertEquals(25000L, runBlocking { repository.snapshot().goals.single().saved })
+    }
+
+    @Test fun centerPaymentsAndGoalsDark() {
+        val prefs = UserPreferences(ApplicationProvider.getApplicationContext<Application>())
+        val original = runBlocking { prefs.darkAppearance.first() }
+        try {
+            runBlocking { prefs.setDarkAppearance(true) }
+            val app = openCenter(true)
+            val list = compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog()))
+            list.performScrollToNode(hasText("Te faltan S/ 550.00"))
+            compose.onNodeWithText("+S/ 50.00").assertIsDisplayed()
+            compose.onNodeWithText("Te faltan S/ 550.00").assertIsDisplayed()
+            Thread.sleep(450)
+            capturePreview(app, "centro-oscuro.png")
+            list.performScrollToNode(hasText("Revisar pagos"))
+            compose.onNodeWithText("Revisar pagos").performClick()
+            compose.onNodeWithText("Movimientos · 3").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Cerrar centro").performClick()
+            compose.onNodeWithContentDescription("Reportes").assertIsSelected()
+        } finally { runBlocking { prefs.setDarkAppearance(original) } }
+    }
+
+    @Test fun centerEmptyAndRefresh() {
+        compose.onNodeWithContentDescription("Franca Inteligente").performClick()
+        compose.onNodeWithText("Centro de inteligencia financiera").performClick()
+        compose.waitUntil(8000) { compose.onNodeWithText("Aún no hay datos de este mes").isDisplayed() }
+        runBlocking { repository.addEntry(EntryType.EXPENSE, 550, 2, 1, "Pasaje") }
+        compose.waitUntil(8000) { compose.onNode(hasText("S/ 5.50") and hasAnyAncestor(isDialog())).isDisplayed() }
+        compose.onNodeWithText("Aún no hay datos de este mes").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cerrar centro").performClick()
+        compose.onNodeWithText("¿Qué quieres saber?").assertIsDisplayed()
+    }
+
     private fun openQuestions(): Application {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val now = System.currentTimeMillis()

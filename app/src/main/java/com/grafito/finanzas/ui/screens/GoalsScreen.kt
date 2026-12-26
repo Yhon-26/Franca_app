@@ -27,7 +27,7 @@ import java.time.format.DateTimeFormatter
 private val templates = listOf("🎯" to "Personalizada", "✈️" to "Viaje", "🛟" to "Emergencias",
     "💻" to "Tecnología", "🎓" to "Estudios", "🏠" to "Vivienda", "🚗" to "Vehículo")
 // Stored symbols remain compatible with existing savings and backups.
-private fun goalIcon(symbol: String) = when (symbol) {
+internal fun goalIcon(symbol: String) = when (symbol) {
     "✈️" -> Icons.Outlined.Flight
     "🛟" -> Icons.Outlined.HealthAndSafety
     "💻" -> Icons.Outlined.Laptop

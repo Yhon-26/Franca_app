@@ -44,7 +44,7 @@ private val examples = listOf(
 )
 
 @Composable
-internal fun QuestionsDialog(data: FinanceState, budget: SmartBudget?, close: () -> Unit) {
+internal fun QuestionsDialog(data: FinanceState, budget: SmartBudget?, onInsights: () -> Unit, close: () -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     var question by rememberSaveable { mutableStateOf("") }
     val accounts = remember(data.accounts) { data.accounts.associateBy { it.id } }
@@ -84,6 +84,10 @@ internal fun QuestionsDialog(data: FinanceState, budget: SmartBudget?, close: ()
                                 Text("¿Qué quieres saber?", style = type.titleLarge, color = ink, fontWeight = FontWeight.Bold)
                                 Text("Consulta tus movimientos y tu presupuesto sin cambiar tus registros.", color = ink, style = type.bodyMedium)
                             }
+                        }
+                        item {
+                            RegisterRow("Centro de inteligencia financiera", Icons.Outlined.Insights, true,
+                                description = "Tendencias, pagos y ahorro", onClick = onInsights)
                         }
                         item { Text("Prueba una pregunta", style = type.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
                         items(examples) { (prompt, icon) -> RegisterRow(prompt, icon, true) { submit(prompt) } }
