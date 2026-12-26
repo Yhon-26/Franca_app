@@ -69,6 +69,8 @@ import com.grafito.finanzas.data.TransactionEntity
 import com.grafito.finanzas.model.FinanceState
 import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.model.ManualVoice
+import com.grafito.finanzas.model.VoiceCommand
+import com.grafito.finanzas.model.VoiceCommands
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import com.grafito.finanzas.model.suggestCategory
@@ -83,7 +85,7 @@ private val amountCharacters = Regex("[0-9.,]*")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuickAddSheet(
+internal fun QuickAddSheet(
     data: FinanceState,
     editing: TransactionEntity?,
     initialDay: Long? = null,
@@ -93,6 +95,8 @@ fun QuickAddSheet(
     initialAccountId: Long? = null,
     initialIncome: Boolean = false,
     startVoice: Boolean = false,
+    confirmVoice: (suspend (VoiceCommand) -> String?)? = null,
+    voiceSaved: (String) -> Unit = {},
     saving: Boolean = false,
     favoriteOnly: Boolean = false,
     onDismiss: () -> Unit,
@@ -124,8 +128,15 @@ fun QuickAddSheet(
     var amountEditable by rememberSaveable(sourceShortcut?.id) { mutableStateOf(sourceShortcut == null) }
     var picker by rememberSaveable { mutableStateOf<RegisterPicker?>(null) }
     var confirmDeletion by rememberSaveable { mutableStateOf(false) }
+    var command by remember { mutableStateOf<VoiceCommand?>(null) }
     var launchVoice by rememberSaveable { mutableStateOf(startVoice) }
     var padOpen by rememberSaveable { mutableStateOf(amountEditable && !startVoice) }
+    val hasDraft = amount.text.isNotBlank() || note.isNotBlank() || categoryId != null
+    fun finishCommand(message: String?) {
+        command = null
+        if (!hasDraft) onDismiss()
+        if (message != null) voiceSaved(message)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !saving || it != SheetValue.Hidden })
     val cents = Money.parse(amount.text)
     val account = data.accounts.find { it.id == accountId }
@@ -214,12 +225,20 @@ fun QuickAddSheet(
         }
         Column(panel) {
             RegisterHeader(title, stringResource(R.string.register_cerrar_registro), onDismiss, enabled = !saving) {
-                if (canDictate) ManualVoiceButton(!saving, autoStart = launchVoice, onStart = {
+                if (canDictate) ManualVoiceButton(!saving, autoStart = launchVoice,
+                    hint = "Gasté 15 en almuerzo y 3 en pasaje", onStart = {
                     launchVoice = false
                     padOpen = false
                     focus.clearFocus()
                     keyboard?.hide()
                 }) { phrase ->
+                    if (confirmVoice != null) {
+                        val next = VoiceCommands.parse(phrase, data, accountId)
+                        if (next != null) {
+                            command = next
+                            return@ManualVoiceButton true
+                        }
+                    }
                     val draft = ManualVoice.parse(phrase, data) ?: return@ManualVoiceButton false
                     type = draft.type
                     amount = amountAtEnd("${draft.cents / 100}.${(draft.cents % 100).toString().padStart(2, '0')}")
@@ -384,6 +403,10 @@ fun QuickAddSheet(
                 shape = MaterialTheme.shapes.medium
             ) { Text(saveLabel) }
         }
+    }
+
+    command?.let { pending ->
+        if (confirmVoice != null) VoiceReview(pending, data, confirmVoice, ::finishCommand)
     }
 
     if (confirmDeletion && editing != null) {

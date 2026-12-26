@@ -1444,6 +1444,26 @@ class FinanceUiTest {
     }
 
     // Interactive microphone test, opt in with -e manualVoice expense|income|transfer.
+    @Test fun twoExpensesByRealVoice() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("voicePair") == "true")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        runBlocking {
+            val current = repository.snapshot()
+            repository.restore(current.copy(categories = current.categories.filterNot { it.name == "Alimentación" } +
+                CategoryEntity(90000, "Alimentación", "")))
+        }
+        openActions()
+        compose.onNodeWithText("Franca Voz").performClick()
+        compose.waitUntil(150000) { compose.onNodeWithText("Guardar dos gastos").isDisplayed() }
+        Thread.sleep(500)
+        capturePreview(app, "voz3-dos.png")
+        compose.waitUntil(120000) { historyEntries().size == 2 }
+        val saved = historyEntries().sortedBy { it.amountCents }
+        assertEquals(listOf(300L, 1500L), saved.map { it.amountCents })
+        assertEquals(listOf(1L, 90000L), saved.map { it.categoryId })
+        assertTrue(saved.all { it.accountId == 2L && it.type == EntryType.EXPENSE })
+    }
+
     @Test fun manualVoiceOnDevice() {
         val scenario = InstrumentationRegistry.getArguments().getString("manualVoice")
         org.junit.Assume.assumeTrue(scenario in listOf("expense", "income", "transfer"))

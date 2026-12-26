@@ -2,6 +2,7 @@ package com.grafito.finanzas.data
 
 import androidx.room.withTransaction
 import com.grafito.finanzas.model.Money
+import com.grafito.finanzas.model.VoiceCommand
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -13,6 +14,46 @@ class FinanceRepository(private val database: FinanceDatabase) {
     private val dao = database.dao()
     private val mutex = Mutex()
     private val recentFavorites = mutableMapOf<Long, Long>()
+
+    internal suspend fun confirmVoice(command: VoiceCommand): String? {
+        when (command) {
+            is VoiceCommand.Saving -> return changeGoal(command.goal, command.goal.copy(
+                history = command.goal.history + Contribution(command.cents)))
+            is VoiceCommand.Reminder -> {
+                calendar(CalendarChange(null, command.event))
+                return null
+            }
+            else -> Unit
+        }
+        return mutex.withLock {
+            database.withTransaction {
+                when (command) {
+                    is VoiceCommand.Correction -> {
+                        if (dao.latestExpense() != command.original)
+                            return@withTransaction "El último gasto cambió. Vuelve a dictar la corrección."
+                        require(command.cents in 1..Money.MAX_CENTS)
+                        dao.updateTransaction(command.original.copy(amountCents = command.cents))
+                    }
+                    is VoiceCommand.PairOfExpenses -> {
+                        val accounts = dao.allAccounts().map { it.id }
+                        val categories = dao.allCategories().filter { it.type == EntryType.EXPENSE }.map { it.id }
+                        val now = java.time.ZonedDateTime.now()
+                        require(command.rows.size == 2)
+                        for (row in command.rows) {
+                            require(row.type == EntryType.EXPENSE && row.account in accounts &&
+                                row.cents in 1..Money.MAX_CENTS && (row.category == null || row.category in categories))
+                            dao.insertTransaction(TransactionEntity(type = EntryType.EXPENSE,
+                                amountCents = row.cents, accountId = requireNotNull(row.account),
+                                categoryId = row.category, note = row.concept.take(160),
+                                occurredAt = row.day.atTime(now.toLocalTime()).atZone(now.zone).toInstant().toEpochMilli()))
+                        }
+                    }
+                    else -> error("La consulta es de solo lectura")
+                }
+                null
+            }
+        }
+    }
 
     suspend fun addAccount(name: String, opening: Long): Boolean = mutex.withLock {
         val clean = name.trim()

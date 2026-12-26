@@ -115,6 +115,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         true
     }
 
+    internal suspend fun confirmVoice(command: VoiceCommand): String? =
+        safely("No se pudo guardar. Revisa los datos.") { repository.confirmVoice(command) }
+
     suspend fun changeGoal(before: Goal?, after: Goal?): String? =
         safely("No se pudo guardar la meta.") { repository.changeGoal(before, after) }
 

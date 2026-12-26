@@ -105,6 +105,9 @@ interface FinanceDao {
 
     @Insert suspend fun insertAccount(value: AccountEntity): Long
     @Insert suspend fun insertCategory(value: CategoryEntity): Long
+    @Query("SELECT * FROM transactions WHERE type = 'EXPENSE' ORDER BY occurredAt DESC, id DESC LIMIT 1")
+    suspend fun latestExpense(): TransactionEntity?
+
     @Insert suspend fun insertTransaction(value: TransactionEntity): Long
     @Insert suspend fun restoreTransaction(value: TransactionEntity): Long
     @Update suspend fun updateTransaction(value: TransactionEntity)

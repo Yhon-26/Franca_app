@@ -664,6 +664,11 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
             initialAccountId = registerAccountId,
             initialIncome = quickAction == QuickAction.INCOME,
             startVoice = quickAction == QuickAction.VOICE,
+            confirmVoice = vm::confirmVoice,
+            voiceSaved = { message ->
+                playSound(FrancaCue.SAVED)
+                notice = MovementNotice(message)
+            },
             saving = saving,
             favoriteOnly = createShortcut,
             onDismiss = { if (!saving) closeRegister() },
