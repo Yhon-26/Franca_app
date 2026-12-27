@@ -158,7 +158,8 @@ internal class SharedReceiptReader(private val context: Context) {
                 PdfRenderer(descriptor).use { pdf ->
                     if (pdf.pageCount != 1) return null
                     pdf.openPage(0).use { page ->
-                        val scale = 2048f / maxOf(page.width, page.height)
+                        // Avoid oversizing glyphs on small receipts. Keep the same memory cap for large pages.
+                        val scale = minOf(2f, 2048f / maxOf(page.width, page.height))
                         val bitmap = Bitmap.createBitmap((page.width * scale).roundToInt().coerceAtLeast(1),
                             (page.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                         bitmap.eraseColor(android.graphics.Color.WHITE)

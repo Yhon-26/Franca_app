@@ -6,6 +6,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.grafito.finanzas.data.*
 import com.grafito.finanzas.model.FinanceMath
+import com.grafito.finanzas.model.VoiceCommand
+import com.grafito.finanzas.widgets.FrancaWidget
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.*
 import org.junit.Assert.*
@@ -21,6 +25,28 @@ class FinanceIntegrationTest {
         db.initialize()
     }
     @After fun close() { db.close() }
+
+    @Test fun voiceCorrectionSurvivesStaleEditAndBackupWithConsistentWidget() = runBlocking {
+        val date = LocalDate.of(2026, 4, 21)
+        val time = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val taxi = TransactionEntity(1, EntryType.EXPENSE, 1250, 1, note = "Taxi", occurredAt = time)
+        val transfer = TransactionEntity(2, EntryType.TRANSFER, 5000, 1, toAccountId = 2, occurredAt = time)
+        repo.restore(repo.snapshot().copy(
+            accounts = listOf(AccountEntity(1, "Yape", 100000), AccountEntity(2, "Plin", 20000)),
+            defaultAccountId = 1, transactions = listOf(taxi, transfer),
+            budgets = listOf(MonthlyBudgetEntity("2026-04", 100000))))
+        assertEquals(8750L, FrancaWidget.amounts(db, date).available)
+        assertNull(repo.confirmVoice(VoiceCommand.Correction(taxi, 1800)))
+        assertNull(repo.addEntry(taxi.type, 1300, 1, null, "Edición antigua", taxi))
+        val backup = repo.snapshot().encode()
+        repo.deleteEntry(taxi.copy(amountCents = 1800))
+        assertEquals(0L, FrancaWidget.amounts(db, date).spent)
+        repo.restore(BackupSnapshot.decode(backup))
+        val restored = FrancaWidget.amounts(db, date)
+        assertEquals(118200L, restored.total)
+        assertEquals(1800L, restored.spent)
+        assertEquals(8200L, restored.available)
+    }
 
     @Test fun entryEditDeleteUndoAndTransfer() = runBlocking {
         assertTrue(repo.addAccount("Yape", 10_000))

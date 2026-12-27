@@ -159,6 +159,25 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// Retain the original version of a draft across recreation, even if Room emits a newer row.
+private val movementSaver = androidx.compose.runtime.saveable.mapSaver<TransactionEntity?>(
+    save = { row ->
+        if (row == null) emptyMap() else mapOf(
+            "id" to row.id, "type" to row.type, "amount" to row.amountCents,
+            "account" to row.accountId, "destination" to row.toAccountId, "category" to row.categoryId,
+            "note" to row.note, "time" to row.occurredAt, "receipt" to row.receiptFingerprint,
+            "operation" to row.bcpOperationFingerprint, "recipient" to row.recipientKey)
+    },
+    restore = { saved ->
+        if (saved.isEmpty()) null else TransactionEntity(
+            id = saved["id"] as Long, type = saved["type"] as String, amountCents = saved["amount"] as Long,
+            accountId = saved["account"] as Long, toAccountId = saved["destination"] as Long?,
+            categoryId = saved["category"] as Long?, note = saved["note"] as String, occurredAt = saved["time"] as Long,
+            receiptFingerprint = saved["receipt"] as String?, bcpOperationFingerprint = saved["operation"] as String?,
+            recipientKey = saved["recipient"] as String?)
+    }
+)
+
 @Composable
 private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisible: Boolean,
                     budgetRequested: Boolean, requestedDay: Long?, weeklyRequested: Int?, calendarRequest: Intent?, clearRequest: () -> Unit, widgetRequest: String?, handledWidget: () -> Unit, consumed: () -> Unit) {
@@ -181,11 +200,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     }
     var calendarDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var reconcileId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var proposal by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<TransactionEntity?, Any>(
-        save = { if (it == null) emptyList() else listOf(it.type, it.amountCents, it.accountId, it.note, it.occurredAt) },
-        restore = { TransactionEntity(type = it[0] as String, amountCents = it[1] as Long, accountId = it[2] as Long,
-            note = it[3] as String, occurredAt = it[4] as Long) }
-    )) { mutableStateOf<TransactionEntity?>(null) }
+    var proposal by rememberSaveable(stateSaver = movementSaver) { mutableStateOf<TransactionEntity?>(null) }
     var insightsOpen by rememberSaveable { mutableStateOf(false) }
     var questionsOpen by rememberSaveable { mutableStateOf(false) }
     var showDebts by rememberSaveable { mutableStateOf(false) }
@@ -226,13 +241,15 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     var sourceShortcutId by rememberSaveable { mutableStateOf<Long?>(null) }
     var registerAccountId by rememberSaveable { mutableStateOf<Long?>(null) }
     var repeatId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editing by rememberSaveable(stateSaver = movementSaver) { mutableStateOf<TransactionEntity?>(null) }
     var transferId by rememberSaveable { mutableStateOf<Long?>(null) }
     var yapeReviewId by rememberSaveable { mutableStateOf<String?>(null) }
     var showYapeInbox by rememberSaveable { mutableStateOf(false) }
     var highlightedEntryId by remember { mutableStateOf<Long?>(null) }
     val repeated = repeatId?.let { id -> data.transactions.find { it.id == id } }
-    val editing = editingId?.let { id -> remember(data.transactions, id) { data.transactions.find { it.id == id } } }
+    val staleEdit = remember(editing, data.transactions, data.isLoaded) {
+        data.isLoaded && editing?.let { original -> data.transactions.none { it == original } } == true
+    }
     val sourceShortcut = sourceShortcutId?.let { id -> remember(data.favorites, id) { data.favorites.find { it.id == id } } }
     val transferSelected = transferId?.let { id -> remember(data.transactions, id) { data.transactions.find { it.id == id } } }
     val historyCache = remember(data.transactions, data.accounts, data.categories) {
@@ -305,16 +322,23 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         quickAction = null
         showQuick = false
         repeatId = null
-        editingId = null
+        editing = null
         sourceShortcutId = null
         registerAccountId = null
         createShortcut = false
     }
 
+    LaunchedEffect(staleEdit, saving) {
+        if (staleEdit && !saving) {
+            closeRegister()
+            notice = MovementNotice("El movimiento cambió. Vuelve a abrirlo para editarlo.", error = true)
+        }
+    }
+
     fun openCreate(asShortcut: Boolean = false, fromShortcut: FavoriteEntity? = null, accountId: Long? = null) {
         playSound(FrancaCue.TAP)
         repeatId = null
-        editingId = null
+        editing = null
         sourceShortcutId = fromShortcut?.id
         registerAccountId = accountId
         createShortcut = asShortcut
@@ -325,7 +349,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         if (introVisible || !data.isLoaded || data.accounts.isEmpty()) return@LaunchedEffect
         checkedLaunch = true
         // Preserve any unfinished entry when the launcher returns to an open form.
-        if (!showQuick && editingId == null) {
+        if (!showQuick && editing == null) {
             when (request) {
                 "register", "voice" -> {
                     quickAction = if (request == "voice") QuickAction.VOICE else null
@@ -342,7 +366,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         if (item.type == EntryType.TRANSFER) transferId = item.id
         else {
             repeatId = null
-            editingId = item.id
+            editing = item
             sourceShortcutId = null
             registerAccountId = null
             createShortcut = false
@@ -660,7 +684,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         )
     }
 
-    if (showQuick && data.accounts.isNotEmpty() && (repeatId == null || repeated != null) && (sourceShortcutId == null || sourceShortcut != null)) {
+    if (showQuick && !staleEdit && data.accounts.isNotEmpty() && (repeatId == null || repeated != null) && (sourceShortcutId == null || sourceShortcut != null)) {
         QuickAddSheet(
             data = data,
             editing = editing,

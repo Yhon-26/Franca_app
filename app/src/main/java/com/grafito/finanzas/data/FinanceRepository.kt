@@ -85,7 +85,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
                 dao.allAccounts().none { it.id == accountId }) return@withTransaction null
             if (sourceFavoriteId != null && dao.favorite(sourceFavoriteId) == null) return@withTransaction null
             val old = existing?.let { dao.transaction(it.id) ?: return@withTransaction null }
-            if (old?.type == EntryType.TRANSFER) return@withTransaction null
+            if (old != existing || old?.type == EntryType.TRANSFER) return@withTransaction null
             val category = dao.allCategories().find { it.id == categoryId && it.type == type }
             val entry = TransactionEntity(id = old?.id ?: 0, type = type, amountCents = cents,
                 accountId = accountId, categoryId = category?.id, note = note.trim().take(160),
