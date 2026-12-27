@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -129,7 +131,7 @@ private fun HistoryFilterDialog(title: String, onDismiss: () -> Unit, options: L
 @Composable
 private fun HistoryFilterOption(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        Modifier.fillMaxWidth().heightIn(min = FrancaSize.touch)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

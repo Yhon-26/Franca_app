@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import com.grafito.finanzas.R
 import com.grafito.finanzas.ui.components.amountChange
 import androidx.compose.ui.res.stringResource
@@ -26,14 +28,13 @@ import com.grafito.finanzas.ui.components.rememberPressSource
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
@@ -41,9 +42,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -52,7 +51,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -109,7 +107,7 @@ fun AccountsScreen(
     ) {
         item(key = "wallet") {
             Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = FrancaSize.gutter), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.accounts_mis_cuentas), Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.headlineMedium)
                     TextButton(onClick = { createDialog = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -149,14 +147,19 @@ fun AccountsScreen(
                 }
                 if (accounts.size > 1) WalletIndicator(accounts.size, pager.currentPage)
                 else Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WalletButton("Registrar", Icons.Outlined.PostAdd, ready, primary = true) { onQuickAdd(selected.id) }
-                    if (accounts.size > 1) WalletButton("Transferir", Icons.Outlined.SwapHoriz, ready) {
-                        transferSourceId = selected.id
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = FrancaSize.gutter)) {
+                    val count = if (accounts.size > 1) 4 else 3
+                    val compact = maxWidth < 76.dp * count * LocalDensity.current.fontScale
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(FrancaSize.gap),
+                        verticalArrangement = Arrangement.spacedBy(FrancaSize.gap),
+                        maxItemsInEachRow = if (compact) 2 else count) {
+                        WalletButton("Registrar", Icons.Outlined.PostAdd, ready, primary = true) { onQuickAdd(selected.id) }
+                        if (accounts.size > 1) WalletButton("Transferir", Icons.Outlined.SwapHoriz, ready) {
+                            transferSourceId = selected.id
+                        }
+                        WalletButton("Historial", Icons.AutoMirrored.Outlined.ReceiptLong, ready) { onHistory(selected.id) }
+                        WalletButton("Conciliar", Icons.Outlined.CheckCircle, ready) { onReconcile(selected.id) }
                     }
-                    WalletButton("Historial", Icons.AutoMirrored.Outlined.ReceiptLong, ready) { onHistory(selected.id) }
-                    WalletButton("Conciliar", Icons.Outlined.CheckCircle, ready) { onReconcile(selected.id) }
                 }
                 Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
                     RegisterRow("Deudas y préstamos", Icons.Outlined.SwapHoriz, true, onClick = onDebts)
@@ -183,7 +186,7 @@ fun AccountsScreen(
                 onTransfer = { transferSourceId = account.id }, onDelete = { deleteAccountId = account.id })
         }
         item(key = "footer") {
-            Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Row(Modifier.padding(horizontal = FrancaSize.gutter, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 Text(stringResource(R.string.accounts_las_cuentas_se_registran_manualmente_en_franca),
@@ -224,7 +227,7 @@ private fun NewAccountSheet(onCreate: suspend (String, Long) -> Boolean, onDismi
         dragHandle = { RegisterSheetHandle() }
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.82f).imePadding()) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = FrancaSize.gutter),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ScreenTitle(stringResource(R.string.accounts_crear_cuenta))
                 OutlinedTextField(
@@ -243,7 +246,7 @@ private fun NewAccountSheet(onCreate: suspend (String, Long) -> Boolean, onDismi
                 if (failed) Text(stringResource(R.string.accounts_revisa_el_nombre_y_el_saldo_inicial), color = MaterialTheme.colorScheme.error)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = FrancaSize.gutter, vertical = 8.dp)) {
                 Button(
                     onClick = {
                         if (parsed != null && !submitting) {
@@ -258,7 +261,7 @@ private fun NewAccountSheet(onCreate: suspend (String, Long) -> Boolean, onDismi
                         }
                     },
                     enabled = !submitting && name.isNotBlank() && parsed != null,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = FrancaSize.touch)
                 ) { Text(stringResource(R.string.action_create)) }
                 TextButton(onClick = onDismiss, enabled = !submitting, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.action_cancel))
@@ -268,12 +271,12 @@ private fun NewAccountSheet(onCreate: suspend (String, Long) -> Boolean, onDismi
     }
 }
 
-private enum class WalletStyle(val icon: ImageVector, val start: Color, val end: Color) {
-    CASH(Icons.Outlined.Payments, Color(0xFF074B4E), Color(0xFF007467)),
-    YAPE(Icons.Outlined.AccountBalanceWallet, Color(0xFF381369), Color(0xFF762FB3)),
-    PLIN(Icons.Outlined.AccountBalanceWallet, Color(0xFF003B61), Color(0xFF007385)),
-    BANK(Icons.Outlined.AccountBalance, Color(0xFF0A205B), Color(0xFF234DE2)),
-    OTHER(Icons.Outlined.AccountBalanceWallet, Color(0xFF19203E), Color(0xFF495887))
+private enum class WalletStyle(val icon: ImageVector, val tone: Color) {
+    CASH(Icons.Outlined.Payments, Color(0xFF074B4E)),
+    YAPE(Icons.Outlined.AccountBalanceWallet, Color(0xFF264480)),
+    PLIN(Icons.Outlined.AccountBalanceWallet, Color(0xFF003B61)),
+    BANK(Icons.Outlined.AccountBalance, Color(0xFF0A205B)),
+    OTHER(Icons.Outlined.AccountBalanceWallet, Color(0xFF19203E))
 }
 
 private fun walletStyle(name: String): WalletStyle {
@@ -301,25 +304,8 @@ private fun WalletAmount(value: String, color: Color, size: Int) {
 @Composable
 private fun WalletCard(account: AccountEntity, balance: Long, hidden: Boolean, main: Boolean, modifier: Modifier) {
     val style = remember(account.name) { walletStyle(account.name) }
-    val shape = RoundedCornerShape(26.dp)
-    Column(modifier.fillMaxWidth().heightIn(min = 186.dp).clip(shape)
-        .background(Brush.linearGradient(listOf(style.start, style.end)))
-        .drawWithCache {
-            // Fine curved lines stay on the right edge, away from the amount.
-            val paths = List(17) { i ->
-                val step = i * size.width * .018f
-                Path().apply {
-                    moveTo(size.width * .43f + step, size.height * 1.1f)
-                    cubicTo(size.width * .85f + step, size.height * .85f,
-                        size.width * .51f + step, size.height * .15f,
-                        size.width * .95f + step, -size.height * .1f)
-                }
-            }
-            val stroke = Stroke(width = .8.dp.toPx())
-            onDrawBehind {
-                paths.forEach { drawPath(it, Color.White.copy(alpha = .15f), style = stroke) }
-            }
-        }.padding(horizontal = 20.dp, vertical = 18.dp),
+    Column(modifier.fillMaxWidth().heightIn(min = 172.dp).clip(MaterialTheme.shapes.extraLarge)
+        .background(style.tone).padding(horizontal = FrancaSize.gutter, vertical = 18.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -357,13 +343,13 @@ private fun WalletIndicator(count: Int, current: Int) {
 }
 
 @Composable
-private fun RowScope.WalletButton(label: String, icon: ImageVector, enabled: Boolean,
+private fun FlowRowScope.WalletButton(label: String, icon: ImageVector, enabled: Boolean,
                                  primary: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val press = rememberPressSource()
     Surface(onClick = onClick, enabled = enabled, interactionSource = press,
         modifier = Modifier.weight(1f).pressFeedback(press, .05f),
-        shape = RoundedCornerShape(18.dp), color = if (primary) colors.primary else colors.secondaryContainer,
+        shape = MaterialTheme.shapes.medium, color = if (primary) colors.primary else colors.secondaryContainer,
         contentColor = if (primary) colors.onPrimary else colors.onSecondaryContainer) {
         Column(Modifier.padding(vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -380,12 +366,12 @@ private fun WalletRow(account: AccountEntity, amount: String, selected: Boolean,
     val style = remember(account.name) { walletStyle(account.name) }
     val colors = MaterialTheme.colorScheme
     val fill by animateColorAsState(if (selected) colors.primary.copy(alpha = .1f) else colors.surface, label = "Selección")
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)
-        .clip(RoundedCornerShape(18.dp)).background(fill), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = FrancaSize.gutter, vertical = 3.dp)
+        .clip(MaterialTheme.shapes.medium).background(fill), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).selectable(selected, role = Role.RadioButton, onClick = onSelect)
             .padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(36.dp).background(style.end, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(36.dp).background(style.tone, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(style.icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
             Column(Modifier.weight(1f)) {

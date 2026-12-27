@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -34,7 +36,7 @@ internal fun PlanChip(selected: Boolean, onClick: () -> Unit, label: @Composable
     enabled: Boolean = true, leadingIcon: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     FilterChip(selected, onClick, label, enabled = enabled, leadingIcon = leadingIcon,
-        shape = MaterialTheme.shapes.extraLarge, colors = FilterChipDefaults.filterChipColors(
+        shape = MaterialTheme.shapes.small, colors = FilterChipDefaults.filterChipColors(
             containerColor = colors.surface, selectedContainerColor = colors.primary,
             selectedLabelColor = colors.onPrimary, selectedLeadingIconColor = colors.onPrimary))
 }
@@ -59,12 +61,12 @@ internal fun PlanAmount(label: String, value: String, optional: Boolean = false,
             RegisterHeader(label, "Cancelar importe", { editing = false })
             Column(Modifier.verticalScroll(rememberScrollState(), overscrollEffect = null),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.padding(horizontal = 20.dp)) {
+                Box(Modifier.padding(horizontal = FrancaSize.gutter)) {
                     RegisterAmount(draft, { draft = it }, true, padOpen = pad, onToggle = { pad = it }, onFocus = { pad = true })
                 }
                 AmountPad(pad, draft, true) { draft = draft.editAmount(it) }
                 Button({ update(draft.text); editing = false },
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = FrancaSize.gutter, vertical = 10.dp).heightIn(min = FrancaSize.action),
                     enabled = Money.parse(draft.text) != null || optional && draft.text.isBlank() ||
                         allowZero && draft.text.matches(Regex("0([.,]0{1,2})?"))) { Text("Aplicar importe") }
             }
@@ -79,8 +81,9 @@ internal fun PlanBars() {
 }
 
 @Composable
-internal fun PlanSummary(first: String, second: String) {
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).balanceBackground().padding(18.dp),
+internal fun PlanSummary(first: String, second: String, compact: Boolean = false) {
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).balanceBackground()
+        .padding(horizontal = FrancaSize.inset, vertical = if (compact) FrancaSize.gap else FrancaSize.inset),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(first, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.francaBrand.onBalance)
         Text(second, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.francaBrand.onBalance)

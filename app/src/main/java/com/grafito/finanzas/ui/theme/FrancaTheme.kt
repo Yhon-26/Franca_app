@@ -41,25 +41,25 @@ private val typography = Typography(
         lineHeight = 50.sp, letterSpacing = (-1).sp, fontFeatureSettings = "tnum"),
     displaySmall = defaults.displaySmall.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
     headlineLarge = defaults.headlineLarge.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
-    headlineMedium = defaults.headlineMedium.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
+    headlineMedium = defaults.headlineMedium.copy(fontSize = 26.sp, lineHeight = 34.sp, fontFamily = manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
     headlineSmall = defaults.headlineSmall.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
     titleLarge = defaults.titleLarge.copy(fontFamily = manrope, fontWeight = FontWeight.ExtraBold),
-    titleMedium = defaults.titleMedium.copy(fontSize = 17.sp, letterSpacing = (-0.25).sp, fontFamily = manrope, fontWeight = FontWeight.ExtraBold),
+    titleMedium = defaults.titleMedium.copy(lineHeight = 24.sp, fontSize = 17.sp, letterSpacing = (-0.25).sp, fontFamily = manrope, fontWeight = FontWeight.ExtraBold),
     titleSmall = defaults.titleSmall.copy(fontSize = 15.sp, fontFamily = manrope, fontWeight = FontWeight.Bold),
     bodyLarge = defaults.bodyLarge.copy(fontFamily = manrope, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
-    bodyMedium = defaults.bodyMedium.copy(fontFamily = manrope, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+    bodyMedium = defaults.bodyMedium.copy(fontFeatureSettings = "tnum", fontFamily = manrope, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
     bodySmall = defaults.bodySmall.copy(fontFamily = manrope, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp),
     labelLarge = defaults.labelLarge.copy(fontFamily = manrope, fontWeight = FontWeight.Bold),
     labelMedium = defaults.labelMedium.copy(fontFamily = manrope, fontWeight = FontWeight.SemiBold),
-    labelSmall = defaults.labelSmall.copy(fontFamily = manrope, fontWeight = FontWeight.SemiBold)
+    labelSmall = defaults.labelSmall.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.sp, fontFamily = manrope, fontWeight = FontWeight.SemiBold)
 )
 
 private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(18.dp)
 )
 
 internal val FrancaLightColors = lightColorScheme(
@@ -69,13 +69,13 @@ internal val FrancaLightColors = lightColorScheme(
     secondaryContainer = Color(0xFFEAF0FF), onSecondaryContainer = Color(0xFF101D53),
     tertiary = Color(0xFF006849), onTertiary = Color.White,
     tertiaryContainer = Color(0xFFE2F4EA), onTertiaryContainer = Color(0xFF004B35),
-    background = Color(0xFFF3F6FC), onBackground = Color(0xFF101829),
+    background = Color(0xFFF6F7F9), onBackground = Color(0xFF101829),
     surface = Color.White, onSurface = Color(0xFF101829),
-    surfaceVariant = Color(0xFFE5EFFC), onSurfaceVariant = Color(0xFF45516A),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF3F6FC),
-    surfaceContainer = Color(0xFFF3F6FC), surfaceContainerHigh = Color(0xFFEAF0FF),
-    surfaceContainerHighest = Color(0xFFE5EFFC), surfaceDim = Color(0xFFE5EFFC), surfaceBright = Color.White,
-    outline = Color(0xFF45516A), outlineVariant = Color(0xFFCEDFFD),
+    surfaceVariant = Color(0xFFE8EDF4), onSurfaceVariant = Color(0xFF45516A),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF6F7F9),
+    surfaceContainer = Color(0xFFF6F7F9), surfaceContainerHigh = Color(0xFFEAF0FF),
+    surfaceContainerHighest = Color(0xFFE8EDF4), surfaceDim = Color(0xFFE8EDF4), surfaceBright = Color.White,
+    outline = Color(0xFF45516A), outlineVariant = Color(0xFFD8DEE7),
     inverseSurface = Color(0xFF101D53), inverseOnSurface = Color(0xFFD1E3FF), inversePrimary = Color(0xFFABC2FF),
     error = Color(0xFFBA1537), onError = Color.White, errorContainer = Color(0xFFFFE7EC),
     onErrorContainer = Color(0xFF850C2B), surfaceTint = Color(0xFF234DF3)
@@ -101,13 +101,12 @@ internal val FrancaDarkColors = darkColorScheme(
 )
 
 internal data class FrancaBrandColors(
-    val balanceStart: Color,
-    val balanceEnd: Color,
+    val balance: Color,
     val onBalance: Color
 )
 
-private val lightBrand = FrancaBrandColors(Color(0xFF09184E), Color(0xFF1642DD), Color.White)
-private val darkBrand = FrancaBrandColors(Color(0xFF132254), Color(0xFF2045B7), Color(0xFFF1F4FF))
+private val lightBrand = FrancaBrandColors(Color(0xFF112D69), Color.White)
+private val darkBrand = FrancaBrandColors(Color(0xFF1C376C), Color(0xFFF1F4FF))
 private val LocalFrancaBrand = staticCompositionLocalOf { lightBrand }
 private val LocalFrancaDarkAppearance = compositionLocalOf { false }
 

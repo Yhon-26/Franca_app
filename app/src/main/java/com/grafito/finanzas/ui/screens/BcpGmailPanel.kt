@@ -83,7 +83,7 @@ internal fun BcpGmailPanel() {
                     error.statusCode == CommonStatusCodes.CANCELED ->
                         "La autorización se cerró. Vuelve a conectar Gmail y confirma el permiso en Google."
                     error.statusCode == CommonStatusCodes.NETWORK_ERROR ->
-                        "Google no pudo conectarse. Revisa internet e intenta de nuevo."
+                        "No pudimos conectar con Google. Revisa tu conexión e inténtalo de nuevo."
                     else -> "Google no pudo autorizar Gmail (código ${error.statusCode})."
                 }
             } catch (_: Exception) {
@@ -125,7 +125,7 @@ internal fun BcpGmailPanel() {
                 Text("Google concede a Franca permiso para leer el buzón de Gmail. Franca lo usa para buscar correos de BCP de los últimos 7 días, incluidos pagos a celular y QR. Tú confirmas cada gasto.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val needsAuthorization = connection.email == null || connection.status == "authorization"
-                Text("Respaldo opcional. Desactivarlo detiene las revisiones de Gmail y mantiene disponible el lector de pantalla de BCP.",
+                Text("Si desactivas la revisión de Gmail, aún podrás compartir comprobantes desde BCP.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (needsAuthorization) {
                     Button(enabled = !busy, onClick = {

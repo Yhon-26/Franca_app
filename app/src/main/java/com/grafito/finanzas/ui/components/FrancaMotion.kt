@@ -23,7 +23,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import com.grafito.finanzas.ui.theme.FrancaTiming
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,16 +50,16 @@ internal fun <T> FrancaPages(
         contentAlignment = Alignment.TopCenter,
         transitionSpec = {
             val direction = if (forward(initialState, targetState)) 1 else -1
-            val duration = if (detail) 290 else 245
+            val duration = if (detail) FrancaTiming.detail else FrancaTiming.page
             if (!ValueAnimator.areAnimatorsEnabled()) {
                 (EnterTransition.None togetherWith ExitTransition.None).using(null)
             } else {
-                val enter = slideInHorizontally(tween(duration, easing = FastOutSlowInEasing)) {
+                val enter = slideInHorizontally(tween(duration, easing = FrancaTiming.curve)) {
                     direction * it / (if (detail) 6 else 10)
-                } + fadeIn(tween(165, delayMillis = 55))
-                val exit = slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) {
+                } + fadeIn(tween(FrancaTiming.selection, delayMillis = 30))
+                val exit = slideOutHorizontally(tween(FrancaTiming.selection, easing = FrancaTiming.curve)) {
                     -direction * it / 14
-                } + fadeOut(tween(115))
+                } + fadeOut(tween(FrancaTiming.feedback))
                 (enter togetherWith exit).using(null)
             }
         },
@@ -91,7 +91,7 @@ internal fun Modifier.francaPageEnter(destination: Any?, forward: Boolean = true
     LaunchedEffect(progress) {
         previous.value = destination
         if (progress.value < 1f) {
-            progress.animateTo(1f, tween(durationMillis = 235, easing = FastOutSlowInEasing))
+            progress.animateTo(1f, tween(durationMillis = FrancaTiming.page, easing = FrancaTiming.curve))
         }
     }
     return graphicsLayer {
@@ -114,12 +114,12 @@ internal fun Modifier.amountChange(value: String): Modifier {
     }
     LaunchedEffect(value) {
         previous.value = value
-        if (reveal.value < 1f) reveal.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
+        if (reveal.value < 1f) reveal.animateTo(1f, tween(FrancaTiming.selection, easing = FrancaTiming.curve))
     }
     return graphicsLayer {
         val delta = 1f - reveal.value
-        translationY = 6.dp.toPx() * delta
-        alpha = 1f - .42f * delta
+        translationY = 3.dp.toPx() * delta
+        alpha = 1f - .22f * delta
     }
 }
 
@@ -143,6 +143,6 @@ internal fun Modifier.pressFeedback(source: MutableInteractionSource, depth: Flo
 
 @Composable
 internal fun Modifier.expandArrow(expanded: Boolean): Modifier {
-    val angle = animateFloatAsState(if (expanded) 180f else 0f, tween(210), label = "Desplegar")
+    val angle = animateFloatAsState(if (expanded) 180f else 0f, tween(FrancaTiming.page), label = "Desplegar")
     return graphicsLayer { rotationZ = angle.value }
 }

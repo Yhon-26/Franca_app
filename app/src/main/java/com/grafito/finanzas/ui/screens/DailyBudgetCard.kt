@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaTiming
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -54,7 +56,10 @@ internal fun DailyBudgetCard(budget: SmartBudget, balance: Long, onBudget: () ->
                         Text(Money.format(available), Modifier.amountChange(available.toString()), style = type.headlineSmall, fontWeight = FontWeight.ExtraBold,
                             color = colors.primary)
                     } else {
-                        Text("Gastos de hoy · ${Money.format(home.todaySpent)}", style = type.titleSmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Gastos de hoy", style = type.titleSmall)
+                            Text(Money.format(home.todaySpent), style = type.titleSmall)
+                        }
                         Text("Configurar presupuesto diario", style = type.bodyMedium, color = colors.primary)
                     }
                 }
@@ -64,7 +69,7 @@ internal fun DailyBudgetCard(budget: SmartBudget, balance: Long, onBudget: () ->
             if (target != null) {
                 val fill by animateFloatAsState(
                     if (target > 0) (home.todaySpent.toDouble() / target).coerceIn(0.0, 1.0).toFloat() else 1f,
-                    animationSpec = tween(380), label = "Consumo diario")
+                    animationSpec = tween(FrancaTiming.detail), label = "Consumo diario")
                 LinearProgressIndicator(
                     progress = { fill },
                     modifier = Modifier.fillMaxWidth().height(7.dp),

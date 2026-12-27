@@ -40,8 +40,8 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.atan2
 
-private val accents = listOf(0xFF254BEE, 0xFF008779, 0xFFDA6721, 0xFF824DC8, 0xFFD03874, 0xFF177DA8)
-private val nightAccents = listOf(0xFF99AFFF, 0xFF48CFBC, 0xFFFFAC6B, 0xFFC699FF, 0xFFFF8AB6, 0xFF68C7ED)
+private val accents = listOf(0xFF254BEE, 0xFF008779, 0xFFDA6721, 0xFF597B21, 0xFFD03874, 0xFF177DA8)
+private val nightAccents = listOf(0xFF99AFFF, 0xFF48CFBC, 0xFFFFAC6B, 0xFFB8DA75, 0xFFFF8AB6, 0xFF68C7ED)
 
 @Composable
 internal fun chartColor(index: Int): Color {

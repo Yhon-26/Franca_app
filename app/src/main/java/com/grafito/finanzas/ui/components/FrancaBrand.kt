@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,22 +34,24 @@ internal val MaterialTheme.francaIdentity: FrancaIdentityColors
 internal fun FrancaBrand() {
     val name = stringResource(R.string.app_name)
     val ink = ColorFilter.tint(MaterialTheme.francaIdentity.ink)
-    Row(
-        modifier = Modifier.clearAndSetSemantics { contentDescription = name },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(44.dp)) {
-            Image(painterResource(R.drawable.franca_symbol_strokes), contentDescription = null,
-                modifier = Modifier.matchParentSize(), colorFilter = ink)
-            Image(painterResource(R.drawable.franca_symbol_knots), contentDescription = null,
-                modifier = Modifier.matchParentSize())
+    BoxWithConstraints(Modifier.clearAndSetSemantics { contentDescription = name }) {
+        val markSize = if (maxWidth < 140.dp) 32.dp else 40.dp
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(markSize)) {
+                Image(painterResource(R.drawable.franca_symbol_strokes), contentDescription = null,
+                    modifier = Modifier.matchParentSize(), colorFilter = ink)
+                Image(painterResource(R.drawable.franca_symbol_knots), contentDescription = null,
+                    modifier = Modifier.matchParentSize())
+            }
+            if (this@BoxWithConstraints.maxWidth >= 110.dp) Image(
+                painter = painterResource(R.drawable.franca_wordmark),
+                contentDescription = null,
+                modifier = Modifier.width(104.dp).aspectRatio(3.398f),
+                colorFilter = ink
+            )
         }
-        Image(
-            painter = painterResource(R.drawable.franca_wordmark),
-            contentDescription = null,
-            modifier = Modifier.width(116.dp).aspectRatio(3.398f),
-            colorFilter = ink
-        )
     }
 }

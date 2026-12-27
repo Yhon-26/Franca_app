@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import com.grafito.finanzas.ui.components.pressFeedback
 import com.grafito.finanzas.ui.components.rememberPressSource
 import com.grafito.finanzas.R
@@ -67,7 +69,7 @@ internal fun TransferSheet(
             }
             RegisterBody(padOpen, amount, !saving, onKey = { amount = amount.editAmount(it); failed = false }) {
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState(), overscrollEffect = null).padding(horizontal = 20.dp, vertical = 8.dp),
+                    Modifier.weight(1f).verticalScroll(rememberScrollState(), overscrollEffect = null).padding(horizontal = FrancaSize.gutter, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     RegisterAmount(amount, { amount = it; failed = false }, enabled = !saving, padOpen = padOpen,
@@ -84,14 +86,14 @@ internal fun TransferSheet(
                         label = { Text(stringResource(R.string.field_optional_note)) }, singleLine = true, enabled = !saving)
                 }
                 if (failed) Text(stringResource(R.string.transfer_no_se_pudo_guardar_revisa_las_cuentas_e),
-                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    Modifier.padding(horizontal = FrancaSize.gutter, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.error)
             }
             val savePress = rememberPressSource()
             Button(
                 interactionSource = savePress,
                 enabled = !saving && cents != null && from != null && to != null,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp).pressFeedback(savePress),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = FrancaSize.gutter, vertical = 10.dp).heightIn(min = FrancaSize.action).pressFeedback(savePress),
                 onClick = {
                     if (!saving && cents != null && from != null && to != null) {
                         saving = true

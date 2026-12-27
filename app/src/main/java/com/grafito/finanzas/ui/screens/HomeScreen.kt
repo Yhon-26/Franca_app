@@ -1,5 +1,9 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaTiming
+
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import com.grafito.finanzas.ui.components.pressFeedback
 import com.grafito.finanzas.ui.components.rememberPressSource
 import com.grafito.finanzas.ui.components.expandArrow
@@ -22,7 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.ListAlt
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material.icons.outlined.StarOutline
@@ -34,7 +38,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.Path
 import com.grafito.finanzas.ui.components.amountChange
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -132,7 +134,7 @@ internal fun HomeScreen(
             page.fillMaxSize().verticalScroll(homeScroll).padding(top = 10.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(horizontal = FrancaSize.gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 BalanceCard(data.accounts, data.balances, incomes, expenses, layout.compact, data.goals.sumOf { it.reserved }, onOpenAccounts)
 
                 if (budget != null && budget.today == today) BudgetWarning(budget, onBudget)
@@ -151,15 +153,19 @@ internal fun HomeScreen(
                 key(section) {
                     when (section) {
                         HomeSection.BUDGET -> if (budget != null && budget.today == today) {
-                            Box(Modifier.padding(horizontal = 20.dp)) {
+                            Box(Modifier.padding(horizontal = FrancaSize.gutter)) {
                                 DailyBudgetCard(budget, data.available, onBudget)
                             }
                         }
                         HomeSection.SHORTCUTS -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.padding(horizontal = 20.dp)) { SectionTitle(stringResource(R.string.home_atajos), "+ Nuevo", onNewFavorite) }
-                            if (data.favorites.isNotEmpty()) {
+                            Box(Modifier.padding(horizontal = FrancaSize.gutter)) { SectionTitle(stringResource(R.string.home_atajos), "+ Nuevo", onNewFavorite) }
+                            if (data.favorites.isEmpty()) {
+                                Text("Crea un atajo para los gastos que repites.",
+                                    Modifier.padding(horizontal = FrancaSize.gutter),
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
                                 LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 20.dp),
+                                    contentPadding = PaddingValues(horizontal = FrancaSize.gutter),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     items(data.favorites, key = { it.id }) { favorite ->
@@ -169,7 +175,7 @@ internal fun HomeScreen(
                                 }
                             }
                         }
-                        HomeSection.RECENT -> Column(Modifier.padding(horizontal = 20.dp)) {
+                        HomeSection.RECENT -> Column(Modifier.padding(horizontal = FrancaSize.gutter)) {
                             val recent = remember(data.transactions, layout.recentCount) { data.transactions.take(layout.recentCount) }
                             SectionTitle(stringResource(R.string.home_ultimos_movimientos), "Ver todos", onSeeAll)
                             Spacer(Modifier.height(6.dp))
@@ -189,7 +195,7 @@ internal fun HomeScreen(
                         HomeSection.CALENDAR -> Upcoming(data, today, onCalendar)
                         HomeSection.DEBTS -> DebtHighlights(data.debts, onDebts)
                         HomeSection.GOALS -> GoalHighlights(data, onGoals)
-                        HomeSection.SETUP -> Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        HomeSection.SETUP -> Column(Modifier.padding(horizontal = FrancaSize.gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             PaymentSetup(onOpenYapeSettings, onOpenBcpSettings)
                         }
                     }
@@ -224,12 +230,12 @@ private fun HomePendingYape(latest: YapeSuggestion, count: Int, onClick: () -> U
         "$direction · ${Money.format(latest.amountCents)}"
     } else "Elige cuál revisar"
     val icon = when {
-        count > 1 -> Icons.Outlined.ListAlt
+        count > 1 -> Icons.AutoMirrored.Outlined.ListAlt
         latest.outgoing -> Icons.Outlined.NorthEast
         else -> Icons.Outlined.SouthWest
     }
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        shape = MaterialTheme.shapes.medium, border = BorderStroke(FrancaSize.divider, MaterialTheme.colorScheme.outlineVariant)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HomeIcon(icon, Modifier.size(40.dp), 20.dp)
@@ -279,7 +285,7 @@ internal fun BalanceCard(
     val cents = remember(balances) { balances.values.sum() }
     val total = remember(cents) { Money.format(cents) }
     val spoken = remember(cents) { "Saldo total, " + Money.spoken(cents) }
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).balanceBackground().padding(horizontal = 19.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).balanceBackground().padding(horizontal = FrancaSize.gutter, vertical = 16.dp)) {
         Column(Modifier.semantics(mergeDescendants = true) { contentDescription = spoken }) {
             Text(stringResource(R.string.home_saldo_total), color = brand.onBalance, style = MaterialTheme.typography.labelLarge)
             Text(total, color = brand.onBalance, modifier = Modifier.fillMaxWidth().amountChange(total),
@@ -304,8 +310,8 @@ internal fun BalanceCard(
         }
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(tween(235), expandFrom = Alignment.Top) + fadeIn(tween(165)),
-            exit = shrinkVertically(tween(190), shrinkTowards = Alignment.Top) + fadeOut(tween(120))
+            enter = expandVertically(tween(FrancaTiming.detail), expandFrom = Alignment.Top) + fadeIn(tween(FrancaTiming.selection)),
+            exit = shrinkVertically(tween(190), shrinkTowards = Alignment.Top) + fadeOut(tween(FrancaTiming.feedback))
         ) {
             Column(Modifier.fillMaxWidth()) {
                 accounts.take(3).forEach { account ->
@@ -359,25 +365,13 @@ internal fun Modifier.balanceBackground(): Modifier {
     return drawWithCache {
         val w = size.width
         val h = size.height
-        val surface = Brush.linearGradient(listOf(brand.balanceStart, brand.balanceEnd),
-            start = Offset(0f, h), end = Offset(w, 0f))
-        // Echo the open arch and dots in Franca’s mark, clear of the balance.
-        val arches = List(6) { i ->
-            val x = w * (.56f + .046f * i)
-            Path().apply {
-                moveTo(x, h * .68f)
-                lineTo(x, h * .49f)
-                cubicTo(x, h * .12f, w * .86f, -h * .17f + i * h * .065f, w * 1.17f, h * (.03f + i * .036f))
-            }
-        }
-        val ink = Brush.verticalGradient(0f to Color.White.copy(alpha = .27f), .65f to Color.Transparent)
-        val stroke = Stroke(1.4.dp.toPx())
+        val stroke = Stroke(2.dp.toPx())
+        val radius = minOf(w * .19f, h * .35f)
         onDrawBehind {
-            drawRect(surface)
-            arches.forEach { drawPath(it, ink, style = stroke) }
-            for (row in 0..2) for (col in 0..(2 - row)) {
-                drawCircle(brand.onBalance.copy(alpha = .54f - .11f * row), 1.7.dp.toPx(),
-                    Offset(w - (26 + col * 12).dp.toPx(), h * .34f + (row * 12).dp.toPx()))
+            drawRect(brand.balance)
+            repeat(3) { index ->
+                val r = radius + index * 7.dp.toPx()
+                drawCircle(brand.onBalance.copy(alpha = .09f), r, Offset(w, 0f), style = stroke)
             }
         }
     }
@@ -397,7 +391,7 @@ private fun FavoriteTile(favorite: FavoriteEntity, account: AccountEntity?, cate
             .clickable(interactionSource = press, indication = ripple(), role = Role.Button, onClick = onRegister)
             .semantics { contentDescription = action },
         color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(FrancaSize.divider, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

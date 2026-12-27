@@ -60,7 +60,7 @@ internal fun FrancaSoundSettings(data: com.grafito.finanzas.model.FinanceState) 
                     try {
                         prefs.setInterfaceSounds(next)
                     } catch (_: IOException) {
-                        message = "No se pudo guardar el ajuste de sonido."
+                        message = "No pudimos guardar el sonido. Vuelve a intentarlo."
                     }
                 }
             },
@@ -74,8 +74,7 @@ internal fun FrancaSoundSettings(data: com.grafito.finanzas.model.FinanceState) 
                 modifier = Modifier.clickable(role = Role.Button) { playSound(FrancaCue.SAVED) }) {}
         }
     }
-    SummarySettings(data, weekly = false)
-    SummarySettings(data, weekly = true)
+    SummarySettings(data, prefs)
     SettingsRows {
         FrancaNotices.channels.forEachIndexed { index, channel ->
             if (index > 0) SettingsDivider()

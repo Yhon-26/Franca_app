@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import com.grafito.finanzas.ui.components.FrancaSkeleton
 import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.R
@@ -123,20 +125,27 @@ internal fun HistoryScreen(
         startDay = null
         endDay = null
     }
-    val search = history.search
     val settledQuery by produceState(query, query) {
         if (query.isNotBlank()) delay(120)
         value = query
     }
     val cache = history.results
     val request = HistoryRequest(settledQuery, type, selectedAccount?.id, period, zone, reportSelection)
-    val grouped = key(cache, zone, reportSelection) {
+    // Small, unfiltered histories fit in the first frame. Keep searches and large lists off the UI thread.
+    val grouped = if (data.transactions.size <= 64 && settledQuery.isBlank() && type == null &&
+        selectedAccount == null && period == null && reportSelection == null) {
+        remember(cache, request) {
+            cache[request] ?: data.transactions.groupBy {
+                Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate()
+            }.also { cache.put(request, it) }
+        }
+    } else key(cache, request) {
         produceState(cache[request], request) {
             value = cache[request] ?: withContext(Dispatchers.Default) {
                 val entries = if (reportSelection == null) data.transactions else FinanceMath.reportEntries(
                     data.transactions, reportSelection, zone
                 )
-                val matches = search.filter(settledQuery, type, selectedAccount?.id, period, entries) { ensureActive() }
+                val matches = history.search.filter(request.query, request.type, request.accountId, request.period, entries) { ensureActive() }
                 // Consecutive movements usually share a local day. Convert the boundaries once per day.
                 var day = LocalDate.ofEpochDay(0)
                 var dayStart = 0L
@@ -184,7 +193,7 @@ internal fun HistoryScreen(
 
     LazyColumn(
         modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(start = FrancaSize.gutter, end = FrancaSize.gutter, top = 18.dp, bottom = 24.dp)
     ) {
         item(key = "controls", contentType = "controls") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -259,7 +268,7 @@ internal fun HistoryScreen(
                 HistoryMessage(
                     icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                     title = "Aún no tienes movimientos",
-                    description = "Registra un gasto o ingreso para verlo aquí.",
+                    description = "Toca + para registrar tu primer gasto o ingreso.",
                     actionLabel = null,
                     onAction = null
                 )

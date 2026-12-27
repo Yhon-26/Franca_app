@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.components
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PostAdd
@@ -39,7 +41,7 @@ fun SectionTitle(title: String, actionLabel: String? = null, onAction: (() -> Un
         maxItemsInEachRow = if (stacked) 1 else 2) {
         Text(title, Modifier.weight(1f).align(Alignment.CenterVertically).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         if (actionLabel != null && onAction != null) {
-            FilledTonalButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text(actionLabel) }
+            TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = FrancaSize.gap, vertical = 6.dp), modifier = Modifier.heightIn(min = FrancaSize.touch)) { Text(actionLabel) }
         }
     }
 }

@@ -1,7 +1,11 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,7 +37,7 @@ private val spanish = Locale.forLanguageTag("es-PE")
 internal fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern, spanish)).replaceFirstChar { it.titlecase(spanish) }
 private fun Long.localDay() = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
 private val markers = mapOf(EntryType.INCOME to Color(0xFF009C70), EntryType.EXPENSE to Color(0xFFE24959),
-    EntryType.TRANSFER to Color(0xFF397AFF), "Ahorro" to Color(0xFFA16BEA),
+    EntryType.TRANSFER to Color(0xFF397AFF), "Ahorro" to Color(0xFF177C95),
     "Pendiente" to Color(0xFFFF921D), "Estimado" to Color.Gray)
 
 @Composable
@@ -44,7 +48,7 @@ internal fun Upcoming(data: FinanceState, today: LocalDate, open: (CalendarEvent
     val start = today.toEpochDay()
     val bills = list.filterNot { it.event.income }
     val next = list.firstOrNull { it.event.income && it.event.day >= start }
-    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(horizontal = FrancaSize.gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Próximos pagos", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             FilledTonalButton({ open(null) }) { Text("Calendario financiero") }
@@ -172,9 +176,8 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
     Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         PlanBars()
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Calendario", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Column(Modifier.safeDrawingPadding().padding(horizontal = FrancaSize.gap)) {
+                val tools: @Composable RowScope.() -> Unit = {
                     ManualVoiceButton(true, false, {}, "Programa el alquiler de 900 soles cada mes",
                         "Dictar evento o consulta", "Indica un evento o pregunta por tus pagos.") { phrase ->
                         val answer = calendarPhrase(phrase, data, today)
@@ -186,9 +189,21 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
                     }
                     IconButton({ insights = !insights }) { Icon(Icons.Outlined.Lightbulb, "Sugerencias") }
                     TextButton({ epoch = today.toEpochDay(); insights = false }) { Text("Hoy") }
-                    IconButton(close) { Icon(Icons.Outlined.Close, "Cerrar calendario") }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val stacked = maxWidth < 332.dp || LocalDensity.current.fontScale > 1.1f
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Calendario", Modifier.weight(1f).semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall)
+                            if (!stacked) tools()
+                            IconButton(close) { Icon(Icons.Outlined.Close, "Cerrar calendario") }
+                        }
+                        if (stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically, content = tools)
+                    }
+                }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Mes", "Semana", "Agenda", "Saldo").forEachIndexed { i, label ->
                         PlanChip(mode == i && !insights, { mode = i; insights = false }, { Text(label) })
                     }
@@ -207,7 +222,7 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
                             }
                             IconButton({ move(1) }) { Icon(Icons.Outlined.ChevronRight, "Siguiente") }
                         }
-                        PlanSummary("Ingresos · ${Money.format(totals.income)}", "Gastos · ${Money.format(totals.expenses)}")
+                        PlanSummary("Ingresos · ${Money.format(totals.income)}", "Gastos · ${Money.format(totals.expenses)}", compact = true)
                     }
                     if (insights) {
                         item {
@@ -244,36 +259,47 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
                         val first = if (mode == 1) day else month.atDay(1)
                         val monday = first.minusDays(first.dayOfWeek.value - 1L)
                         val rows = if (mode == 1) 1 else (first.dayOfWeek.value - 1 + month.lengthOfMonth() + 6) / 7
-                        Row {
-                            listOf("Lu","Ma","Mi","Ju","Vi","Sá","Do").forEach {
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(it, style = MaterialTheme.typography.labelMedium) }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val cell = maxOf(FrancaSize.touch, 36.dp * LocalDensity.current.fontScale)
+                            val gridWidth = maxOf(maxWidth, cell * 7)
+                            val gridScroll = rememberScrollState()
+                            val overflow = with(LocalDensity.current) { (gridWidth - maxWidth).roundToPx() }
+                            LaunchedEffect(day.dayOfWeek, gridWidth, maxWidth) {
+                                gridScroll.scrollTo(overflow * (day.dayOfWeek.value - 1) / 6)
                             }
-                        }
-                        repeat(rows) { week ->
-                            Row {
-                                repeat(7) { index ->
-                                    val date = monday.plusDays(week * 7L + index)
-                                    val types = entries[date].orEmpty().map { it.type }.toMutableSet()
-                                    if (date in savings) types.add("Ahorro")
-                                    planned[date]?.filter { it.left > 0 }?.forEach {
-                                        types.add(if (it.event.goalId != null) "Ahorro" else if (it.event.estimate) "Estimado" else "Pendiente")
+                            Column(Modifier.horizontalScroll(gridScroll).width(gridWidth)) {
+                                Row {
+                                    listOf("Lu","Ma","Mi","Ju","Vi","Sá","Do").forEach {
+                                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(it, style = MaterialTheme.typography.labelMedium) }
                                     }
-                                    val descriptions = types.map { markerLabels[markers.keys.indexOf(it)] }
-                                    val selected = date == day
-                                    val palette = MaterialTheme.colorScheme
-                                    val ink = when {
-                                        selected -> palette.onPrimary
-                                        YearMonth.from(date) != month -> palette.onSurfaceVariant.copy(alpha = .6f)
-                                        else -> palette.onSurface
-                                    }
-                                    Column(Modifier.weight(1f).height(48.dp).clickable { epoch = date.toEpochDay() }
-                                        .semantics { contentDescription = date.label("d MMMM yyyy") + " " + descriptions.joinToString() },
-                                        horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Box(Modifier.size(34.dp).background(if (selected) palette.primary else Color.Transparent, CircleShape)
-                                            .then(if (date == today) Modifier.border(1.dp, palette.primary, CircleShape) else Modifier),
-                                            contentAlignment = Alignment.Center) { Text(date.dayOfMonth.toString(), color = ink) }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            types.forEach { Box(Modifier.size(5.dp).background(markers.getValue(it), CircleShape)) }
+                                }
+                                repeat(rows) { week ->
+                                    Row {
+                                        repeat(7) { index ->
+                                            val date = monday.plusDays(week * 7L + index)
+                                            val types = entries[date].orEmpty().map { it.type }.toMutableSet()
+                                            if (date in savings) types.add("Ahorro")
+                                            planned[date]?.filter { it.left > 0 }?.forEach {
+                                                types.add(if (it.event.goalId != null) "Ahorro" else if (it.event.estimate) "Estimado" else "Pendiente")
+                                            }
+                                            val descriptions = types.map { markerLabels[markers.keys.indexOf(it)] }
+                                            val selected = date == day
+                                            val palette = MaterialTheme.colorScheme
+                                            val ink = when {
+                                                selected -> palette.onPrimary
+                                                YearMonth.from(date) != month -> palette.onSurfaceVariant
+                                                else -> palette.onSurface
+                                            }
+                                            Column(Modifier.weight(1f).heightIn(min = cell).selectable(selected, role = Role.RadioButton) { epoch = date.toEpochDay() }
+                                                .semantics { contentDescription = date.label("d MMMM yyyy") + " " + descriptions.joinToString() },
+                                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Box(Modifier.size(cell - 12.dp).background(if (selected) palette.primary else Color.Transparent, CircleShape)
+                                                    .then(if (date == today) Modifier.border(1.dp, palette.primary, CircleShape) else Modifier),
+                                                    contentAlignment = Alignment.Center) { Text(date.dayOfMonth.toString(), color = ink) }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    types.forEach { Box(Modifier.size(5.dp).background(markers.getValue(it), CircleShape)) }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -281,7 +307,8 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
                         }
                     }
                     if (mode != 2) item {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             markerLabels.forEachIndexed { i, label ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(7.dp).background(markers.values.elementAt(i), CircleShape))

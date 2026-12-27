@@ -1,6 +1,5 @@
 package com.grafito.finanzas.ui.screens
 
-import android.app.NotificationManager
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -32,13 +31,37 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun SummarySettings(data: FinanceState, weekly: Boolean) {
-    val context = LocalContext.current
-    val app = context.applicationContext
-    val prefs = remember(app) { UserPreferences(app) }
+private fun summarySchedule(prefs: UserPreferences, weekly: Boolean): DailySchedule? {
     val flow = remember(prefs, weekly) { prefs.summarySchedule(weekly).catch { if (it is IOException) emit(DailySchedule(false, 1200, weekly)) else throw it } }
-    val schedule by flow.collectAsStateWithLifecycle(initialValue = null)
-    val setting = schedule ?: return
+    return flow.collectAsStateWithLifecycle(initialValue = null).value
+}
+
+@Composable
+internal fun SummarySettings(data: FinanceState, prefs: UserPreferences) {
+    val daily = summarySchedule(prefs, false)
+    val weekly = summarySchedule(prefs, true)
+    daily?.let { SummaryRow(data, prefs, it) }
+    weekly?.let { SummaryRow(data, prefs, it) }
+    val manager = LocalContext.current.getSystemService(android.app.NotificationManager::class.java)
+    var blocked by remember { mutableStateOf(emptySet<Boolean>()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(manager) {
+        val disabled = !manager.areNotificationsEnabled()
+        blocked = setOf(false, true).filterTo(mutableSetOf()) {
+            disabled || manager.getNotificationChannel(DailySummaryWorker.tag(it))?.importance == android.app.NotificationManager.IMPORTANCE_NONE
+        }
+        onPauseOrDispose { }
+    }
+    val missing = listOfNotNull(daily, weekly).filter { it.enabled && it.weekly in blocked }
+    if (missing.isNotEmpty()) {
+        val summary = if (missing.size == 2) "los resúmenes diario y semanal" else if (missing.first().weekly) "el resumen semanal" else "el resumen diario"
+        Text("Para recibir $summary, activa las notificaciones en «Permisos de avisos».", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun SummaryRow(data: FinanceState, prefs: UserPreferences, setting: DailySchedule) {
+    val weekly = setting.weekly
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var preview by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -74,12 +97,7 @@ internal fun SummarySettings(data: FinanceState, weekly: Boolean) {
         picker.show()
         onDispose { picker.dismiss() }
     }
-    val manager = app.getSystemService(NotificationManager::class.java)
-    if (setting.enabled && (!manager.areNotificationsEnabled() ||
-            manager.getNotificationChannel(DailySummaryWorker.tag(weekly))?.importance == NotificationManager.IMPORTANCE_NONE)) {
-        Text("Activa el resumen en Permisos de avisos.", style = MaterialTheme.typography.bodySmall)
-    }
-    if (failed) Text("No se pudo guardar el horario.", color = MaterialTheme.colorScheme.error)
+    if (failed) Text("No pudimos guardar el horario. Vuelve a intentarlo.", color = MaterialTheme.colorScheme.error)
     if (preview) SummaryDialog(data, LocalDate.now(), weekly, onClose = { preview = false })
 }
 

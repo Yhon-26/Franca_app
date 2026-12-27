@@ -1,6 +1,6 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_stats" android:layout_width="match_parent"
-    android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="4dp" android:paddingBottom="5dp">
-    <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:gravity="center_vertical"
+    android:layout_height="wrap_content" android:orientation="horizontal" android:baselineAligned="false" android:paddingTop="4dp" android:paddingBottom="5dp">
+    <LinearLayout android:orientation="vertical" android:gravity="center_vertical"
         android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
         <TextView android:layout_width="match_parent" android:layout_height="19dp"
             android:text="@string/widget_left" android:textColor="#E1EAFF" android:textSize="14sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp" android:maxLines="1" />
@@ -9,7 +9,7 @@
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="19sp"
             android:autoSizeStepGranularity="1sp" android:gravity="center_vertical" />
     </LinearLayout>
-    <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:gravity="center_vertical"
+    <LinearLayout android:orientation="vertical" android:gravity="center_vertical"
         android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
         <TextView android:layout_width="match_parent" android:layout_height="19dp"
             android:text="@string/widget_spent" android:textColor="#E1EAFF" android:textSize="14sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp" android:maxLines="1" />

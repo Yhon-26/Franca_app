@@ -47,7 +47,7 @@
     <string name="home_aun_no_tienes_movimientos">Aún no tienes movimientos</string>
     <string name="home_avisos_de_pagos">Avisos de pagos</string>
     <string name="home_este_mes">Este mes</string>
-    <string name="home_registra_un_gasto_un_ingreso_o_una_transferencia">Registra un gasto, un ingreso o una transferencia para verlo aquí.</string>
+    <string name="home_registra_un_gasto_un_ingreso_o_una_transferencia">Toca + para registrar un gasto o ingreso. Mantén pulsado + para transferir entre cuentas.</string>
     <string name="home_saldo_total">Saldo total</string>
     <string name="home_ultimos_movimientos">Últimos movimientos</string>
     <string name="home_ver_todas_las_cuentas">Ver todas las cuentas</string>
@@ -88,7 +88,7 @@
     <string name="reports_mes_siguiente">Mes siguiente</string>
     <string name="reports_more_spending">%1$s más de gasto</string>
     <string name="reports_no_previous_expenses">Sin gastos en el periodo anterior</string>
-    <string name="reports_no_se_pudo_guardar_el_presupuesto">No se pudo guardar el presupuesto.</string>
+    <string name="reports_no_se_pudo_guardar_el_presupuesto">No pudimos guardar el presupuesto. Vuelve a intentarlo.</string>
     <string name="reports_presupuesto_del_mes">Presupuesto del mes</string>
     <string name="reports_quitar_presupuesto">Quitar presupuesto</string>
     <string name="reports_same_spending">El mismo gasto</string>

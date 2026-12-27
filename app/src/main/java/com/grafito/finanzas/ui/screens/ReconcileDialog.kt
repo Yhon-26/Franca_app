@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -68,7 +70,7 @@ internal fun ReconcileDialog(account: AccountEntity, data: FinanceState, onEdit:
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding().padding(vertical = 8.dp)) {
                 RegisterHeader("Conciliar cuenta", "Cerrar conciliación", close)
-                LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                LazyColumn(contentPadding = PaddingValues(horizontal = FrancaSize.gutter, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
                         PlanSummary(account.name + " · " + Money.format(balance), when {

@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,7 +45,7 @@ internal fun VoiceReview(command: VoiceCommand, data: FinanceState,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background) {
         RegisterHeader("Franca Voz", "Cerrar revisión", ::dismiss, !busy)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = FrancaSize.gutter, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (command) {
                 is VoiceCommand.PairOfExpenses -> {
@@ -94,7 +96,7 @@ internal fun VoiceReview(command: VoiceCommand, data: FinanceState,
                         } finally { busy = false }
                     }
                 }
-            }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy) {
+            }, Modifier.fillMaxWidth().heightIn(min = FrancaSize.action), enabled = !busy) {
                 Text(confirm?.first ?: "Entendido")
             }
             if (confirm != null) TextButton(::dismiss, Modifier.fillMaxWidth(), enabled = !busy) { Text("Cancelar") }

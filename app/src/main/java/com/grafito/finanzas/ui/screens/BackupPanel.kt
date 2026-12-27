@@ -72,11 +72,15 @@ internal fun BackupPanel(onBeforeRestore: () -> Unit, vm: BackupViewModel = view
             title = { Text(if (exporting) "Proteger tu copia" else "Abrir copia cifrada") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(if (exporting) "Elige una contraseña de al menos 12 caracteres. No se guarda en la app. Guarda la copia fuera del almacenamiento privado de Franca."
-                         else "Introduce la contraseña de la copia. Primero podrás revisar su contenido; tus datos actuales todavía no cambiarán.")
+                    Text(if (exporting) "Usa al menos 12 caracteres. Franca no guarda tu contraseña. Guarda la copia fuera de la app."
+                         else "Ingresa la contraseña para revisar la copia. Tus datos solo cambiarán si confirmas la restauración.")
                     OutlinedTextField(value = password, onValueChange = { password = it.take(256) }, label = { Text("Contraseña de la copia") },
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true)
-                    if (exporting) OutlinedTextField(value = confirmation, onValueChange = { confirmation = it.take(256) },
+                    val mismatch = confirmation.isNotEmpty() && !password.startsWith(confirmation)
+                    if (exporting) OutlinedTextField(isError = mismatch, supportingText = {
+                        if (mismatch) Text("Las contraseñas no coinciden.")
+                        else if (confirmation.isNotEmpty() && confirmation != password) Text("Completa la contraseña.")
+                    }, value = confirmation, onValueChange = { confirmation = it.take(256) },
                         label = { Text("Repetir contraseña") }, visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true)
                     state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -118,7 +122,8 @@ internal fun BackupPanel(onBeforeRestore: () -> Unit, vm: BackupViewModel = view
                 }
             },
             confirmButton = {
-                TextButton(onClick = { vm.restore(onBeforeRestore) }) { Text("Reemplazar y restaurar") }
+                TextButton(onClick = { vm.restore(onBeforeRestore) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Reemplazar y restaurar") }
             },
             dismissButton = { TextButton(onClick = vm::closePreview) { Text("Cancelar") } }
         )

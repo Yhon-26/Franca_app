@@ -1,5 +1,9 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaTiming
+
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import com.grafito.finanzas.ui.components.pressFeedback
 import com.grafito.finanzas.ui.components.rememberPressSource
 import com.grafito.finanzas.ui.components.expandArrow
@@ -9,7 +13,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -254,7 +257,7 @@ internal fun QuickAddSheet(
                 }
             }
             if (!favoriteOnly && !transfer) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = FrancaSize.gutter, vertical = 4.dp)) {
                     MovementTypes(type, enabled = !saving) { next ->
                         if (type != next) {
                             playSound(FrancaCue.TAP)
@@ -321,20 +324,20 @@ internal fun QuickAddSheet(
                         onClick = { openPicker(RegisterPicker.CATEGORY) }
                     )
                     if (!transfer && sourceShortcut == null && (suggestion != null || frequent.isNotEmpty())) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (suggestion != null) {
-                                item(key = "suggested") {
+                                key("suggested") {
                                     SuggestionChip(
                                         onClick = { categoryId = suggestion.id }, enabled = !saving,
-                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        modifier = Modifier.heightIn(min = FrancaSize.touch),
                                         label = { Text("Sugerida · ${suggestion.name}") },
                                         icon = { Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp)) }
                                     )
                                 }
                             }
-                            items(frequent.filter { it.id != suggestion?.id }, key = { it.id }) { item ->
+                            frequent.filter { it.id != suggestion?.id }.forEach { item ->
                                 FilterChip(selected = categoryId == item.id, onClick = { categoryId = item.id },
-                                    enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
+                                    enabled = !saving, modifier = Modifier.heightIn(min = FrancaSize.touch),
                                     label = { Text(item.name) },
                                     leadingIcon = { Icon(categoryIcon(item), null, Modifier.size(16.dp)) })
                             }
@@ -368,7 +371,7 @@ internal fun QuickAddSheet(
                         )
                     }
                     if (canAddFavorite) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        Row(Modifier.fillMaxWidth().heightIn(min = FrancaSize.touch)
                             .toggleable(value = addFavorite, enabled = !saving, role = Role.Switch) { addFavorite = it },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(stringResource(R.string.register_guardar_como_atajo), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -399,7 +402,7 @@ internal fun QuickAddSheet(
                     }
                 },
                 enabled = cents != null && account != null && !saving && (!transfer || (target != null && target != account)),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp).pressFeedback(savePress),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = FrancaSize.gutter, vertical = 10.dp).heightIn(min = FrancaSize.action).pressFeedback(savePress),
                 shape = MaterialTheme.shapes.medium
             ) { Text(saveLabel) }
         }
@@ -447,12 +450,12 @@ internal fun RegisterHeader(title: String, closeLabel: String, onClose: () -> Un
 @Composable
 private fun MovementTypes(type: String, enabled: Boolean, onSelect: (String) -> Unit) {
     val offset by androidx.compose.animation.core.animateFloatAsState(
-        if (type == EntryType.INCOME) 1f else 0f, androidx.compose.animation.core.tween(205), label = "Selector")
-    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer, CircleShape).padding(3.dp)) {
+        if (type == EntryType.INCOME) 1f else 0f, androidx.compose.animation.core.tween(FrancaTiming.selection), label = "Selector")
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium).padding(3.dp)) {
         Box(Modifier.matchParentSize()) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(.5f)
                 .graphicsLayer { translationX = size.width * offset }
-                .background(MaterialTheme.colorScheme.primary, CircleShape))
+                .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small))
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             listOf(EntryType.EXPENSE to "Gasto", EntryType.INCOME to "Ingreso").forEach { (value, label) ->
@@ -461,7 +464,7 @@ private fun MovementTypes(type: String, enabled: Boolean, onSelect: (String) -> 
                     if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
                     label = "Tipo de movimiento")
                 Row(
-                    Modifier.weight(1f).heightIn(min = 44.dp).clip(CircleShape)
+                    Modifier.weight(1f).heightIn(min = FrancaSize.touch).clip(MaterialTheme.shapes.small)
                         .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(value) })
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -567,13 +570,13 @@ internal fun RegisterAmount(
 @Composable
 private fun ShortcutDetails(note: String, onNoteChange: (String) -> Unit, expanded: Boolean, enabled: Boolean, onNoteFocus: () -> Unit, onToggle: () -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        border = BorderStroke(FrancaSize.divider, MaterialTheme.colorScheme.outlineVariant)) {
         Column {
             RegisterRow(title = stringResource(if (expanded) R.string.register_hide_note else R.string.register_add_note), icon = Icons.AutoMirrored.Outlined.Notes, enabled = enabled,
                 description = "Nota y Guardar como atajo", expanded = expanded, framed = false, onClick = onToggle)
             if (expanded) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                Row(Modifier.fillMaxWidth().heightIn(min = FrancaSize.touch).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.register_nota), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
                     BasicTextField(note, onNoteChange, Modifier.weight(1f).onFocusChanged { if (it.isFocused) onNoteFocus() }.semantics { contentDescription = "Nota" },
@@ -582,7 +585,7 @@ private fun ShortcutDetails(note: String, onNoteChange: (String) -> Unit, expand
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary))
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                Row(Modifier.fillMaxWidth().heightIn(min = FrancaSize.touch).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.register_guardar_como_atajo), Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
                     Text(stringResource(R.string.register_ya_es_un_atajo), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -636,7 +639,7 @@ internal fun RegisterRow(
             if (actionLabel != null) onClick(label = actionLabel, action = null)
         },
         shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface,
-        border = if (framed) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
+        border = if (framed) BorderStroke(FrancaSize.divider, MaterialTheme.colorScheme.outlineVariant) else null
     ) {
         Row(Modifier.heightIn(min = 49.dp).padding(horizontal = 11.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -686,7 +689,7 @@ private fun RegisterAccountPicker(
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(accounts, key = { it.id }) { account ->
                 val selected = account.id == selectedId
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(MaterialTheme.shapes.small)
+                Row(Modifier.fillMaxWidth().heightIn(min = FrancaSize.action).clip(MaterialTheme.shapes.small)
                     .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
                     .selectable(selected, role = Role.RadioButton, onClick = { onSelect(account.id) })
                     .padding(horizontal = 12.dp, vertical = 6.dp),

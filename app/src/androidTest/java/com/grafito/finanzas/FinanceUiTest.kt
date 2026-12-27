@@ -874,7 +874,7 @@ class FinanceUiTest {
             }
             val config = compose.activity.resources.configuration
             val label = compose.onNode(hasText(tab) and hasAnyAncestor(hasContentDescription(tab)), useUnmergedTree = true)
-            if (config.screenWidthDp - 24 >= 320 && config.fontScale <= 1.1f) label.assertIsDisplayed()
+            if (config.screenWidthDp >= 320 && config.fontScale <= 1.15f) label.assertIsDisplayed()
             else label.assertDoesNotExist()
         }
         compose.activityRule.scenario.recreate()
@@ -919,6 +919,35 @@ class FinanceUiTest {
         compose.onNodeWithText("Saldo total").assertIsDisplayed()
         title.assertDoesNotExist()
         assertTrue(runBlocking { repository.snapshot().transactions.isEmpty() })
+    }
+
+    @Test fun accountHistoryBackAndSettingsCloseReturnToOrigin() {
+        compose.onNodeWithContentDescription("Cuentas").performClick()
+        compose.onNodeWithText("Historial").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Movimientos").assertIsSelected()
+        compose.activityRule.scenario.recreate()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithContentDescription("Cuentas").assertIsSelected()
+        compose.onNodeWithContentDescription("Ajustes").performClick()
+        compose.onNodeWithContentDescription("Cerrar ajustes").performClick()
+        compose.onNodeWithContentDescription("Cuentas").assertIsSelected()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithContentDescription("Inicio").assertIsSelected()
+    }
+
+    @Test fun settingsSectionsReturnToOverview() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        compose.onNodeWithContentDescription("Ajustes").performClick()
+        for ((label, file) in listOf("Apariencia" to "tema", "Yape y Plin" to "yape", "BCP" to "bcp",
+            "Sonido y avisos" to "sonido", "Cuenta predeterminada" to "cuenta", "Mis atajos" to "atajos",
+            "Copias de seguridad" to "copias", "Privacidad" to "privacidad")) {
+            compose.onNode(hasText(label) and hasClickAction()).performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Volver a Ajustes").assertIsDisplayed()
+            compose.waitForIdle()
+            capturePreview(app, "ajuste-$file.png")
+            compose.onNodeWithContentDescription("Volver a Ajustes").performClick()
+            compose.onNode(hasText(label) and hasClickAction()).assertIsDisplayed()
+        }
     }
 
     @Test fun settingsBackReturnsThroughBothLevels() {
@@ -2321,8 +2350,13 @@ class FinanceUiTest {
 
     @Test fun walletActionsUseSelectedAccountAndHistoryIncludesBothSides() {
         openWallet()
-        walletRow("Plin").performScrollTo().performClick()
+        scrollToWalletAccount("Plin")
+        walletRow("Plin").assertIsDisplayed().performClick()
+        // Selecting a row returns the list to the pager, recycling offscreen rows.
+        scrollToWalletAccount("Plin")
         walletRow("Plin").assertIsSelected()
+        compose.onNode(hasScrollToIndexAction() and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToIndex(0)
         capturePreview(ApplicationProvider.getApplicationContext(), "conciliar-billetera.png")
         compose.onNodeWithText("Conciliar").performClick()
         compose.onNodeWithText("Plin · S/ 280.00").assertIsDisplayed()
@@ -2339,7 +2373,8 @@ class FinanceUiTest {
         compose.onNodeWithText("Venta por Yape").assertDoesNotExist()
         compose.onNodeWithText("Taxi simulado").assertDoesNotExist()
         compose.onNodeWithContentDescription("Cuentas").performClick()
-        walletRow("Yape").performScrollTo().performClick()
+        scrollToWalletAccount("Yape")
+        walletRow("Yape").assertIsDisplayed().performClick()
         compose.onNodeWithText("Historial").performClick()
         compose.onNodeWithText("Cuenta · Yape").assertIsSelected()
         compose.waitUntil(10000) { compose.onNodeWithText("Venta por Yape").isDisplayed() }
@@ -2381,7 +2416,8 @@ class FinanceUiTest {
 
     @Test fun walletKeepsSelectionWhenAnotherAccountIsDeleted() {
         openWallet()
-        walletRow("Plin").performScrollTo().performClick()
+        scrollToWalletAccount("Plin")
+        walletRow("Plin").assertIsDisplayed().performClick()
         scrollToWalletAccount("BCP")
         compose.onNodeWithContentDescription("Opciones de BCP").performScrollTo().performClick()
         compose.waitUntil(5000) { compose.onNodeWithText("Eliminar cuenta").isDisplayed() }

@@ -2,7 +2,7 @@
         android:layout_width="match_parent" android:layout_height="wrap_content">
         <TextView android:id="@+id/widget_balance_label" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/widget_total" android:textColor="#E1EAFF" android:textSize="12sp" android:maxLines="1" />
-        <TextView android:id="@+id/widget_balance" android:layout_width="match_parent" android:layout_height="33dp"
+        <TextView android:id="@+id/widget_balance" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:text="@string/widget_mask" android:textColor="#FFFFFF" android:textStyle="bold" android:maxLines="1"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="26sp"
             android:autoSizeStepGranularity="1sp" android:gravity="center_vertical" />

@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -76,7 +78,7 @@ internal fun CustomizeHomeSheet(initial: HomeLayout, onDismiss: () -> Unit, onSa
                 Text("Personalizar Inicio", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 IconButton(enabled = !saving, onClick = onDismiss) { Icon(Icons.Outlined.Close, "Cancelar cambios") }
             }
-            LazyColumn(Modifier.weight(1f).testTag("home-sections"), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            LazyColumn(Modifier.weight(1f).testTag("home-sections"), contentPadding = PaddingValues(horizontal = FrancaSize.gutter, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item("balance") {
                     Text("Tarjeta de saldo", style = MaterialTheme.typography.titleMedium)
@@ -188,7 +190,7 @@ internal fun CustomizeHomeSheet(initial: HomeLayout, onDismiss: () -> Unit, onSa
                     }
                 }
             }
-            if (failed) Text("No se pudo guardar el diseño. Inténtalo de nuevo.", Modifier.padding(horizontal = 20.dp), color = colors.error)
+            if (failed) Text("No se pudo guardar el diseño. Inténtalo de nuevo.", Modifier.padding(horizontal = FrancaSize.gutter), color = colors.error)
             Button(onClick = {
                 if (!saving) {
                     saving = true
@@ -196,7 +198,7 @@ internal fun CustomizeHomeSheet(initial: HomeLayout, onDismiss: () -> Unit, onSa
                         try { failed = !onSave(layout) } finally { saving = false }
                     }
                 }
-            }, enabled = !saving, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp)) {
+            }, enabled = !saving, modifier = Modifier.fillMaxWidth().padding(horizontal = FrancaSize.gutter, vertical = 10.dp).heightIn(min = FrancaSize.action)) {
                 Text(if (saving) "Guardando…" else "Guardar diseño")
             }
         }

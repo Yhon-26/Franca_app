@@ -1,5 +1,7 @@
 package com.grafito.finanzas
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.CalendarMonth
 import com.grafito.finanzas.notifications.CalendarWorker
@@ -19,6 +21,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -222,6 +227,10 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         currentTab = Tab.SETTINGS
     }
     BackHandler(enabled = currentTab == Tab.SETTINGS) { currentTab = previousTab }
+    var historyOrigin by rememberSaveable { mutableStateOf(Tab.HOME) }
+    BackHandler(enabled = currentTab != Tab.HOME && currentTab != Tab.SETTINGS) {
+        currentTab = if (currentTab == Tab.HISTORY) historyOrigin else Tab.HOME
+    }
     val tabStates = rememberSaveableStateHolder()
     var actionsOpen by remember { mutableStateOf(false) }
     var quickTransfer by rememberSaveable { mutableStateOf(false) }
@@ -433,11 +442,11 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,
-            modifier = (if (isHome) Modifier.widthIn(max = 620.dp) else Modifier).fillMaxSize()
+            modifier = (if (isHome) Modifier.widthIn(max = FrancaSize.page) else Modifier).fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             topBar = {
                 Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp).heightIn(min = 48.dp),
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = FrancaSize.gutter).heightIn(min = FrancaSize.touch),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.weight(1f)) { FrancaBrand() }
@@ -461,7 +470,11 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                         if (currentTab == Tab.HISTORY && data.isLoaded) {
                             IconButton({ calendarOpen = true }) { Icon(Icons.Outlined.CalendarMonth, "Calendario financiero") }
                         }
-                        FilledTonalIconButton(onClick = { openSettings() }) {
+                        if (currentTab == Tab.SETTINGS) {
+                            IconButton(onClick = { currentTab = previousTab }) {
+                                Icon(Icons.Outlined.Close, "Cerrar ajustes")
+                            }
+                        } else FilledTonalIconButton(onClick = { openSettings() }) {
                             Icon(Icons.Outlined.Settings, stringResource(R.string.nav_settings))
                         }
                     }
@@ -472,7 +485,10 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                     { openCreate() }
                 } else null
                 FloatingNavigationBar(destinations, currentTab.ordinal, onRegister = register,
-                    onExpand = { actionsOpen = true }) { currentTab = Tab.entries[it] }
+                    onExpand = { actionsOpen = true }) {
+                        historyOrigin = Tab.HOME
+                        currentTab = Tab.entries[it]
+                    }
             }
         ) { padding ->
             FrancaPages(
@@ -481,9 +497,9 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                 forward = { from, to -> to.ordinal > from.ordinal }
             ) { tab ->
                 tabStates.SaveableStateProvider(tab.name) {
-                    val page = Modifier.widthIn(max = 620.dp)
+                    val page = Modifier.widthIn(max = FrancaSize.page)
                     when {
-                        loadError -> Column(page.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+                        loadError -> Column(page.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(stringResource(R.string.main_no_se_pudieron_cargar_tus_datos))
                             Button(onClick = vm::retryInitialization) { Text(stringResource(R.string.action_retry)) }
@@ -494,7 +510,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                     Tab.HOME, Tab.REPORTS, Tab.ACCOUNTS -> SkeletonLayout.SUMMARY
                                     else -> SkeletonLayout.MOVEMENTS
                                 }
-                                FrancaSkeleton(layout, page.padding(horizontal = 20.dp, vertical = 12.dp))
+                                FrancaSkeleton(layout, page.padding(horizontal = FrancaSize.gutter, vertical = 12.dp))
                             }
                         }
                         else -> when (tab) {
@@ -523,10 +539,12 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                     onOpenAccounts = { currentTab = Tab.ACCOUNTS },
                                     onNewFavorite = { openCreate(asShortcut = true) },
                                     onSeeAll = {
-                                        if (historyAccount != null) {
-                                            historyAccount = null
-                                            historyVisit++
-                                        }
+                                        historyOrigin = Tab.HOME
+                                        historyAccount = null
+                                        historyDay = null
+                                        historyEnd = null
+                                        historyCutoff = null
+                                        historyVisit++
                                         currentTab = Tab.HISTORY
                                     },
                                     onSelect = { openEdit(it) },
@@ -545,6 +563,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                                 modifier = page,
                                 onQuickAdd = { accountId -> openCreate(accountId = accountId) },
                                 onHistory = { id ->
+                                    historyOrigin = Tab.ACCOUNTS
                                     historyAccount = id
                                     historyCutoff = null
                                     historyDay = null
@@ -650,6 +669,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         SummaryDialog(data, LocalDate.ofEpochDay(day), weeklyDialog != null, weeklyDialog, onClose = { dailyDialog = null }) {
             dailyDialog = null
             historyAccount = null
+            historyOrigin = Tab.HOME
             historyCutoff = weeklyDialog
             historyEnd = day
             historyDay = if (weeklyDialog != null) LocalDate.ofEpochDay(day).weekStart().toEpochDay() else day

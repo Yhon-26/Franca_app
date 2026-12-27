@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.*
@@ -28,8 +30,8 @@ internal fun Long.decimalText() = toBigDecimal().movePointLeft(2).toPlainString(
 internal fun CalendarEvent.timeText() = LocalTime.of(minute / 60, minute % 60).toString()
 
 @Composable
-private fun Options(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
+private fun Options(content: @Composable FlowRowScope.() -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
 }
 
 @Composable
@@ -239,7 +241,7 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
                         goalId = goalId, interval = interval, monthly = repeatMode in 4..8, lastDay = lastDay && repeatMode in 4..8,
                         category = category, account = account, priority = priority, estimate = estimate,
                         notes = notes, lead = lead.toIntOrNull() ?: -1), series))
-                }, Modifier.fillMaxWidth().padding(vertical = 10.dp).heightIn(min = 52.dp), enabled = !busy && name.isNotBlank() && value != null &&
+                }, Modifier.fillMaxWidth().padding(vertical = 10.dp).heightIn(min = FrancaSize.action), enabled = !busy && name.isNotBlank() && value != null &&
                     (!saving || goal != null) && (repeatMode != 9 || interval in 1..365) && value >= (before?.paid ?: 0) && (lead.toIntOrNull() ?: -1) <= 365) { Text("Guardar evento") }
             }
         }

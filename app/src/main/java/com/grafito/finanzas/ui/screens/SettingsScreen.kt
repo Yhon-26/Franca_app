@@ -1,13 +1,13 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -50,7 +50,7 @@ import com.grafito.finanzas.ui.theme.francaDarkAppearance
 import java.io.IOException
 import kotlinx.coroutines.launch
 
-internal enum class SettingsPage(@StringRes val label: Int) {
+internal enum class SettingsPage(@param:StringRes val label: Int) {
     YAPE(R.string.payment_yape),
     BCP(R.string.settings_bcp),
     SOUND(R.string.settings_sound),
@@ -81,7 +81,7 @@ internal fun SettingsScreen(
     BackHandler(enabled = LocalPageActive.current && selectedPage != null) { selectedPage = null }
 
     FrancaPages(selectedPage, modifier, forward = { _, to -> to != null }, detail = true) { page ->
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = FrancaSize.gutter)) {
             if (page == null) {
                 Box(Modifier.padding(vertical = 18.dp)) { ScreenTitle(stringResource(R.string.nav_settings)) }
             } else {
@@ -192,15 +192,14 @@ private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> 
 
 @Composable
 internal fun SettingsRows(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
         Column(content = content)
     }
 }
 
 @Composable
 internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    SettingsRows(modifier) { Column(Modifier.fillMaxWidth().padding(16.dp), content = content) }
+    SettingsRows(modifier) { Column(Modifier.fillMaxWidth().padding(FrancaSize.inset), content = content) }
 }
 
 @Composable
@@ -323,7 +322,7 @@ private fun FavoriteSettings(data: FinanceState, onRemove: (FavoriteEntity) -> U
                         }
                     }
                     Text(stringResource(R.string.settings_registrar_en), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         data.accounts.forEach { account ->
                             FilterChip(selected = (favorite.accountId ?: data.defaultAccountId) == account.id,
                                 onClick = { onAccountChange(favorite, account.id) }, label = { Text(account.name) })

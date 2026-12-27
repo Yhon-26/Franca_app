@@ -57,7 +57,7 @@ internal fun QuickActions(visible: Boolean, onClose: () -> Unit, onAction: (Quic
                     translationY = (1f - progress) * 22.dp.toPx()
                     alpha = progress
                 }.semantics { paneTitle = "Acciones rápidas" },
-                    shape = MaterialTheme.shapes.extraLarge, color = colors.surface, shadowElevation = 12.dp) {
+                    shape = MaterialTheme.shapes.extraLarge, color = colors.surface, shadowElevation = 2.dp) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
                         QuickAction.entries.forEach { action ->
                             val voice = action == QuickAction.VOICE

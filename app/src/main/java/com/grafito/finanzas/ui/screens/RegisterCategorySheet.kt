@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import com.grafito.finanzas.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
@@ -114,7 +116,7 @@ internal fun RegisterCategoryPicker(
             Text(stringResource(R.string.category_sin_resultados_para_esa_busqueda), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         } else {
             Surface(Modifier.fillMaxWidth().weight(1f, fill = false), shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                color = MaterialTheme.colorScheme.surface, border = BorderStroke(FrancaSize.divider, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.selectableGroup()) {
                     LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = listState) {
                         itemsIndexed(results, key = { _, category -> category.id }) { index, category ->

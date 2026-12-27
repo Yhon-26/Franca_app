@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import com.grafito.finanzas.ui.components.FrancaSkeleton
 import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.R
@@ -384,7 +386,7 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
                 IconButton(onClick = onClose, enabled = !busy) { Icon(Icons.Outlined.Close, stringResource(R.string.yape_cerrar_revision)) }
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                .padding(horizontal = FrancaSize.gutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when {
                     candidate.counterpart != null && transfer -> "Envío e ingreso por el mismo monto. Confirma para registrar una sola transferencia."
                     candidate.counterpart != null -> "El ingreso de Yape quedará pendiente para revisarlo por separado."
@@ -445,9 +447,9 @@ internal fun YapeForm(candidate: YapeSuggestion, accounts: List<AccountEntity>, 
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            Column(Modifier.fillMaxWidth().padding(horizontal = FrancaSize.gutter, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Button(enabled = !busy && missing == null, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                Button(enabled = !busy && missing == null, modifier = Modifier.fillMaxWidth().heightIn(min = FrancaSize.action),
                     shape = MaterialTheme.shapes.medium,
                     onClick = {
                         if (account != null && cents != null && (!transfer || otherAccount != null)) {

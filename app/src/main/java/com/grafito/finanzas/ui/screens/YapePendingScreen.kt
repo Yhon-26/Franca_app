@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import com.grafito.finanzas.ui.components.FrancaSkeleton
 import com.grafito.finanzas.ui.components.SkeletonLayout
 import com.grafito.finanzas.R
@@ -49,7 +51,7 @@ internal fun YapePendingScreen(
     val today = LocalDate.now(zone)
     LazyColumn(
         modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)
+        contentPadding = PaddingValues(horizontal = FrancaSize.gutter, vertical = 18.dp)
     ) {
         item(key = "title") {
             Row(
@@ -110,7 +112,7 @@ private fun PendingYapeRow(notice: YapeSuggestion, date: String, onReview: () ->
     val amount = remember(notice.amountCents) { Money.format(notice.amountCents) }
     Surface(
         onClick = onReview, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surface, border = BorderStroke(FrancaSize.divider, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             Modifier.heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 10.dp),

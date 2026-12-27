@@ -12,7 +12,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material3.*
@@ -22,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import com.grafito.finanzas.ui.theme.FrancaSize
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -83,7 +84,8 @@ internal fun ColumnScope.RegisterBody(
 @Composable
 internal fun AmountPad(visible: Boolean, value: TextFieldValue, enabled: Boolean, onKey: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
-    val height = if (LocalConfiguration.current.screenHeightDp >= 820) 54.dp else 48.dp
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val height = if (windowHeight >= with(LocalDensity.current) { 820.dp.roundToPx() }) 54.dp else FrancaSize.touch
     AnimatedVisibility(
         visible = visible,
         enter = expandVertically(tween(180), expandFrom = Alignment.Bottom),
@@ -117,7 +119,7 @@ internal fun AmountPad(visible: Boolean, value: TextFieldValue, enabled: Boolean
                         }
                         Box(
                             Modifier.weight(1f).heightIn(min = height).graphicsLayer { scaleX = scale; scaleY = scale }
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .background(if (erase) colors.secondaryContainer else colors.surface)
                                 .semantics { contentDescription = label }
                                 .combinedClickable(

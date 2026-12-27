@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import android.app.DatePickerDialog
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -37,7 +39,7 @@ private fun List<Debt>.total(incoming: Boolean) = Money.format(sumOf { if (it.re
 
 @Composable
 internal fun DebtHighlights(debts: List<Debt>, open: () -> Unit) {
-    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(horizontal = FrancaSize.gutter), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle("Deudas y préstamos", if (debts.isEmpty()) "Nuevo" else "Ver detalle", open)
         if (debts.isNotEmpty()) RegisterRow("Me deben · ${debts.total(true)}", Icons.Outlined.SwapHoriz,
             true, description = "Debo · ${debts.total(false)}", onClick = open)
@@ -93,9 +95,9 @@ internal fun DebtDialog(debts: List<Debt>, save: suspend (Debt?, Debt?) -> Boole
                     DebtPage.PAYMENT -> "Registrar abono"
                 }
                 RegisterHeader(title, "Cerrar deudas", ::back, !busy)
-                if (error) Text("No se pudo guardar. Revisa el registro.", Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error)
+                if (error) Text("No se pudo guardar. Revisa el registro.", Modifier.padding(horizontal = FrancaSize.gutter), color = MaterialTheme.colorScheme.error)
                 key(page, id) {
-                    Column(Modifier.weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f).padding(horizontal = FrancaSize.gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (page == DebtPage.LIST) {
                             val rows = remember(debts, filter) {
                                 debts.filter { row -> when (filter) {
@@ -130,7 +132,7 @@ internal fun DebtDialog(debts: List<Debt>, save: suspend (Debt?, Debt?) -> Boole
                             }
                             Text("Este registro no cambia el saldo de tus cuentas.", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Button({ id = null; page = DebtPage.EDIT }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy) {
+                            Button({ id = null; page = DebtPage.EDIT }, Modifier.fillMaxWidth().heightIn(min = FrancaSize.action), enabled = !busy) {
                                 Icon(Icons.Outlined.Add, null)
                                 Text("Nueva deuda o préstamo")
                             }
@@ -168,7 +170,7 @@ internal fun DebtDialog(debts: List<Debt>, save: suspend (Debt?, Debt?) -> Boole
                                     val base = selected ?: Debt(person = person.trim(), receivable = incoming, principal = principal)
                                     commit(base.copy(person = person.trim(), principal = principal, concept = note.trim(), due = due, receivable = incoming))
                                 }
-                            }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            }, Modifier.fillMaxWidth().heightIn(min = FrancaSize.action),
                                 enabled = !busy && person.isNotBlank() && principal != null && principal >= paid) { Text("Guardar registro") }
                         } else if (selected != null) {
                             val row = selected
@@ -204,10 +206,10 @@ internal fun DebtDialog(debts: List<Debt>, save: suspend (Debt?, Debt?) -> Boole
                             }
                             if (page == DebtPage.PAYMENT) {
                                 val cents = Money.parse(input)
-                                Button({ if (cents != null) commit(row.pay(cents)) }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                Button({ if (cents != null) commit(row.pay(cents)) }, Modifier.fillMaxWidth().heightIn(min = FrancaSize.action),
                                     enabled = !busy && cents != null && cents <= row.remaining) { Text("Guardar abono") }
                             } else if (row.remaining > 0) {
-                                Button({ page = DebtPage.PAYMENT }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy) { Text("Registrar abono") }
+                                Button({ page = DebtPage.PAYMENT }, Modifier.fillMaxWidth().heightIn(min = FrancaSize.action), enabled = !busy) { Text("Registrar abono") }
                             }
                             confirm?.let { action ->
                                 AlertDialog(onDismissRequest = { confirm = null }, title = { Text(action) },

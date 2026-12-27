@@ -1,5 +1,9 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaTiming
+
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import com.grafito.finanzas.model.available
 
 import com.grafito.finanzas.ui.components.FrancaSkeleton
@@ -8,7 +12,7 @@ import com.grafito.finanzas.R
 import com.grafito.finanzas.ui.components.amountChange
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -45,6 +49,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.grafito.finanzas.data.TransactionEntity
 import com.grafito.finanzas.data.FinanceDatabase
 import com.grafito.finanzas.model.FinanceMath
@@ -151,7 +156,7 @@ internal fun ReportsScreen(
         LazyColumn(
             page.fillMaxSize(),
             state = scroll,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)
+            contentPadding = PaddingValues(horizontal = FrancaSize.gutter, vertical = 18.dp)
         ) {
             item(key = "period") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -251,8 +256,7 @@ private fun MonthControl(
     Surface(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surface
     ) {
         Row(
             Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -324,13 +328,14 @@ private fun MonthlyBalance(totals: MonthlyTotals, modifier: Modifier, onOpen: (R
     Surface(
         modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.reports_balance_del_mes), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(Money.format(balance), Modifier.amountChange(balance.toString()), style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+                Text(Money.format(balance), Modifier.fillMaxWidth().amountChange(balance.toString()),
+                    autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 32.sp, stepSize = 1.sp),
+                    maxLines = 2, style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                     color = when {
                         balance < 0 -> MaterialTheme.colorScheme.error
                         balance > 0 -> MaterialTheme.colorScheme.tertiary
@@ -340,7 +345,7 @@ private fun MonthlyBalance(totals: MonthlyTotals, modifier: Modifier, onOpen: (R
             val total = totals.income.toDouble() + totals.expenses
             if (total > 0) {
                 val share by androidx.compose.animation.core.animateFloatAsState(
-                    (totals.income / total).toFloat(), androidx.compose.animation.core.tween(350), label = "Ingresos y gastos")
+                    (totals.income / total).toFloat(), androidx.compose.animation.core.tween(FrancaTiming.detail), label = "Ingresos y gastos")
                 val colors = MaterialTheme.colorScheme
                 androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)) {
                     val split = size.width * share
@@ -372,7 +377,7 @@ private fun MonthlyAmounts(totals: MonthlyTotals, onOpen: (ReportScope) -> Unit)
 
 @Composable
 private fun MonthlyAmount(label: String, cents: Long, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.small)
+    Column(modifier.heightIn(min = FrancaSize.touch).clip(MaterialTheme.shapes.small)
         .clickable(enabled = cents > 0, role = Role.Button, onClickLabel = "Ver $label", onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
@@ -434,12 +439,10 @@ private fun CategoryReportRow(name: String, cents: Long, accent: Color, share: D
 @Composable
 private fun EmptySpending() {
     Surface(
-        Modifier.fillMaxWidth().padding(top = 12.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        color = MaterialTheme.colorScheme.background
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
                 contentAlignment = Alignment.Center) {
@@ -471,7 +474,7 @@ private fun SpendingTrendCard(trend: SpendingTrend, modifier: Modifier, weekStar
     }
     val range = trend.throughDay?.let { stringResource(R.string.reports_comparison_through, it) } ?: stringResource(R.string.reports_full_months)
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.reports_comparacion_con_el_mes_anterior), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Text(comparison, style = MaterialTheme.typography.titleSmall)
@@ -513,7 +516,7 @@ private fun MonthlyBudget(month: YearMonth, expenses: Long, balance: Long, modif
     }
 
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.reports_presupuesto_del_mes), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             val limit = budget

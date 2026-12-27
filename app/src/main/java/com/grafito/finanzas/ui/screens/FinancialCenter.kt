@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
@@ -83,7 +85,7 @@ private fun CenterList(info: FinancialInsights, data: FinanceState) {
             TextButton({ expanded = null }, Modifier.padding(horizontal = 12.dp)) {
                 Text("Volver al resumen")
             }
-            Text("Movimientos · " + evidence.size, Modifier.padding(horizontal = 20.dp), style = type.titleMedium)
+            Text("Movimientos · " + evidence.size, Modifier.padding(horizontal = FrancaSize.gutter), style = type.titleMedium)
             LazyColumn(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
                 items(evidence, key = { it.id }) { entry ->
                     var detail by remember { mutableStateOf(false) }
@@ -130,7 +132,7 @@ private fun CenterList(info: FinancialInsights, data: FinanceState) {
         if (info.small.size >= 3) item("small") {
             InsightBlock(Icons.Outlined.Savings, "Gastos pequeños", Money.format(info.smallTotal), colors.primary) {
                 Text("${info.small.size} gastos de hasta S/ 10 este mes. Simula cuánto liberarías al reducirlos.")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (option in listOf(10, 25, 50)) PlanChip(option == percent, { percent = option }, { Text("$option %") })
                 }
                 val amount = Money.format(info.reduction(percent))
@@ -211,7 +213,7 @@ private fun SectionHeading(title: String, subtitle: String) {
 private fun InsightBlock(icon: ImageVector, title: String, metric: String, tint: androidx.compose.ui.graphics.Color,
     content: @Composable ColumnScope.() -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        border = BorderStroke(FrancaSize.divider, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {

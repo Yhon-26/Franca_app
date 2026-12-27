@@ -1,5 +1,7 @@
 package com.grafito.finanzas.ui.screens
 
+import com.grafito.finanzas.ui.theme.FrancaSize
+
 import android.app.DatePickerDialog
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
@@ -36,14 +38,14 @@ internal fun goalIcon(symbol: String) = when (symbol) {
     "🚗" -> Icons.Outlined.DirectionsCar
     else -> Icons.Outlined.Savings
 }
-private val colors = listOf(Color(0xFF246BFF), Color(0xFF009B79), Color(0xFF9759E5), Color(0xFFE98221))
+private val colors = listOf(Color(0xFF246BFF), Color(0xFF009B79), Color(0xFF146798), Color(0xFFE98221))
 private val priorities = listOf("Baja", "Media", "Alta")
 private fun Long.dateLabel() = LocalDate.ofEpochDay(this).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
 private fun Long.inputAmount() = toBigDecimal().movePointLeft(2).toPlainString()
 
 @Composable
 internal fun GoalHighlights(data: FinanceState, open: (String?) -> Unit) {
-    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(horizontal = FrancaSize.gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Metas de ahorro", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             FilledTonalButton({ open(if (data.goals.isEmpty()) "new" else null) }) { Text(if (data.goals.isEmpty()) "Crear meta" else "Ver todas") }
@@ -134,7 +136,7 @@ internal fun GoalsDialog(data: FinanceState, budget: SmartBudget?, initial: Stri
     Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         PlanBars()
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = FrancaSize.gutter)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val title = when (page) {
                         Page.LIST -> "Metas de ahorro"
@@ -201,7 +203,7 @@ private fun ColumnScope.GoalEditor(data: FinanceState, goal: Goal?, save: (Goal)
     var reminder by rememberSaveable { mutableStateOf(goal?.reminder ?: false) }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             templates.forEach { (symbol, label) ->
                 PlanChip(icon == symbol, {
                     if (name.isBlank() || templates.any { it.second == name }) name = if (symbol == "🎯") "" else label
@@ -213,7 +215,7 @@ private fun ColumnScope.GoalEditor(data: FinanceState, goal: Goal?, save: (Goal)
         PlanAmount("Objetivo", target) { target = it }
         if (goal == null) PlanAmount("Ahorro inicial (opcional)", start, optional = true) { start = it }
         Text("Cuenta de origen")
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             data.accounts.forEach {
                 PlanChip(account == it.id, { account = it.id }, { Text(it.name) })
             }
@@ -230,11 +232,11 @@ private fun ColumnScope.GoalEditor(data: FinanceState, goal: Goal?, save: (Goal)
             if (deadline != null) TextButton({ deadline = null }) { Text("Quitar") }
         }
         Text("Prioridad")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             priorities.forEachIndexed { i, label -> PlanChip(priority == i, { priority = i }, { Text(label) }) }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Azul", "Verde", "Violeta", "Ámbar").forEachIndexed { i, label ->
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Azul", "Verde", "Petróleo", "Ámbar").forEachIndexed { i, label ->
                 PlanChip(color == i, { color = i }, { Text(label) },
                     leadingIcon = { Box(Modifier.size(14.dp).background(colors[i], androidx.compose.foundation.shape.CircleShape)) })
             }
@@ -258,7 +260,7 @@ private fun ColumnScope.GoalEditor(data: FinanceState, goal: Goal?, save: (Goal)
             save(base.copy(name = name.trim(), accountId = id, target = amount, icon = icon,
                 color = color, priority = priority, deadline = deadline, featured = featured, reminder = reminder))
         }
-    }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = name.isNotBlank() && id != null && amount != null && initial != null &&
+    }, Modifier.fillMaxWidth().heightIn(min = FrancaSize.action), enabled = name.isNotBlank() && id != null && amount != null && initial != null &&
         amount >= (goal?.saved ?: initial)) { Text("Guardar meta") }
 }
 
@@ -272,7 +274,7 @@ private fun GoalDetail(goal: Goal, data: FinanceState, budget: SmartBudget?, edi
         if (!goal.paused) {
             Button({ entry(-1) }, Modifier.fillMaxWidth()) { Text("Aportar o retirar") }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
+        FlowRow(Modifier.fillMaxWidth()) {
             TextButton(edit) { Text("Editar") }
             if (goal.saved == goal.target) {
                 TextButton({ save(goal.copy(archived = true)) }) { Text("Archivar y liberar reserva") }

@@ -232,7 +232,7 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
                 state.value = when (result) {
                     ReceiptSaveResult.SAVED -> ReceiptReview.Saved
                     ReceiptSaveResult.DUPLICATE -> ReceiptReview.Duplicate
-                    ReceiptSaveResult.INVALID -> current.copy(error = "Revisa el importe y las cuentas seleccionadas.")
+                    ReceiptSaveResult.INVALID -> current.copy(error = "Revisa el monto y las cuentas seleccionadas.")
                 }
             } catch (error: CancellationException) {
                 throw error
