@@ -119,6 +119,8 @@ class WidgetTest {
                 for (locked in listOf(false, true)) {
                     val parent = FrameLayout(app)
                     val view = FrancaWidget.render(app, provider, 42, sample, locked).apply(app, parent)
+                    // A detached RemoteViews tree has no launcher parent to resolve relative drawables.
+                    view.layoutDirection = app.resources.configuration.layoutDirection
                     val width = px(if (index == 0) 158 else 330)
                     val height = px(if (index == 2) 265 else 158)
                     fun spec(n: Int) = View.MeasureSpec.makeMeasureSpec(n, View.MeasureSpec.EXACTLY)
@@ -128,8 +130,11 @@ class WidgetTest {
                     assertEquals(if (locked) "S/ ••••" else "S/ 2,450.60", balance.text.toString())
                     assertTrue(balance.height > 0)
                     if (index > 0) {
-                        assertTrue(view.findViewById<View>(R.id.widget_register).hasOnClickListeners())
-                        assertTrue(view.findViewById<View>(R.id.widget_voice).hasOnClickListeners())
+                        for (id in listOf(R.id.widget_register, R.id.widget_voice)) {
+                            val action = view.findViewById<TextView>(id)
+                            assertTrue(action.hasOnClickListeners())
+                            assertNotNull(action.compoundDrawablesRelative[0])
+                        }
                     }
                     if (index == 2) {
                         assertEquals(if (locked) "S/ ••••" else "S/ 87.50", view.findViewById<TextView>(R.id.widget_left).text.toString())

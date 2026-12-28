@@ -74,7 +74,7 @@ internal fun BcpGmailPanel() {
                 message = if (error.status == 403) "Gmail no permitió consultar los comprobantes. Puedes compartirlos desde BCP."
                 else "No pudimos consultar Gmail. Vuelve a intentarlo."
             } catch (error: ApiException) {
-                val unregistered = error.statusMessage?.contains("UNREGISTERED_ON_API_CONSOLE") == true
+                val unregistered = error.status.statusMessage?.contains("UNREGISTERED_ON_API_CONSOLE") == true
                 message = when {
                     unregistered || error.statusCode == CommonStatusCodes.DEVELOPER_ERROR ->
                         "La conexión con Gmail no está disponible en esta versión. Puedes compartir el comprobante desde BCP."

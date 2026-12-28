@@ -6,7 +6,7 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val baseVersion = "0.3.3"
+val baseVersion = "0.3.4"
 val deliveryBuildId = providers.gradleProperty("franca.buildId").orNull
 val releaseCheck = providers.gradleProperty("franca.releaseCheck").orNull == "true"
 val freshInstall = providers.gradleProperty("franca.freshInstall").orNull == "true"
@@ -18,11 +18,12 @@ require(deliveryBuildId == null || deliveryBuildId.matches(Regex("[a-f0-9]{12}")
 android {
     namespace = "com.grafito.finanzas"
     compileSdk = 37
+    ndkVersion = "27.1.12297006"
     defaultConfig {
         applicationId = "com.grafito.finanzas"
         minSdk = 26
         targetSdk = 37
-        versionCode = 75
+        versionCode = 76
         versionName = baseVersion
         manifestPlaceholders["francaBuildId"] = deliveryBuildId ?: "local"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

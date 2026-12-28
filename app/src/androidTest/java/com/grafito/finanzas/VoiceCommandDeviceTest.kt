@@ -4,12 +4,13 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.grafito.finanzas.data.*
 import com.grafito.finanzas.model.*
 import com.grafito.finanzas.ui.screens.*
 import com.grafito.finanzas.ui.theme.FrancaTheme
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 import org.junit.*
 import org.junit.Assert.*
@@ -23,6 +24,10 @@ class VoiceCommandDeviceTest {
     private val data = FinanceState(accounts = listOf(AccountEntity(1, "Yape", 10000)), defaultAccountId = 1,
         transactions = listOf(last), goals = listOf(goal), balances = mapOf(1L to 8750L),
         categories = listOf(CategoryEntity(1, "Transporte", ""), CategoryEntity(2, "Alimentación", "")))
+    // Let Compose v2 dispatch the save continuation before reading through the same repository mutex.
+    private val confirmed = AtomicBoolean()
+    private fun awaitConfirmation() = compose.waitUntil(10_000) { confirmed.get() }
+
     private fun snapshot() = runBlocking { repo.snapshot() }
 
     @Before fun seed() = runBlocking {
@@ -35,7 +40,7 @@ class VoiceCommandDeviceTest {
             FrancaTheme(darkTheme = false) {
                 CompositionLocalProvider(LocalManualSpeech provides speech) {
                     QuickAddSheet(data, editing = null, onDismiss = {}, onDelete = {},
-                        confirmVoice = repo::confirmVoice,
+                        confirmVoice = { command -> repo.confirmVoice(command).also { confirmed.set(true) } },
                         onSave = { _, _, _, _, _, _, _, _, _ -> error("Se esperaba revisión") })
                 }
             }
@@ -53,7 +58,8 @@ class VoiceCommandDeviceTest {
         compose.onNodeWithText("Total · S/ 18.00").assertIsDisplayed()
         assertEquals(1, snapshot().transactions.size)
         compose.onNodeWithText("Guardar dos gastos").performClick()
-        compose.waitUntil(5000) { snapshot().transactions.size == 3 }
+        awaitConfirmation()
+        assertTrue(snapshot().transactions.size == 3)
         assertEquals(listOf(300L, 1250L, 1500L), snapshot().transactions.map { it.amountCents }.sorted())
     }
 
@@ -62,7 +68,8 @@ class VoiceCommandDeviceTest {
         dictate(phrase)
         assertEquals(last, snapshot().transactions.single())
         compose.onNodeWithText("Confirmar corrección").performClick()
-        compose.waitUntil(5000) { snapshot().transactions.single().amountCents == 1800L }
+        awaitConfirmation()
+        assertTrue(snapshot().transactions.single().amountCents == 1800L)
         assertEquals(last.copy(amountCents = 1800), snapshot().transactions.single())
         val stale = VoiceCommand.Correction(last, 2000)
         assertNotNull(runBlocking { repo.confirmVoice(stale) })
@@ -73,7 +80,8 @@ class VoiceCommandDeviceTest {
         dictate("Ahorra 20 soles para mi laptop")
         assertEquals(0L, snapshot().goals.single().saved)
         compose.onNodeWithText("Confirmar aporte").performClick()
-        compose.waitUntil(5000) { snapshot().goals.single().saved == 2000L }
+        awaitConfirmation()
+        assertTrue(snapshot().goals.single().saved == 2000L)
         assertEquals(listOf(last), snapshot().transactions)
         val updated = snapshot().goals.single()
         assertNotNull(runBlocking { repo.confirmVoice(VoiceCommand.Saving(updated, 9000)) })
@@ -96,7 +104,8 @@ class VoiceCommandDeviceTest {
         compose.onNodeWithText("Aplicar importe").performClick()
         assertTrue(snapshot().events.isEmpty())
         compose.onNodeWithText("Guardar evento").performClick()
-        compose.waitUntil(5000) { snapshot().events.size == 1 }
+        awaitConfirmation()
+        assertTrue(snapshot().events.size == 1)
         val event = snapshot().events.single()
         assertEquals("Internet", event.title)
         assertEquals(0, event.lead)

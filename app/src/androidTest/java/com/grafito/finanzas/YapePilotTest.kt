@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,6 +23,7 @@ import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.model.VoiceCategory
 import com.grafito.finanzas.model.VoiceIntent
 import com.grafito.finanzas.notifications.YapeAlerts
+import com.grafito.finanzas.notifications.processPaymentNotice
 import com.grafito.finanzas.notifications.FrancaNotices
 import com.grafito.finanzas.notifications.YapeNotificationListener
 import java.io.File
@@ -85,16 +86,24 @@ class YapePilotTest {
 
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
 
+    // Process only the validation app's own posted notification, without access to the user's inbox.
+    private fun postFixture(id: Int, notification: Notification) {
+        check(!YapeNotificationListener.connected.value)
+        notifications.notify(id, notification)
+        compose.waitUntil(5000) { notifications.activeNotifications.any { it.id == id && it.tag == null } }
+        val event = notifications.activeNotifications.single { it.id == id && it.tag == null }
+        check(event.packageName == app.packageName)
+        runBlocking { app.processPaymentNotice(event, this, prefs) }
+    }
+
     private fun voiceNotice(outgoing: Boolean): YapeSuggestion {
         runBlocking {
             FinanceRepository(db).addAccount("Interbank", 0)
             prefs.setYapeCapture(true)
         }
-        shell("cmd notification allow_listener $listener")
-        runBlocking { withTimeout(15_000) { YapeNotificationListener.connected.first { it } } }
         val message = if (outgoing) "Plineaste S/ 3.50 a Ana Maria Perez"
             else "Persona de prueba te envió un pago por S/12,50. El cód. de seguridad es:000."
-        notifications.notify(754, Notification.Builder(app, "fixture")
+        postFixture(754, Notification.Builder(app, "fixture")
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle("Prueba de Franca Voz").setContentText(message).build())
         val notice = runBlocking { withTimeout(15_000) { YapeInbox(db).pending.first { it.size == 1 }.single() } }
@@ -227,13 +236,11 @@ class YapePilotTest {
             prefs.setYapeCapture(true)
             db.dao().allAccounts().single { it.name == "Interbank" }.id
         }
-        shell("cmd notification allow_listener $listener")
-        runBlocking { withTimeout(15_000) { YapeNotificationListener.connected.first { it } } }
         return bank
     }
 
     private fun merchantPayment(id: Int, name: String, soles: Int): YapeSuggestion {
-        notifications.notify(id, Notification.Builder(app, "fixture")
+        postFixture(id, Notification.Builder(app, "fixture")
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentText("Plineaste S/ $soles.00 a $name").build())
         val notice = runBlocking { withTimeout(15_000) {
@@ -310,10 +317,8 @@ class YapePilotTest {
             prefs.setYapeCapture(true)
             db.dao().allAccounts().single { it.name == "Interbank" }.id
         }
-        shell("cmd notification allow_listener $listener")
-        runBlocking { withTimeout(15_000) { YapeNotificationListener.connected.first { it } } }
         fun pay(id: Int, amount: String): YapeSuggestion {
-            notifications.notify(id, Notification.Builder(app, "fixture")
+            postFixture(id, Notification.Builder(app, "fixture")
                 .setSmallIcon(android.R.drawable.stat_notify_more)
                 .setContentText("Plineaste S/ $amount a Ana Maria Perez").build())
             return runBlocking { withTimeout(15_000) { inbox.pending.first { it.size == 1 }.single() } }

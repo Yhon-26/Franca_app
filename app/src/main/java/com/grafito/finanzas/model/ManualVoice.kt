@@ -147,6 +147,15 @@ internal object ManualVoice {
             if (reverse) found.reverse()
         } else if (found.size > 1) return null
 
+        // Some Spanish dictation models split "gasté" into "gas de". Require a separate
+        // recognized concept after the amount and an explicit account to avoid dropping "gas".
+        if (start == 2 && words.take(2) == listOf("gas", "de") && type == EntryType.EXPENSE &&
+            words.getOrNull(end) == "en" && found.singleOrNull()?.first?.let { it > end + 1 } == true) {
+            val subject = words.subList(end + 1, found.single().first).dropLastWhile { it in connectors }
+            if (subject.isNotEmpty() && VoiceCategory.interpret(subject.joinToString(" "), true, data.categories) is VoiceIntent.Record) {
+                used.addAll(0..1)
+            }
+        }
         val remaining = words.indices.filter { it !in used && words[it] !in dates }
         val detail = remaining.filterNot {
             words[it] in listOf("me", "pagaron", "depositaron", "yapearon", "plinearon", "registra", "registrar", "anota", "pasado") ||

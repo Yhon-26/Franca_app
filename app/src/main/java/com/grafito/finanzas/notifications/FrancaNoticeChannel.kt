@@ -14,7 +14,7 @@ internal class FrancaNoticeChannel(
     val legacyId: String,
     val title: String,
     val tonePath: String,
-    @RawRes val tone: Int
+    @param:RawRes @field:RawRes val tone: Int
 ) {
     private val soundChannelId = "${legacyId}_franca"
 

@@ -8,7 +8,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -54,7 +54,7 @@ internal fun FrancaSoundSettings(data: com.grafito.finanzas.model.FinanceState) 
     }
 
     SettingsRows {
-        SettingsRow(Icons.Outlined.VolumeUp, "Sonidos en la app",
+        SettingsRow(Icons.AutoMirrored.Outlined.VolumeUp, "Sonidos en la app",
             modifier = Modifier.toggleable(value = enabled, role = Role.Switch) { next ->
                 scope.launch {
                     try {

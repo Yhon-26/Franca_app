@@ -21,6 +21,15 @@ class ManualVoiceTest {
         assertEquals(1L, parse("Gasté 5 soles en un taxi")?.category)
     }
 
+    @Test fun splitExpenseVerbNeedsASeparateRecognizedConcept() {
+        val taxi = SpokenMovement(EntryType.EXPENSE, 1500, 1, null, 1, "Taxi", today)
+        assertEquals(taxi, parse("Gas de 15 soles en taxi en efectivo"))
+        assertEquals(taxi, parse("Gasté quince soles en taxi en efectivo"))
+        assertEquals("Gas", parse("Gas de 15 soles en efectivo")?.concept)
+        assertEquals("Gas", parse("Pagué 15 soles de gas en efectivo")?.concept)
+        assertEquals("Gas de en casa", parse("Gas de 15 soles en casa en efectivo")?.concept)
+    }
+
     @Test fun dates() {
         assertEquals(SpokenMovement(EntryType.EXPENSE, 3500, null, null, 4, "Farmacia", today.minusDays(1)),
             parse("Ayer gasté treinta y cinco soles en farmacia"))
