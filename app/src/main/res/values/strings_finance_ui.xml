@@ -94,7 +94,6 @@
     <string name="reports_same_spending">El mismo gasto</string>
     <string name="reports_selecciona_una_categoria_para_ver_sus_movimientos">Selecciona una categoría para ver sus movimientos.</string>
     <string name="reports_sin_gastos_en_este_mes">Sin gastos en este mes</string>
-    <string name="reports_week_amount">Días %1$d–%2$d · %3$s</string>
     <string name="settings_datos_locales">Datos locales</string>
     <string name="settings_private_data">Franca cifra tus movimientos en el teléfono. Puedes revisar tus permisos, copias y opciones de borrado en la política de privacidad.</string>
     <string name="settings_franca_propone_esta_cuenta_para_los_nuevos_movimientos">Franca propone esta cuenta para los nuevos movimientos y para los atajos sin cuenta propia.</string>
@@ -103,7 +102,6 @@
     <string name="transfer_cerrar">Cerrar</string>
     <string name="transfer_cerrar_transferencia">Cerrar transferencia</string>
     <string name="transfer_concepto">Concepto</string>
-    <string name="transfer_monto_s">Monto S/</string>
     <string name="transfer_no_se_pudo_guardar_revisa_las_cuentas_e">No se pudo guardar. Revisa las cuentas e inténtalo de nuevo.</string>
     <string name="transfer_transferir_dinero">Transferir dinero</string>
     <string name="yape_ajustes_de_avisos">Abrir ajustes de notificaciones</string>

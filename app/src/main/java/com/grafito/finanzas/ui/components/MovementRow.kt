@@ -42,9 +42,9 @@ internal fun MovementRow(
     category: CategoryEntity?,
     accounts: Map<Long, AccountEntity>,
     dateLabel: String,
+    modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     showCategory: Boolean = false,
-    modifier: Modifier = Modifier,
     onOptions: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {

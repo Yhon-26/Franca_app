@@ -6,7 +6,7 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val baseVersion = "0.3.2"
+val baseVersion = "0.3.3"
 val deliveryBuildId = providers.gradleProperty("franca.buildId").orNull
 val releaseCheck = providers.gradleProperty("franca.releaseCheck").orNull == "true"
 val freshInstall = providers.gradleProperty("franca.freshInstall").orNull == "true"
@@ -21,8 +21,8 @@ android {
     defaultConfig {
         applicationId = "com.grafito.finanzas"
         minSdk = 26
-        targetSdk = 36
-        versionCode = 74
+        targetSdk = 37
+        versionCode = 75
         versionName = baseVersion
         manifestPlaceholders["francaBuildId"] = deliveryBuildId ?: "local"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -63,11 +63,11 @@ android {
 }
 
 dependencies {
-    // Keep the transitive versions used before removing Play Services Auth from release.
+    // Keep transitive dependencies current without including Play Services Auth in release.
     constraints {
-        implementation("androidx.fragment:fragment:1.5.7")
-        implementation("androidx.loader:loader:1.1.0")
-        implementation("com.google.android.gms:play-services-basement:18.9.0")
+        implementation("androidx.fragment:fragment:1.9.2")
+        implementation("androidx.loader:loader:1.2.0")
+        implementation("com.google.android.gms:play-services-basement:18.12.1")
     }
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
@@ -76,12 +76,12 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")
-    implementation("net.zetetic:sqlcipher-android:4.20.0")
+    implementation("net.zetetic:sqlcipher-android:4.22.0")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.datastore:datastore-preferences:1.3.0")
     implementation("androidx.graphics:graphics-path:1.1.0")
@@ -115,7 +115,7 @@ tasks.register("inventoryPlayRuntime") {
         val rows = artifacts.get().map { item ->
             val hash = sha.digest(item.file.readBytes()).joinToString("") { "%02x".format(it) }
             "$hash  ${item.id.componentIdentifier.displayName}  ${item.file.name}"
-        }.sorted()
+        }.distinct().sorted()
         report.get().asFile.apply { parentFile.mkdirs(); writeText(rows.joinToString("\n", postfix = "\n")) }
     }
 }

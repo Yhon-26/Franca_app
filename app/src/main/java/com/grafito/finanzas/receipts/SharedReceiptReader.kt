@@ -4,6 +4,7 @@ import com.grafito.finanzas.data.RecipientHistory
 
 import android.content.Context
 import android.content.Intent
+import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
@@ -185,7 +186,7 @@ internal class SharedReceiptReader(private val context: Context) {
                     pdf.openPage(0).use { page ->
                         // Avoid oversizing glyphs on small receipts. Keep the same memory cap for large pages.
                         val scale = (1280f / maxOf(page.width, page.height)).coerceAtMost(2f)
-                        val bitmap = Bitmap.createBitmap((page.width * scale).roundToInt().coerceAtLeast(1),
+                        val bitmap = createBitmap((page.width * scale).roundToInt().coerceAtLeast(1),
                             (page.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                         bitmap.eraseColor(android.graphics.Color.WHITE)
                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)

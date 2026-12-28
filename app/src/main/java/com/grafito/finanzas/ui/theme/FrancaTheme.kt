@@ -12,7 +12,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
-import android.graphics.drawable.ColorDrawable
+import androidx.core.graphics.drawable.toDrawable
 import android.view.Window
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
@@ -151,7 +151,7 @@ internal fun FrancaWindowTheme(window: Window, transparent: Boolean = false, con
 internal fun FrancaSystemBars(window: Window, dark: Boolean) {
     val background = MaterialTheme.colorScheme.background.toArgb()
     SideEffect {
-        window.setBackgroundDrawable(ColorDrawable(background))
+        window.setBackgroundDrawable(background.toDrawable())
         window.statusBarColor = background
         window.navigationBarColor = background
         WindowCompat.getInsetsController(window, window.decorView).apply {

@@ -5,6 +5,8 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.room.withTransaction
 import androidx.work.*
 import com.grafito.finanzas.MainActivity
@@ -69,7 +71,7 @@ class CalendarWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 if (seen.contains(key)) continue
                 fun open(mode: String): PendingIntent {
                     val intent = Intent(context, MainActivity::class.java).setAction(OPEN)
-                        .setData(android.net.Uri.parse("franca://calendar/${event.id}/$mode"))
+                        .setData("franca://calendar/${event.id}/$mode".toUri())
                         .putExtra("target", event.id).putExtra("date", event.day).putExtra("mode", mode)
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -90,11 +92,11 @@ class CalendarWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     .addAction(0, "Posponer", open("postpone"))
                     .addAction(0, "Editar", open("detail")).build()
                 PrivateNotices.post(context, key, 6120, notification)
-                seen.edit().putBoolean(key, true).apply()
+                seen.edit { putBoolean(key, true) }
             }
             for (key in seen.all.keys - active) {
                 manager.cancel(key, 6120)
-                seen.edit().remove(key).apply()
+                seen.edit { remove(key) }
             }
         }
     }

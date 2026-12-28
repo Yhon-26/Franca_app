@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import androidx.core.content.edit
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -112,7 +113,10 @@ internal class BudgetMonitor(private val dao: FinanceDao) {
             .build()
         PrivateNotices.post(context, null, ID, notification, alreadyPrivate = locked)
         val recorded = seen + messages.keys + if (budget.level == 100) setOf("limit-80") else emptySet()
-        prefs.edit().putString("month", month).putStringSet("seen", recorded).apply()
+        prefs.edit {
+            putString("month", month)
+            putStringSet("seen", recorded)
+        }
     }
 
     companion object {

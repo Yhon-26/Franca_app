@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.Log
@@ -36,7 +37,7 @@ internal data class WidgetAmounts(val total: Long, val available: Long?, val spe
 
 internal data class DailyMeter(val label: String, val fraction: Float, val color: Int) {
     fun image(): Bitmap {
-        val bitmap = Bitmap.createBitmap(900, 18, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(900, 18)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.color = 0x40FFFFFF
@@ -197,6 +198,8 @@ open class FrancaWidget : AppWidgetProvider() {
                     setTextViewText(R.id.widget_spent, amounts?.let { Money.format(it.spent) } ?: mask)
                 }
                 if (actions) {
+                    setTextViewCompoundDrawablesRelative(R.id.widget_register, R.drawable.widget_plus, 0, 0, 0)
+                    setTextViewCompoundDrawablesRelative(R.id.widget_voice, R.drawable.widget_mic, 0, 0, 0)
                     setOnClickPendingIntent(R.id.widget_register, open("register"))
                     setOnClickPendingIntent(R.id.widget_voice, open("voice"))
                 }
