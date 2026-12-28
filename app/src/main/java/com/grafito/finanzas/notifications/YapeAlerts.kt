@@ -36,7 +36,7 @@ internal object YapeAlerts {
             val partner = notice.counterpart
             val current = active[notice.id]
             val title = current?.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-            val changed = current != null && title != titleFor(notice)
+            val changed = current != null && title != "Franca" && title != titleFor(notice)
             val replacing = partner != null && active.containsKey(partner.id)
             val newAlert = current == null && added != null && (added == notice.id || partner?.id == added)
             if (newAlert || notice.id in previouslyPaired || replacing || changed) {
@@ -56,7 +56,7 @@ internal object YapeAlerts {
         show(context, notice, category, account)
     }
 
-    fun show(context: Context, suggestion: YapeSuggestion, suggestedCategory: CategoryEntity? = null,
+    suspend fun show(context: Context, suggestion: YapeSuggestion, suggestedCategory: CategoryEntity? = null,
              account: Long? = null) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
@@ -113,7 +113,7 @@ internal object YapeAlerts {
             .setTimeoutAfter(24 * 60 * 60 * 1000L)
             .build()
         try {
-            manager.notify(suggestion.id, NOTIFICATION_ID, notification)
+            PrivateNotices.post(context, suggestion.id, NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
             // The user can revoke notifications between the permission check and delivery.
         }

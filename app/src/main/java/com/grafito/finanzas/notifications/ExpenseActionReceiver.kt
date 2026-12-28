@@ -66,7 +66,9 @@ class ExpenseActionReceiver : BroadcastReceiver() {
         if (entryId != 0L) {
             if (SystemClock.elapsedRealtime() > intent.getLongExtra("until", 0)) return
             // Rebuild the original snapshot, never the current (possibly edited) transaction.
-            val notice = YapeSuggestion(id, cents, time, outgoing = true)
+            val notice = YapeSuggestion(id, cents, time, outgoing = true, partyKey = intent.getStringExtra("party"),
+                recipientKey = intent.getStringExtra("recipient"),
+                merchantName = intent.getStringExtra("merchant"))
             val entry = TransactionEntity(id = entryId, type = EntryType.EXPENSE, amountCents = cents,
                 accountId = account, categoryId = category, note = intent.getStringExtra("merchant") ?: notice.label, occurredAt = time,
                 receiptFingerprint = id.removePrefix(YapeSuggestion.PLIN_PREFIX),
@@ -93,7 +95,7 @@ class ExpenseActionReceiver : BroadcastReceiver() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun showUndo(context: Context, saved: YapeConfirmation, category: CategoryEntity) {
+    private suspend fun showUndo(context: Context, saved: YapeConfirmation, category: CategoryEntity) {
         val channel = FrancaNotices.yapeSent.ensure(context)
         val entry = saved.transaction
         val notice = NotificationCompat.Builder(context, channel)
@@ -109,8 +111,7 @@ class ExpenseActionReceiver : BroadcastReceiver() {
             .setTimeoutAfter(UNDO_MS)
             .addAction(action(context, saved.suggestion, entry.accountId, category, entry.id))
             .build()
-        context.getSystemService(NotificationManager::class.java)
-            .notify(saved.suggestion.id, YapeAlerts.NOTIFICATION_ID, notice)
+        PrivateNotices.post(context, saved.suggestion.id, YapeAlerts.NOTIFICATION_ID, notice)
     }
 
     companion object {
@@ -125,6 +126,7 @@ class ExpenseActionReceiver : BroadcastReceiver() {
                 .putExtra("category", category.id).putExtra("name", category.name)
             if (entry != 0L) {
                 intent.putExtra("entry", entry).putExtra("recipient", notice.recipientKey)
+                    .putExtra("party", notice.partyKey)
                     .putExtra("merchant", notice.merchantName)
                     .putExtra("until", SystemClock.elapsedRealtime() + UNDO_MS)
             }

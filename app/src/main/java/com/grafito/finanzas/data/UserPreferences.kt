@@ -12,8 +12,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal val Context.financePreferences by preferencesDataStore(name = "grafito_preferences")
+
+private val captureGate = Mutex()
 
 class UserPreferences(private val context: Context) {
     private val insightsKey = booleanPreferencesKey("calendar_insights")
@@ -55,7 +59,7 @@ class UserPreferences(private val context: Context) {
     private val appLockKey = booleanPreferencesKey("app_lock_enabled")
     private val openQuickKey = booleanPreferencesKey("open_quick_on_launch")
     private val interfaceSoundsKey = booleanPreferencesKey("interface_sounds")
-    private val yapeSince = longPreferencesKey("yape_capture_since")
+    private val yapeSince = longPreferencesKey("yape_capture_consent_v2")
     private val yapeLastStatus = stringPreferencesKey("yape_capture_last_status")
     private val yapeLastTime = longPreferencesKey("yape_capture_last_time")
     private val incomeReadAt = longPreferencesKey("yape_income_read_at")
@@ -97,16 +101,13 @@ class UserPreferences(private val context: Context) {
 
     val appLockEnabled: Flow<Boolean> = context.financePreferences.data.map { it[appLockKey] ?: false }
     suspend fun setAppLock(enabled: Boolean) {
-        context.financePreferences.edit {
-            it[appLockKey] = enabled
-            if (enabled) it.remove(visibleWidgets)
+        com.grafito.finanzas.notifications.PrivateNotices.changeLock(context, enabled) {
+            context.financePreferences.edit {
+                it[appLockKey] = enabled
+                if (enabled) it.remove(visibleWidgets)
+            }
         }
         com.grafito.finanzas.widgets.FrancaWidget.refresh(context.applicationContext)
-        if (enabled) context.getSystemService(android.app.NotificationManager::class.java)
-            .apply {
-                cancel(com.grafito.finanzas.notifications.DailySummaryWorker.ID)
-                cancel(com.grafito.finanzas.notifications.DailySummaryWorker.WEEK_ID)
-            }
     }
 
     val openQuickOnLaunch: Flow<Boolean> = context.financePreferences.data.map { it[openQuickKey] ?: true }
@@ -123,14 +124,23 @@ class UserPreferences(private val context: Context) {
         YapeCaptureStatus(it[yapeSince] ?: 0, it[yapeLastStatus], it[yapeLastTime], lastIncomeRead(it), it[sentReadAt])
     }
 
-    suspend fun setYapeCapture(enabled: Boolean) {
+    suspend fun setYapeCapture(enabled: Boolean): Unit = captureGate.withLock {
         context.financePreferences.edit {
             it[yapeSince] = if (enabled) System.currentTimeMillis() else 0L
-            lastIncomeRead(it)?.let { time -> it[incomeReadAt] = time }
+            it.remove(longPreferencesKey("yape_capture_since"))
+            if (!enabled) {
+                it.remove(incomeReadAt)
+                it.remove(sentReadAt)
+            }
             it.remove(yapeLastStatus)
             it.remove(yapeLastTime)
         }
     }
+
+    internal suspend fun recordIfEnabled(session: Long, inbox: YapeInbox, item: YapeSuggestion): Boolean? =
+        captureGate.withLock {
+            if (session <= 0L || yapeCaptureSince() != session) null else inbox.record(item)
+        }
 
     internal suspend fun yapeCaptureSince(): Long = yapeCapture.first().enabledSince
 

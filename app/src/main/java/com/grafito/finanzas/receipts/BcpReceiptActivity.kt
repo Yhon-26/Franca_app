@@ -99,6 +99,20 @@ open class BcpReceiptActivity : ComponentActivity() {
                             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
                                 val title = if (gmailReview) "Pago BCP detectado" else stringResource(R.string.receipt_register_payment)
                                 when (val review = state) {
+                                    is ReceiptReview.Confirm -> AlertDialog(
+                                        onDismissRequest = ::finish,
+                                        title = { Text("Revisa el comprobante") },
+                                        text = {
+                                            Text("Gasto de ${Money.format(review.amount)} en ${review.account}. " +
+                                                "Comprueba el importe antes de guardar. Si la cuenta no existe, se creará con saldo inicial cero.")
+                                        },
+                                        confirmButton = { TextButton(onClick = { model.confirmReceipt(true) }) { Text("Confirmar gasto") } },
+                                        dismissButton = {
+                                            Column {
+                                                TextButton(onClick = { model.confirmReceipt(false) }) { Text("Revisar o editar") }
+                                                TextButton(onClick = ::finish) { Text("Cancelar") }
+                                            }
+                                        })
                                     is ReceiptReview.ChooseCategory -> Column(Modifier.widthIn(max = 620.dp).fillMaxSize().padding(top = 12.dp)) {
                                         if (review.error) Text(stringResource(R.string.receipt_category_retry), Modifier.padding(horizontal = 20.dp),
                                             color = MaterialTheme.colorScheme.error)
@@ -128,7 +142,7 @@ open class BcpReceiptActivity : ComponentActivity() {
                                             ReceiptReview.Unavailable -> ReceiptMessage("Este aviso ya no está pendiente o no pudo abrirse.", ::finish)
                                             ReceiptReview.Saved -> Text(stringResource(R.string.bcp_movimiento_guardado))
                                             ReceiptReview.Dismissed -> Text(stringResource(R.string.bcp_aviso_descartado))
-                                            is ReceiptReview.Ready, is ReceiptReview.ChooseCategory -> Unit
+                                            is ReceiptReview.Ready, is ReceiptReview.Confirm, is ReceiptReview.ChooseCategory -> Unit
                                         }
                                     }
                                 }
@@ -150,6 +164,7 @@ internal sealed interface ReceiptReview {
     data object Unreadable : ReceiptReview
     data object Duplicate : ReceiptReview
     data object Unavailable : ReceiptReview
+    data class Confirm(val account: String, val amount: Long) : ReceiptReview
     data class ChooseCategory(val fingerprint: String, val label: String, val saving: Boolean = false,
                               val error: Boolean = false, val suggestion: CategoryEntity? = null) : ReceiptReview
     data object Saved : ReceiptReview
@@ -165,6 +180,10 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
     private val inbox = BcpMailInbox(database)
     private val reader = SharedReceiptReader(application)
     private var started = false
+    private val confirmation = kotlinx.coroutines.CompletableDeferred<Boolean>()
+    fun confirmReceipt(save: Boolean) {
+        if (state.value is ReceiptReview.Confirm) confirmation.complete(save)
+    }
     val state = MutableStateFlow<ReceiptReview>(ReceiptReview.Reading)
     val accounts = database.dao().accounts().catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -193,6 +212,12 @@ internal class BcpReceiptViewModel(application: Application) : AndroidViewModel(
                     val cents = receipt.suggestedCents
                     val operation = receipt.operationFingerprint
                     if (source != null && reader.isFrom(source, intent, sourcePackages) && cents != null && operation != null) {
+                        state.value = ReceiptReview.Confirm(source.account, cents)
+                        if (!confirmation.await()) {
+                            state.value = ReceiptReview.Ready(receipt, suggestion = learned)
+                            return@launch
+                        }
+                        state.value = ReceiptReview.Ready(receipt, suggestion = learned, saving = true)
                         when (repository.saveSharedExpense(receipt.fingerprint, operation, cents, source.account,
                             receipt.occurredAt ?: System.currentTimeMillis(), receipt.recipientKey, receipt.merchantName)) {
                             ReceiptSaveResult.SAVED -> {
@@ -348,7 +373,7 @@ private fun ReceiptForm(title: String, review: ReceiptReview.Ready, accounts: Li
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!transfer) review.receipt.merchantName?.let { Text("Comercio · $it") }
                     if (review.receipt.suggestedCents == null) {
-                        Text(stringResource(R.string.bcp_escribe_el_importe_en_soles), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(review.receipt.issue?.message ?: stringResource(R.string.bcp_escribe_el_importe_en_soles), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     OutlinedTextField(value = amount, onValueChange = { amount = it.take(12) }, modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.bcp_importe_en_soles)) }, singleLine = true, enabled = !review.saving,

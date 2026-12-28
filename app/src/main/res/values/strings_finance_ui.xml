@@ -96,7 +96,7 @@
     <string name="reports_sin_gastos_en_este_mes">Sin gastos en este mes</string>
     <string name="reports_week_amount">Días %1$d–%2$d · %3$s</string>
     <string name="settings_datos_locales">Datos locales</string>
-    <string name="settings_franca_cifra_tus_movimientos_en_el_telefono_si">Franca cifra tus movimientos en el teléfono. Si conectas Gmail, consulta las confirmaciones de BCP a través de Google.</string>
+    <string name="settings_private_data">Franca cifra tus movimientos en el teléfono. Puedes revisar tus permisos, copias y opciones de borrado en la política de privacidad.</string>
     <string name="settings_franca_propone_esta_cuenta_para_los_nuevos_movimientos">Franca propone esta cuenta para los nuevos movimientos y para los atajos sin cuenta propia.</string>
     <string name="settings_registrar_en">Registrar en</string>
     <string name="settings_volver_a_ajustes">Volver a Ajustes</string>

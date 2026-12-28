@@ -45,7 +45,7 @@ internal data class ActiveYapeReview(val id: String, val state: YapeReviewState)
 
 internal class YapePaymentsViewModel(
     private val repository: YapeReviewRepository,
-    private val restoreAlert: (YapeSuggestion) -> Unit = {},
+    private val restoreAlert: suspend (YapeSuggestion) -> Unit = {},
     private val cancelAlert: (String) -> Unit
 ) : ViewModel() {
     private val pendingRefresh = MutableStateFlow(0)
@@ -134,7 +134,7 @@ internal class YapePaymentsViewModel(
                     runCatching { cancelAlert(consumed.id) }
                 } else {
                     current.notice.counterpart?.let { remaining ->
-                        runCatching { repository.findPending(remaining.id)?.let(restoreAlert) }
+                        runCatching { repository.findPending(remaining.id)?.let { restoreAlert(it) } }
                     }
                 }
             }

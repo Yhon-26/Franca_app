@@ -398,7 +398,7 @@ class YapePilotTest {
         try {
             runBlocking { prefs.setAppLock(true) }
             alert.actions.first().actionIntent.send()
-            awaitAction(second.id, "Registrar")
+            compose.waitUntil(10_000) { notifications.activeNotifications.none { it.tag == second.id } }
             assertEquals(1, runBlocking { db.dao().allTransactions().size })
         } finally {
             runBlocking { prefs.setAppLock(false) }
@@ -472,10 +472,14 @@ class YapePilotTest {
 
     @Test fun pairedTransferCanBeUndoneAndCannotConsumeAChangedMatch() = runBlocking {
         val inbox = YapeInbox(db)
-        val sent = sentSuggestion().copy(id = "plin-" + "9".repeat(64))
-        val income = sent.copy(id = "income", outgoing = false)
+        // Closed IDs survive restore for deduplication. Use a new pair for each run.
+        val original = sentSuggestion()
+        val sent = original.copy(id = YapeSuggestion.PLIN_PREFIX + original.id)
+        val income = original.copy(id = sentSuggestion().id, outgoing = false)
         assertTrue(inbox.record(sent))
         assertTrue(inbox.record(income))
+        assertFalse(inbox.record(sent))
+        assertFalse(inbox.record(income))
         assertNull(inbox.confirmForReview(sent.id, 1, 1250, null, 2, "wrong"))
         val saved = requireNotNull(inbox.confirmForReview(sent.id, 1, 1250, null, 2, income.id))
         assertTrue(inbox.pending.first().isEmpty())
@@ -643,7 +647,7 @@ class YapePilotTest {
             assertTrue(inbox.record(suggestion))
             assertFalse(inbox.confirm(suggestion.id, 2, 1250, otherAccountId = 2))
         }
-        YapeAlerts.show(app, suggestion)
+        kotlinx.coroutines.runBlocking { YapeAlerts.show(app, suggestion) }
         compose.waitUntil(10_000) { incomeAlerts().any { it.tag == suggestion.id } }
         incomeAlerts().single { it.tag == suggestion.id }.notification.contentIntent.send()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Revisar ingreso de Yape").fetchSemanticsNodes().isNotEmpty() }
@@ -675,7 +679,7 @@ class YapePilotTest {
             assertFalse(inbox.record(suggestion))
             assertFalse(inbox.confirm(suggestion.id, 2, 1250, categoryId = 21))
         }
-        YapeAlerts.show(app, suggestion)
+        kotlinx.coroutines.runBlocking { YapeAlerts.show(app, suggestion) }
         compose.waitUntil(10_000) { notifications.activeNotifications.any { it.tag == suggestion.id } }
         val alert = notifications.activeNotifications.single { it.tag == suggestion.id }
         assertEquals(channel, alert.notification.channelId)

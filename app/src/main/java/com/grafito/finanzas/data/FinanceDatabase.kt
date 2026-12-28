@@ -20,6 +20,10 @@ abstract class FinanceDatabase : RoomDatabase() {
     /** Sin datos ficticios: solo la cuenta Efectivo con saldo 0 y categorías. */
     suspend fun initialize() = withTransaction {
         val dao = dao()
+        val cutoff = System.currentTimeMillis() - YapeInbox.RETENTION_MILLIS
+        yapeSuggestions().prune(cutoff)
+        yapeSuggestions().minimizeClosed()
+        bcpMailSuggestions().pruneClosed(cutoff)
         if (dao.accountsCount() == 0) dao.insertAccount(AccountEntity(name = "Efectivo"))
         dao.ensureCategoryCatalog()
     }

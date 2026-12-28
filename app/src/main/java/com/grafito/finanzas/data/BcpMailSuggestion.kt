@@ -19,6 +19,9 @@ data class BcpMailSuggestion(
 
 @Dao
 interface BcpMailDao {
+    @Query("DELETE FROM bcp_mail_suggestions WHERE pending = 0 AND occurredAt < :cutoff")
+    suspend fun pruneClosed(cutoff: Long)
+
     @Query("SELECT * FROM bcp_mail_suggestions WHERE pending = 1 ORDER BY occurredAt DESC")
     fun pending(): Flow<List<BcpMailSuggestion>>
 

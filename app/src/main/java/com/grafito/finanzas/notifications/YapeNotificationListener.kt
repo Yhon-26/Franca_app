@@ -120,7 +120,7 @@ class YapeNotificationListener : NotificationListenerService() {
                     val recipient = if (outgoing) RecipientHistory.plinRecipient(bodies) else null
                     val suggestion = YapeSuggestion(id, cents, event.postTime, outgoing = outgoing,
                         partyKey = party, recipientKey = recipient?.key, merchantName = recipient?.merchantName)
-                    val inserted = inbox.record(suggestion)
+                    val inserted = preferences.recordIfEnabled(enabledSince, inbox, suggestion) ?: return@launch
                     // Both banks can report the same transfer a second apart. Persist immediately,
                     // then give the other side time to arrive before posting a single alert.
                     if (inserted && (outgoing || payment == null) && inbox.findPending(id)?.counterpart == null) {

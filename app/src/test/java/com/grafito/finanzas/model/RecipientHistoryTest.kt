@@ -14,6 +14,7 @@ class RecipientHistoryTest {
         assertEquals(key, RecipientHistory.plin(listOf("Plineaste S/ 2.00 a ANA  MARIA PEREZ")))
         assertNotEquals(key, plin("Ana María Pérez R"))
         assertNotEquals(key, yape("Ana María Pérez"))
+        assertNotEquals(yape("Ana Maria Perez"), yape("Ana Maria PerezZ"))
         assertEquals(requireNotNull(yape("Ana María Pérez")), yape("Destinatario: ANA MARIA PEREZ"))
     }
 

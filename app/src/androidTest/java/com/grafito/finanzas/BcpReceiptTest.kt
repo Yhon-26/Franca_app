@@ -103,7 +103,7 @@ class BcpReceiptTest {
         }
         val payment = BcpMailSuggestion(java.util.UUID.randomUUID().toString(), 1250, System.currentTimeMillis())
         try {
-            BcpMailAlerts.show(app, payment)
+            kotlinx.coroutines.runBlocking { BcpMailAlerts.show(app, payment) }
             compose.waitUntil(10_000) { manager.activeNotifications.any { it.tag == payment.id } }
             val alert = manager.activeNotifications.single { it.tag == payment.id }.notification
             assertEquals(originalImportance ?: NotificationManager.IMPORTANCE_HIGH, manager.getNotificationChannel(channel).importance)
@@ -119,7 +119,7 @@ class BcpReceiptTest {
         }
     }
 
-    @Test fun bankImageIsSavedAutomaticallyAndOnlyOnce() {
+    @Test fun bankImageRequiresConfirmationAndSavesOnlyOnce() {
         val file = fixtureFile("receipt.png")
         try {
             val bitmap = Bitmap.createBitmap(820, 450, Bitmap.Config.ARGB_8888)
@@ -129,6 +129,9 @@ class BcpReceiptTest {
             val parsed = runBlocking { SharedReceiptReader(app).read(shareFile(file, "image/png")) }
             assertNotNull("OCR did not identify the outgoing payment: $parsed", parsed.source)
             ActivityScenario.launch<BcpReceiptActivity>(shareFile(file, "image/png")).use {
+                waitForText("Confirmar gasto")
+                assertTrue(runBlocking { db.dao().allTransactions().isEmpty() })
+                confirmReceipt()
                 val saved = awaitSaved()
                 assertEquals(1250L, saved.amountCents)
                 assertEquals(2L, saved.accountId)
@@ -174,6 +177,7 @@ class BcpReceiptTest {
                 }
             }
             ActivityScenario.launch<BcpReceiptActivity>(first).use {
+                confirmReceipt()
                 val saved = awaitSaved()
                 assertNotNull(saved.recipientKey)
                 runBlocking {
@@ -184,7 +188,11 @@ class BcpReceiptTest {
                     assertEquals(1L, db.dao().recipientSuggestion(saved.recipientKey)?.id)
                 }
             }
-            ActivityScenario.launch<BcpReceiptActivity>(receipt("87654321", "3.00")).use {
+            val second = receipt("87654321", "3.00")
+            val next = runBlocking { SharedReceiptReader(app).read(second) }
+            assertEquals("Both synthetic receipts should identify the same recipient", parsed.recipientKey, next.recipientKey)
+            ActivityScenario.launch<BcpReceiptActivity>(second).use {
+                confirmReceipt()
                 val label = "Sugerida · Alimentación"
                 waitForText(label)
                 compose.onNodeWithText(label).performClick()
@@ -214,6 +222,7 @@ class BcpReceiptTest {
             val parsed = runBlocking { SharedReceiptReader(app).read(shareFile(file, "image/png")) }
             assertNotNull("OCR did not identify the outgoing payment: $parsed", parsed.source)
             ActivityScenario.launch<BcpReceiptActivity>(shareFile(file, "image/png")).use {
+                confirmReceipt()
                 val saved = awaitSaved()
                 assertEquals(100L, saved.amountCents)
                 assertEquals(EntryType.EXPENSE, saved.type)
@@ -319,7 +328,7 @@ class BcpReceiptTest {
             document.finishPage(page)
             file.outputStream().use(document::writeTo)
             val receipt = SharedReceiptReader(app).read(shareFile(file, "application/pdf"))
-            assertEquals(1250L, receipt.suggestedCents)
+            assertEquals("PDF issue: ${receipt.issue}", 1250L, receipt.suggestedCents)
             assertEquals(payment("123456").id, receipt.operationFingerprint)
         } finally {
             document.close()
@@ -414,7 +423,12 @@ class BcpReceiptTest {
         .setType("text/plain").putExtra(Intent.EXTRA_TEXT,
             "Constancia BCP\nMonto pagado S/ 12.50\nFecha: 06/10/2026\nN° de operación: $operation")
 
-    private fun waitForText(label: String) = compose.waitUntil(25_000) {
+    private fun confirmReceipt() {
+        waitForText("Confirmar gasto")
+        compose.onNodeWithText("Confirmar gasto").performClick()
+    }
+
+    private fun waitForText(label: String) = compose.waitUntil(60_000) {
         compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
     }
 

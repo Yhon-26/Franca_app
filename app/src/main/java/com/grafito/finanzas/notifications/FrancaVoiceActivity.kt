@@ -107,7 +107,7 @@ class FrancaVoiceActivity : ComponentActivity() {
         val account = VoiceCategory.account(notice.provider, data.accounts)
         val permission = Manifest.permission.RECORD_AUDIO
         var allowed by remember { mutableStateOf(checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }
-        var asked by rememberSaveable { mutableStateOf(false) }
+        var asked by remember { mutableStateOf(false) }
         var attempt by remember { mutableIntStateOf(0) }
         var volume by remember { mutableFloatStateOf(0f) }
         var listening by remember { mutableStateOf(false) }
@@ -117,6 +117,14 @@ class FrancaVoiceActivity : ComponentActivity() {
         val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             allowed = granted
             if (!granted) failure = "Permite el uso del micrófono para dictar."
+        }
+        var allowSystem by remember(notice.id) { mutableStateOf<Boolean?>(null) }
+        if (allowSystem == null) {
+            com.grafito.finanzas.ui.screens.VoiceConsent(onCancel = {
+                startActivity(Intent(this@FrancaVoiceActivity, YapeReviewActivity::class.java).setData(intent.data))
+                finish()
+            }) { allowSystem = it }
+            return
         }
         val lifecycleState by lifecycle.currentStateAsState()
         val resumed = lifecycleState == Lifecycle.State.RESUMED
@@ -136,7 +144,7 @@ class FrancaVoiceActivity : ComponentActivity() {
             }
             listening = false
             val result = try {
-                dictate(this@FrancaVoiceActivity, { volume = it }) { listening = true }
+                dictate(this@FrancaVoiceActivity, allowSystem == true, { volume = it }) { listening = true }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -157,7 +165,8 @@ class FrancaVoiceActivity : ComponentActivity() {
                 VoiceIntent.Ambiguous -> failure = "Dime solo una categoría para este movimiento."
                 VoiceIntent.Unknown -> {
                     val type = if (notice.outgoing) "gasto" else "ingreso"
-                    failure = when (result.error) {
+                    failure = if (result.localUnavailable) "Dictado local no disponible. Registra a mano o vuelve a elegir."
+                    else when (result.error) {
                         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Revisa tu conexión e inténtalo otra vez."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permite el uso del micrófono para dictar."
                         SpeechRecognizer.ERROR_CLIENT -> "El dictado no está disponible."
@@ -198,6 +207,7 @@ class FrancaVoiceActivity : ComponentActivity() {
                     Button(onClick = {
                         transcript = null
                         failure = null
+                        allowSystem = null
                         asked = false
                         attempt++
                     }) { Text("Volver a dictar") }

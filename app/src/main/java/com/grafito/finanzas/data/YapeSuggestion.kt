@@ -65,23 +65,30 @@ interface YapeSuggestionDao {
     @Query("UPDATE yape_suggestions SET partyKey = :key WHERE id = :id AND pending = 1 AND partyKey IS NULL")
     suspend fun identify(id: String, key: String): Int
 
-    @Query("UPDATE yape_suggestions SET ownTransfer = 1 WHERE id = :id")
-    suspend fun rememberTransfer(id: String)
+    @Query("UPDATE yape_suggestions SET ownTransfer = 1, partyKey = :key WHERE id = :id")
+    suspend fun rememberTransfer(id: String, key: String)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(suggestion: YapeSuggestion): Long
 
-    @Query("UPDATE yape_suggestions SET pending = 0, amountCents = 0 WHERE id = :id AND pending = 1")
+    @Query("UPDATE yape_suggestions SET pending = 0, amountCents = 0, merchantName = NULL, recipientKey = NULL, partyKey = NULL WHERE id = :id AND pending = 1")
     suspend fun dismiss(id: String): Int
 
     @Query("""
-        UPDATE yape_suggestions SET pending = 1, ownTransfer = 0, amountCents = :amountCents
+        UPDATE yape_suggestions SET pending = 1, ownTransfer = 0, amountCents = :amountCents,
+            partyKey = :party, recipientKey = :recipient, merchantName = :merchant
         WHERE id = :id AND pending = 0 AND amountCents = 0 AND receivedAt = :receivedAt AND outgoing = :outgoing
     """)
-    suspend fun reopen(id: String, amountCents: Long, receivedAt: Long, outgoing: Boolean): Int
+    suspend fun reopen(id: String, amountCents: Long, receivedAt: Long, outgoing: Boolean,
+                       party: String?, recipient: String?, merchant: String?): Int
 
     @Query("UPDATE yape_suggestions SET pending = 0, amountCents = 0, ownTransfer = 0, partyKey = NULL, recipientKey = NULL, merchantName = NULL")
     suspend fun dismissAll()
+
+    @Query("""UPDATE yape_suggestions SET merchantName = NULL, recipientKey = NULL,
+        partyKey = CASE WHEN ownTransfer = 1 THEN partyKey ELSE NULL END
+        WHERE pending = 0 AND (merchantName IS NOT NULL OR recipientKey IS NOT NULL OR (ownTransfer = 0 AND partyKey IS NOT NULL))""")
+    suspend fun minimizeClosed()
 
     @Query("DELETE FROM yape_suggestions WHERE receivedAt < :cutoff")
     suspend fun prune(cutoff: Long)
@@ -167,7 +174,7 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
         if (partner != null) check(suggestions.dismiss(partner.id) == 1)
         val ownRoute = type == EntryType.TRANSFER && candidate.provider == "Plin" &&
             accounts.any { it.id == otherAccountId && it.name.trim().equals("Yape", ignoreCase = true) }
-        if (ownRoute && candidate.partyKey != null) suggestions.rememberTransfer(id)
+        if (ownRoute && candidate.partyKey != null) suggestions.rememberTransfer(id, candidate.partyKey)
         val entry = TransactionEntity(
             type = type,
             amountCents = amountCents,
@@ -194,13 +201,14 @@ internal class YapeInbox(private val database: FinanceDatabase) : YapeReviewRepo
         val notices = listOfNotNull(original, confirmation.counterpart)
         if (suggestions.closedCount(notices.map { it.id }) != notices.size) return@withTransaction false
         for (notice in notices) {
-            check(suggestions.reopen(notice.id, notice.amountCents, notice.receivedAt, notice.outgoing) == 1)
+            check(suggestions.reopen(notice.id, notice.amountCents, notice.receivedAt, notice.outgoing,
+                notice.partyKey, notice.recipientKey, notice.merchantName) == 1)
         }
         dao.deleteTransaction(entry)
         true
     }
 
-    private companion object {
+    internal companion object {
         const val RETENTION_MILLIS = 7 * 24 * 60 * 60 * 1000L
     }
 }

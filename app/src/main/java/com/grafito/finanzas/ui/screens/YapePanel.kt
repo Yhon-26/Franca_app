@@ -134,6 +134,23 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
         }
     }
 
+    var consent by remember { mutableStateOf(false) }
+    if (consent) AlertDialog(
+        onDismissRequest = { consent = false },
+        title = { Text("Detectar pagos de Yape y Plin") },
+        text = {
+            Text("Android permite acceder a todas tus notificaciones. Franca solo procesa avisos de Yape e Interbank, incluso en segundo plano, para sugerirte movimientos.\n\n" +
+                "Lee importes, fechas y datos del comercio o contraparte. Las sugerencias se cifran en este teléfono y se depuran al volver a usar Franca después de siete días. Los movimientos guardados se conservan.\n\n" +
+                "Puedes desactivar el lector aquí y revocar el acceso en Android. Publicar avisos requiere otro permiso.",
+                Modifier.verticalScroll(rememberScrollState()))
+        },
+        confirmButton = { TextButton(onClick = {
+            consent = false
+            perform { preferences.setYapeCapture(true) }
+        }) { Text("Aceptar y activar") } },
+        dismissButton = { TextButton(onClick = { consent = false }) { Text("Seguir a mano") } }
+    )
+
     fun openNotificationAccess() = openSettings(
         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
         "Busca «Acceso a notificaciones» en Ajustes de Android."
@@ -153,7 +170,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
         ) {
             Switch(checked = enabled, enabled = !busy,
                 modifier = Modifier.semantics { contentDescription = "Leer notificaciones de Yape y Plin" },
-                onCheckedChange = { next -> perform { preferences.setYapeCapture(next) } })
+                onCheckedChange = { next -> if (next) consent = true else perform { preferences.setYapeCapture(false) } })
         }
         if (enabled) capture.lastIncomeReadAt?.let { time ->
             val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time))
@@ -181,6 +198,7 @@ internal fun YapePanel(accounts: List<AccountEntity>, categories: List<CategoryE
             }
         }
         SettingsDivider()
+        if (granted) TextButton(onClick = ::openNotificationAccess) { Text("Gestionar acceso en Android") }
         Text("Franca detecta ingresos de Yape y pagos enviados o recibidos por Plin en Interbank.",
             Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
         Text(stringResource(R.string.yape_share_sent), Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)

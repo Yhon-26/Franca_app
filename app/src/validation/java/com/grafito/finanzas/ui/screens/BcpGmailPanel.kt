@@ -2,7 +2,6 @@ package com.grafito.finanzas.ui.screens
 
 import android.Manifest
 import android.os.Build
-import android.util.Log
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -76,7 +75,6 @@ internal fun BcpGmailPanel() {
                 else "No pudimos consultar Gmail. Vuelve a intentarlo."
             } catch (error: ApiException) {
                 val unregistered = error.statusMessage?.contains("UNREGISTERED_ON_API_CONSOLE") == true
-                Log.w("FrancaGmailAuth", "Google authorization status=${error.statusCode}, unregistered=$unregistered")
                 message = when {
                     unregistered || error.statusCode == CommonStatusCodes.DEVELOPER_ERROR ->
                         "La conexión con Gmail no está disponible en esta versión. Puedes compartir el comprobante desde BCP."
@@ -99,7 +97,6 @@ internal fun BcpGmailPanel() {
         if (data != null) {
             runAction { connected(client.getAuthorizationResultFromIntent(data)) }
         } else {
-            Log.w("FrancaGmailAuth", "Google returned no authorization data, result=${result.resultCode}")
             message = "Google cerró la autorización. Toca Conectar Gmail y completa los pasos de la pantalla de Google."
         }
     }

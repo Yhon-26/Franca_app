@@ -3,7 +3,7 @@ name: Validar Android
 on:
   pull_request:
   push:
-    branches: [main, version-para-la-familia]
+    branches: [main, version-para-la-familia, preparar-publicacion-google-play]
 
 permissions:
   contents: read
@@ -33,4 +33,7 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0'
           fi
       - name: Validar Franca
-        run: bash ./gradlew --no-daemon --console=plain :app:testValidationUnitTest :app:lintValidation :app:lintRelease :app:assembleDebug :app:assembleRelease
+        run: bash ./gradlew --no-daemon --console=plain :app:testValidationUnitTest :app:lintValidation :app:lintRelease :app:assembleDebug :app:assembleRelease :app:inventoryPlayRuntime
+      - name: Verificar privacidad y dependencias de la edición pública
+        shell: pwsh
+        run: ./scripts/auditar-manifiesto.ps1

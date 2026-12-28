@@ -41,7 +41,7 @@ class LiveVoiceTest {
             val inbox = YapeInbox(db)
             assertTrue(inbox.record(notice))
             app.getSystemService(NotificationManager::class.java).cancelAll()
-            YapeAlerts.show(app, notice)
+            kotlinx.coroutines.runBlocking { YapeAlerts.show(app, notice) }
             try {
                 val saved = withTimeout(150_000) { db.dao().transactions().first { it.isNotEmpty() }.single() }
                 assertEquals(notice.amountCents, saved.amountCents)

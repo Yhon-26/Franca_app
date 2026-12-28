@@ -124,7 +124,7 @@ open class FrancaWidget : AppWidgetProvider() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: RuntimeException) {
-                Log.w("FrancaWidget", "No se pudieron actualizar los widgets", e)
+                Log.w("FrancaWidget", "No se pudieron actualizar los widgets")
             }
         }
 

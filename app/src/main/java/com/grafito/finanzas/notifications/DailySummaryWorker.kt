@@ -149,7 +149,7 @@ class DailySummaryWorker(context: Context, params: WorkerParameters) : Coroutine
                 .setContentIntent(open).setAutoCancel(true)
                 .setTimeoutAfter(TimeUnit.HOURS.toMillis(23)).build()
             if (prefs.summarySchedule(weekly).first() != setting) return@withLock
-            manager.notify(id, notice)
+            PrivateNotices.post(context, null, id, notice, alreadyPrivate = locked)
             prefs.markSummaryDay(day.toEpochDay(), weekly)
         }
     }

@@ -33,6 +33,12 @@ internal enum class PaymentSource(val account: String, val sourceResource: Int) 
     BCP("BCP", com.grafito.finanzas.R.string.share_bcp_source)
 }
 
+internal enum class ReadIssue(val message: String) {
+    TIMEOUT("La lectura tardó demasiado. Escribe el importe o vuelve a compartir el archivo."),
+    ENGINE("No se pudo leer el archivo en el teléfono. Escribe el importe."),
+    UNCERTAIN("No se identificó un importe seguro. Comprueba el comprobante antes de escribirlo.")
+}
+
 internal data class SharedReceipt(
     val fingerprint: String,
     val suggestedCents: Long?,
@@ -40,7 +46,8 @@ internal data class SharedReceipt(
     val source: PaymentSource? = null,
     val occurredAt: Long? = null,
     val recipientKey: String? = null,
-    val merchantName: String? = null
+    val merchantName: String? = null,
+    val issue: ReadIssue? = null
 )
 
 internal class SharedReceiptReader(private val context: Context) {
@@ -72,15 +79,21 @@ internal class SharedReceiptReader(private val context: Context) {
         }
         require(uri.scheme == "content")
         val bytes = readLimited(uri)
+        val hash = fingerprint(bytes)
         val text = try {
-            val bitmap = if (bytes.take(5).toByteArray().decodeToString() == "%PDF-") readPdf(bytes) else readImage(bytes)
-            bitmap?.let { withTimeoutOrNull(15_000) { recognize(it) } }
+            val bitmap = (if (bytes.take(5).toByteArray().decodeToString() == "%PDF-") readPdf(bytes) else readImage(bytes))
+                ?: return@withContext SharedReceipt(hash, null, issue = ReadIssue.ENGINE)
+            withTimeoutOrNull(45_000) { recognize(bitmap) }
+                ?: return@withContext SharedReceipt(hash, null, issue = ReadIssue.TIMEOUT)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            null
+            return@withContext SharedReceipt(hash, null, issue = ReadIssue.ENGINE)
+        } finally {
+            bytes.fill(0)
         }
-        fromText(fingerprint(bytes), text)
+        val result = fromText(hash, text)
+        if (result.suggestedCents == null) result.copy(issue = ReadIssue.UNCERTAIN) else result
     }
 
     internal fun fromText(fingerprint: String, text: String?): SharedReceipt {
@@ -106,6 +119,14 @@ internal class SharedReceiptReader(private val context: Context) {
     }
 
     companion object {
+        fun cleanOrphanedPdfs(context: Context) {
+            val cutoff = System.currentTimeMillis() - 3_600_000L
+            context.cacheDir.listFiles()?.forEach { file ->
+                if (file.name.startsWith("franca-receipt-") && file.extension == "pdf" &&
+                    file.isFile && file.lastModified() < cutoff) file.delete()
+            }
+        }
+
         private val ambiguousStatus = Regex(
             """\b(?:pendiente|rechazad[oa]|fallid[oa]|anulad[oa]|revertid[oa]|cancelad[oa]|programad[oa]|recibid[oa]|recibiste|te\s+yape[oó]|no\s+se\s+pudo|d[oó]lares|USD)\b|\$\s*\d""",
             RegexOption.IGNORE_CASE
@@ -134,7 +155,9 @@ internal class SharedReceiptReader(private val context: Context) {
             return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
                 val width = info.size.width
                 val height = info.size.height
-                val scale = minOf(1f, 2048f / maxOf(width, height))
+                // Normalize small screenshots for OCR. Do not merge similar recipient names.
+                val edge = maxOf(width, height)
+                val scale = (edge.coerceIn(1200, 2048) / edge.toFloat()).coerceAtMost(1.5f)
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 decoder.setTargetSize((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
             }
@@ -155,11 +178,13 @@ internal class SharedReceiptReader(private val context: Context) {
         try {
             file.writeBytes(bytes)
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                // Keep the descriptor open without leaving a named copy during rendering.
+                file.delete()
                 PdfRenderer(descriptor).use { pdf ->
                     if (pdf.pageCount != 1) return null
                     pdf.openPage(0).use { page ->
                         // Avoid oversizing glyphs on small receipts. Keep the same memory cap for large pages.
-                        val scale = minOf(2f, 2048f / maxOf(page.width, page.height))
+                        val scale = (1280f / maxOf(page.width, page.height)).coerceAtMost(2f)
                         val bitmap = Bitmap.createBitmap((page.width * scale).roundToInt().coerceAtLeast(1),
                             (page.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                         bitmap.eraseColor(android.graphics.Color.WHITE)

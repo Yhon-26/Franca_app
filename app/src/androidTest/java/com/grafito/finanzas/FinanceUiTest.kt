@@ -950,6 +950,36 @@ class FinanceUiTest {
         }
     }
 
+    @Test fun readerRequiresExplicitConsentAndCanBeRevoked() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        check(app.packageName.endsWith(".validation"))
+        val prefs = UserPreferences(app)
+        runBlocking { prefs.setYapeCapture(false) }
+        compose.onNodeWithContentDescription("Ajustes").performClick()
+        compose.onNode(hasText("Yape y Plin") and hasText("Notificaciones y comprobantes")).performClick()
+        val toggle = compose.onNodeWithContentDescription("Leer notificaciones de Yape y Plin")
+        try {
+            toggle.performClick()
+            compose.onNodeWithText("Seguir a mano").performClick()
+            assertEquals(0L, runBlocking { prefs.yapeCaptureSince() })
+            toggle.performClick()
+            compose.onNodeWithText("Aceptar y activar").performClick()
+            compose.waitUntil(10_000) { runBlocking { prefs.yapeCaptureSince() > 0 } }
+            toggle.performClick()
+            compose.waitUntil(10_000) { runBlocking { prefs.yapeCaptureSince() == 0L } }
+        } finally {
+            runBlocking { prefs.setYapeCapture(false) }
+        }
+    }
+
+    @Test fun privacyPolicyIsReadableOffline() {
+        compose.onNodeWithContentDescription("Ajustes").performClick()
+        compose.onNode(hasText("Privacidad") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("Política de privacidad").performScrollTo().performClick()
+        compose.onNodeWithText("Copias y eliminación").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Cerrar").performClick()
+    }
+
     @Test fun settingsBackReturnsThroughBothLevels() {
         compose.onNodeWithContentDescription("Cuentas").performClick()
         compose.onNodeWithContentDescription("Ajustes").performClick()

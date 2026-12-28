@@ -21,7 +21,7 @@ internal object BcpMailAlerts {
     fun reviewIntent(context: Context, id: String) = Intent(context, BcpMailReviewActivity::class.java)
         .setData(Uri.fromParts("franca-bcp", id, null))
 
-    fun show(context: Context, payment: BcpMailSuggestion): Boolean {
+    suspend fun show(context: Context, payment: BcpMailSuggestion): Boolean {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -38,7 +38,7 @@ internal object BcpMailAlerts {
             .setContentIntent(review).addAction(0, "Registrar", review)
             .setOnlyAlertOnce(true).build()
         return try {
-            manager.notify(payment.id, ALERT_ID, alert)
+            com.grafito.finanzas.notifications.PrivateNotices.post(context, payment.id, ALERT_ID, alert)
             true
         } catch (_: SecurityException) {
             false

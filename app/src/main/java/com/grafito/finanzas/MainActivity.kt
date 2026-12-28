@@ -116,6 +116,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.grafito.finanzas.receipts.SharedReceiptReader.cleanOrphanedPdfs(applicationContext)
+        }
         if (savedInstanceState == null) {
             readWidget(intent)
             if (intent.action == CalendarWorker.OPEN) calendarIntent = intent

@@ -16,7 +16,8 @@ if ($ReleaseCheck -and -not $Release) { throw 'Usa -ReleaseCheck junto con -Rele
 if ($FreshInstall -and ($Release -or $ReleaseCheck)) { throw 'Usa -FreshInstall como modo de entrega independiente.' }
 $appId = if ($FreshInstall) { 'com.grafito.finanzas.personal' }
     elseif ($ReleaseCheck) { 'com.grafito.finanzas.releasecheck' }
-    else { 'com.grafito.finanzas' }
+    elseif ($Release) { 'com.grafito.finanzas.play' }
+    else { 'com.grafito.finanzas.debug' }
 $buildId = [Guid]::NewGuid().ToString('N').Substring(0, 12)
 $apk = Join-Path $project "build/franca-$buildId.pending.apk"
 
@@ -50,10 +51,10 @@ try {
     if (-not $python) { throw 'Se requiere Python 3 en PATH para comprobar la alineación de las bibliotecas.' }
 
     if ($Release) {
-        foreach ($name in 'FRANCA_RELEASE_KEYSTORE', 'FRANCA_RELEASE_ALIAS', 'FRANCA_RELEASE_STORE_PASSWORD', 'FRANCA_RELEASE_KEY_PASSWORD') {
+        foreach ($name in 'FRANCA_PLAY_KEYSTORE', 'FRANCA_PLAY_ALIAS', 'FRANCA_PLAY_STORE_PASSWORD', 'FRANCA_PLAY_KEY_PASSWORD') {
             if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Configura la variable $name en este proceso." }
         }
-        if (-not (Test-Path -LiteralPath $env:FRANCA_RELEASE_KEYSTORE -PathType Leaf)) {
+        if (-not (Test-Path -LiteralPath $env:FRANCA_PLAY_KEYSTORE -PathType Leaf)) {
             throw 'No se encontró el almacén de firma release.'
         }
     }
@@ -73,8 +74,8 @@ try {
 
     $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
     if ($Release) {
-        $signingArgs = @('sign', '--ks', $env:FRANCA_RELEASE_KEYSTORE, '--ks-key-alias', $env:FRANCA_RELEASE_ALIAS,
-            '--ks-pass', 'env:FRANCA_RELEASE_STORE_PASSWORD', '--key-pass', 'env:FRANCA_RELEASE_KEY_PASSWORD',
+        $signingArgs = @('sign', '--ks', $env:FRANCA_PLAY_KEYSTORE, '--ks-key-alias', $env:FRANCA_PLAY_ALIAS,
+            '--ks-pass', 'env:FRANCA_PLAY_STORE_PASSWORD', '--key-pass', 'env:FRANCA_PLAY_KEY_PASSWORD',
             '--out', $apk, 'app/build/outputs/apk/release/app-release-unsigned.apk')
         & $apksigner @signingArgs
         Assert-CommandSucceeded 'Firma del APK release'

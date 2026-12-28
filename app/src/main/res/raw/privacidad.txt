@@ -1,0 +1,23 @@
+Franca · Versión 0.3.2
+Borrador pendiente de publicación. El responsable y su correo de contacto están pendientes de definición.
+
+Tus finanzas
+Franca sirve para organizar tus finanzas. Guarda cuentas, movimientos, notas, categorías, presupuestos, metas, deudas y calendario en una base cifrada de este dispositivo. No necesitas una cuenta de usuario. La edición de publicación no solicita acceso a Internet ni conecta con Gmail. No vendemos tus datos ni los usamos para publicidad.
+
+Acceso a notificaciones
+Si lo aceptas en Ajustes y concedes el acceso de Android, Franca puede recibir todas las notificaciones. Filtra las de Yape e Interbank antes de leer los textos necesarios para detectar pagos, incluso en segundo plano. Usa fechas, montos, comercios y referencias de contraparte para sugerir registros, categorías y transferencias. No guarda el texto completo del aviso. Desactiva el lector en Yape y Plin y revoca el acceso en los ajustes de Android cuando quieras.
+
+Comprobantes y voz
+Solo se procesan los archivos o textos que compartes con la app. El reconocimiento de imágenes y PDF utiliza ML Kit en el dispositivo. El resultado puede tener errores. Verifica los importes antes de guardar. Franca conserva identificadores derivados para detectar duplicados y sugerir categorías. El archivo original sigue bajo tu control.
+
+Micrófono
+Franca no guarda grabaciones. Puedes escribir o dictar. El modo local solo usa reconocimiento en el teléfono. Si autorizas el servicio de Android, este puede transmitir audio, incluidos datos financieros, a su proveedor según sus condiciones. El texto aceptado puede formar parte del movimiento. Puedes revocar el micrófono desde Android.
+
+Avisos, widgets y bloqueo
+El sistema y los servicios con acceso a tus avisos pueden ver su contenido. Los importes pueden aparecer en notificaciones o widgets habilitados. El bloqueo de Franca pide verificar tu identidad en Android y limita los datos visibles. Franca no recibe plantillas biométricas. Activarlo no borra información ya entregada a otros servicios o al historial del sistema.
+
+Conservación
+Los registros permanecen hasta su eliminación, sustitución por una copia o borrado de datos. Las sugerencias de pagos se depuran después de siete días al usar la app. Al descartarlas se reduce la información conservada para evitar duplicados. Los pendientes antiguos de correo se mantienen hasta que los revises. Se guardan preferencias y marcas temporales en el espacio privado de la app. ML Kit puede recopilar información del dispositivo y de la aplicación, identificadores de instalación, rendimiento y errores para diagnósticos y estadísticas de uso. Android y sus servicios también pueden tratar diagnósticos conforme a sus ajustes.
+
+Copias y eliminación
+Una copia manual cifrada queda donde tú elijas, incluso en la nube si eliges un proveedor externo. Guarda su contraseña por separado. Para borrar todos los datos locales de esta edición, usa Ajustes de Android, Aplicaciones, Franca, Almacenamiento y Borrar datos. Esta acción es irreversible. Elimina aparte los archivos exportados y sus copias en la nube.

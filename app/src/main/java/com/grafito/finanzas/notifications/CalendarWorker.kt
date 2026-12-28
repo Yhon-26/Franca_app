@@ -89,7 +89,7 @@ class CalendarWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     .addAction(0, if (event.income) "Cobrar" else "Pagar", open("payment"))
                     .addAction(0, "Posponer", open("postpone"))
                     .addAction(0, "Editar", open("detail")).build()
-                manager.notify(key, 6120, notification)
+                PrivateNotices.post(context, key, 6120, notification)
                 seen.edit().putBoolean(key, true).apply()
             }
             for (key in seen.all.keys - active) {

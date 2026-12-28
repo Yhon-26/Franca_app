@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Bundled OCR needs no Internet permission. Keep it out of every release APK. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+</manifest>

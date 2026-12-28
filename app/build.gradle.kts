@@ -1,10 +1,12 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
 
-val baseVersion = "0.3.1"
+val baseVersion = "0.3.2"
 val deliveryBuildId = providers.gradleProperty("franca.buildId").orNull
 val releaseCheck = providers.gradleProperty("franca.releaseCheck").orNull == "true"
 val freshInstall = providers.gradleProperty("franca.freshInstall").orNull == "true"
@@ -20,14 +22,16 @@ android {
         applicationId = "com.grafito.finanzas"
         minSdk = 26
         targetSdk = 36
-        versionCode = 73
+        versionCode = 74
         versionName = baseVersion
         manifestPlaceholders["francaBuildId"] = deliveryBuildId ?: "local"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["francaAppLabel"] = "@string/app_name"
     }
     buildTypes {
+        debug { applicationIdSuffix = ".debug" }
         release {
+            if (!releaseCheck && !freshInstall) applicationIdSuffix = ".play"
             if (releaseCheck) applicationIdSuffix = ".releasecheck"
             if (freshInstall) {
                 applicationIdSuffix = ".personal"
@@ -59,6 +63,12 @@ android {
 }
 
 dependencies {
+    // Keep the transitive versions used before removing Play Services Auth from release.
+    constraints {
+        implementation("androidx.fragment:fragment:1.5.7")
+        implementation("androidx.loader:loader:1.1.0")
+        implementation("com.google.android.gms:play-services-basement:18.9.0")
+    }
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
@@ -76,10 +86,10 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.3.0")
     implementation("androidx.graphics:graphics-path:1.1.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
-    implementation("com.google.android.gms:play-services-auth:22.0.0")
+    add("validationImplementation", "com.google.android.gms:play-services-auth:22.0.0")
     implementation("androidx.work:work-runtime:2.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
+    add("validationImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.7.0")
@@ -92,3 +102,20 @@ dependencies {
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+// Audit only the runtime artifacts shipped to Play. Never update the baseline implicitly.
+tasks.register("inventoryPlayRuntime") {
+    val playRuntime = configurations.named("releaseRuntimeClasspath")
+    val artifacts = playRuntime.get().incoming.artifacts.resolvedArtifacts
+    val report = layout.buildDirectory.file("reports/play-runtime.sha256")
+    inputs.files(playRuntime)
+    outputs.file(report)
+    doLast {
+        val sha = MessageDigest.getInstance("SHA-256")
+        val rows = artifacts.get().map { item ->
+            val hash = sha.digest(item.file.readBytes()).joinToString("") { "%02x".format(it) }
+            "$hash  ${item.id.componentIdentifier.displayName}  ${item.file.name}"
+        }.sorted()
+        report.get().asFile.apply { parentFile.mkdirs(); writeText(rows.joinToString("\n", postfix = "\n")) }
+    }
+}

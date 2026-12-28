@@ -11,15 +11,16 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-internal data class Dictation(val phrase: String? = null, val error: Int? = null)
+internal data class Dictation(val phrase: String? = null, val error: Int? = null, val localUnavailable: Boolean = false)
 
-internal suspend fun dictate(context: Context, onVolume: (Float) -> Unit, onReady: () -> Unit): Dictation {
+internal suspend fun dictate(context: Context, allowSystem: Boolean, onVolume: (Float) -> Unit, onReady: () -> Unit): Dictation {
     if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
         val local = recognize(context, true, onVolume, onReady)
         if (local.error !in listOf(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
                 SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_CLIENT,
                 SpeechRecognizer.ERROR_SERVER_DISCONNECTED)) return local
     }
+    if (!allowSystem) return Dictation(localUnavailable = true)
     if (!SpeechRecognizer.isRecognitionAvailable(context)) return Dictation(error = SpeechRecognizer.ERROR_CLIENT)
     return recognize(context, false, onVolume, onReady)
 }

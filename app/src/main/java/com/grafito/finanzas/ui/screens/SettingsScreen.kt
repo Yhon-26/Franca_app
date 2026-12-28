@@ -168,10 +168,32 @@ internal fun SettingsScreen(
                             SettingsCard(Modifier.fillMaxWidth()) {
                                 FrancaAppLockSetting()
                             }
+                            val policyResources = androidx.compose.ui.platform.LocalResources.current
+                            var policyOpen by rememberSaveable { mutableStateOf(false) }
+                            TextButton(onClick = { policyOpen = true }) { Text("Política de privacidad") }
+                            if (policyOpen) {
+                                val sections = remember(policyResources) {
+                                    policyResources.openRawResource(R.raw.privacidad).bufferedReader().use { it.readText() }
+                                        .replace("\r\n", "\n").trim().split("\n\n")
+                                }
+                                AlertDialog(
+                                    onDismissRequest = { policyOpen = false },
+                                    title = { Text("Política de privacidad") },
+                                    text = {
+                                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            sections.forEach { section ->
+                                                Text(section.substringBefore('\n'), style = MaterialTheme.typography.titleSmall)
+                                                Text(section.substringAfter('\n'), style = MaterialTheme.typography.bodyMedium)
+                                            }
+                                        }
+                                    },
+                                    confirmButton = { TextButton(onClick = { policyOpen = false }) { Text("Cerrar") } }
+                                )
+                            }
                             SettingsCard(Modifier.fillMaxWidth()) {
                                 Text(stringResource(R.string.settings_datos_locales), style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.height(6.dp))
-                                Text(stringResource(R.string.settings_franca_cifra_tus_movimientos_en_el_telefono_si),
+                                Text(stringResource(R.string.settings_private_data),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             }
                         }

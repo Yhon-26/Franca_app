@@ -65,7 +65,7 @@ internal class BudgetMonitor(private val dao: FinanceDao) {
     }
 
     @SuppressLint("MissingPermission")
-    private fun publish(context: Context, budget: SmartBudget, locked: Boolean) {
+    private suspend fun publish(context: Context, budget: SmartBudget, locked: Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val prefs = context.getSharedPreferences("budget_alerts", Context.MODE_PRIVATE)
         val month = budget.month.toString()
@@ -110,7 +110,7 @@ internal class BudgetMonitor(private val dao: FinanceDao) {
             .setPublicVersion(NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_franca_notification).setContentTitle(summary).build())
             .build()
-        manager.notify(ID, notification)
+        PrivateNotices.post(context, null, ID, notification, alreadyPrivate = locked)
         val recorded = seen + messages.keys + if (budget.level == 100) setOf("limit-80") else emptySet()
         prefs.edit().putString("month", month).putStringSet("seen", recorded).apply()
     }
