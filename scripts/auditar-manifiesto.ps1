@@ -17,6 +17,15 @@ if ($app.allowBackup -ne 'false' -or $app.usesCleartextTraffic -ne 'false' -or
     $app.debuggable -eq 'true' -or $app.dataExtractionRules -ne '@xml/data_extraction_rules') {
     throw 'Revisar depuración, copias de seguridad o tráfico sin cifrar.'
 }
+$listener = @($app.service | Where-Object name -eq 'com.grafito.finanzas.notifications.YapeNotificationListener')
+if ($listener.Count -ne 1 -or $listener[0].exported -ne 'false' -or
+    $listener[0].permission -ne 'android.permission.BIND_NOTIFICATION_LISTENER_SERVICE') {
+    throw 'Revisar la protección del lector de pagos.'
+}
+$tones = @($app.provider | Where-Object name -eq 'com.grafito.finanzas.notifications.FrancaToneProvider')
+if ($tones.Count -ne 1 -or $tones[0].authorities -ne "$pkg.tones") {
+    throw 'El proveedor de sonidos debe usar la identidad pública.'
+}
 $permissions = @('USE_BIOMETRIC','POST_NOTIFICATIONS','RECORD_AUDIO','WAKE_LOCK',
     'ACCESS_NETWORK_STATE','RECEIVE_BOOT_COMPLETED','FOREGROUND_SERVICE') | ForEach-Object { "android.permission.$_" }
 $permissions += "$pkg.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"

@@ -356,6 +356,10 @@ class BcpReceiptTest {
         val inbox = BcpMailInbox(db)
         assertTrue(runBlocking { inbox.record(payment) })
         ActivityScenario.launch<BcpReceiptActivity>(sharedText(operation)).use {
+            waitForText("Confirmar gasto")
+            assertTrue(runBlocking { db.dao().allTransactions().isEmpty() })
+            assertNotNull(runBlocking { inbox.findPending(payment.id) })
+            confirmReceipt()
             assertEquals(payment.id, awaitSaved().bcpOperationFingerprint)
         }
         runBlocking {

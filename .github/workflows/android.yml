@@ -36,7 +36,10 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006'
           fi
       - name: Validar Franca
-        run: bash ./gradlew --no-daemon --console=plain --warning-mode=fail :app:assembleValidationAndroidTest :app:testValidationUnitTest :app:lintValidation :app:lintRelease :app:assembleDebug :app:assembleRelease :app:inventoryPlayRuntime
+        run: bash ./gradlew --no-daemon --console=plain --warning-mode=fail :app:assembleValidationAndroidTest :app:testValidationUnitTest :app:lintValidation :app:lintRelease :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:inventoryPlayRuntime
       - name: Verificar privacidad y dependencias de la edición pública
         shell: pwsh
-        run: ./scripts/auditar-manifiesto.ps1
+        run: |
+          ./scripts/auditar-manifiesto.ps1
+          ./scripts/preparar-play.ps1
+          python3 scripts/verificar_play.py

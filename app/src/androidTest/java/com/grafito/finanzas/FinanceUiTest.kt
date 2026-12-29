@@ -964,9 +964,11 @@ class FinanceUiTest {
             assertEquals(0L, runBlocking { prefs.yapeCaptureSince() })
             toggle.performClick()
             compose.onNodeWithText("Aceptar y activar").performClick()
-            compose.waitUntil(10_000) { runBlocking { prefs.yapeCaptureSince() > 0 } }
+            compose.waitUntil(10_000) { runCatching { toggle.assertIsEnabled().assertIsOn() }.isSuccess }
+            assertTrue(runBlocking { prefs.yapeCaptureSince() > 0 })
             toggle.performClick()
-            compose.waitUntil(10_000) { runBlocking { prefs.yapeCaptureSince() == 0L } }
+            compose.waitUntil(10_000) { runCatching { toggle.assertIsEnabled().assertIsOff() }.isSuccess }
+            assertEquals(0L, runBlocking { prefs.yapeCaptureSince() })
         } finally {
             runBlocking { prefs.setYapeCapture(false) }
         }
@@ -1149,10 +1151,21 @@ class FinanceUiTest {
         compose.waitUntil(10_000) { balance.isDisplayed() }
         compose.onNodeWithText(reportMonthLabel(current)).assertIsDisplayed()
         compose.onNodeWithText(Money.format(100000)).assertIsDisplayed()
-        compose.onNodeWithText(Money.format(8000)).assertIsDisplayed()
+        compose.onNode(hasText("Gastos") and hasText(Money.format(8000))).assertIsDisplayed()
         val percent = NumberFormat.getPercentInstance(Locale.forLanguageTag("es-PE")).apply { maximumFractionDigits = 1 }
-        compose.onNodeWithText(percent.format(0.625)).assertIsDisplayed()
-        compose.onNodeWithText(percent.format(0.375)).assertIsDisplayed()
+        val reportList = compose.onNode(hasScrollToIndexAction())
+        fun openRow(name: String): SemanticsNodeInteraction {
+            val matcher = hasText(name) and SemanticsMatcher("Abrir movimientos de la categoría") {
+                SemanticsActions.OnClick in it.config && it.config[SemanticsActions.OnClick].label == "Ver movimientos de $name"
+            }
+            reportList.performScrollToNode(matcher)
+            return compose.onNode(matcher)
+        }
+        val instructions = "Selecciona una categoría para ver sus movimientos."
+        reportList.performScrollToNode(hasText(instructions))
+        compose.onNodeWithText(instructions).assertIsDisplayed()
+        openRow("Transporte").assert(hasText(percent.format(0.625))).assertIsDisplayed()
+        openRow("Sin categoría").assert(hasText(percent.format(0.375))).assertIsDisplayed()
         val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         try {
             File(compose.activity.getExternalFilesDir(null), "franca-reportes.png").outputStream().use {
@@ -1162,8 +1175,8 @@ class FinanceUiTest {
             screenshot.recycle()
         }
 
-        compose.onNodeWithText("Selecciona una categoría para ver sus movimientos.").assertIsDisplayed()
-        val categoryRow = compose.onNodeWithText("Transporte")
+
+        val categoryRow = openRow("Transporte")
         categoryRow.assertHasClickAction()
         assertEquals("Ver movimientos de Transporte", categoryRow.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         categoryRow.performScrollTo().performClick()
@@ -1200,7 +1213,7 @@ class FinanceUiTest {
         compose.onNodeWithText(reportMonthLabel(previous)).assertIsDisplayed()
         val previousBalance = compose.onNodeWithText(Money.format(11000))
         compose.waitUntil(10_000) { previousBalance.isDisplayed() }
-        compose.onNodeWithText("Transporte").performScrollTo().performClick()
+        openRow("Transporte").performClick()
         val taxi = compose.onNodeWithText("Taxi del mes pasado")
         compose.waitUntil(10_000) { taxi.isDisplayed() }
         pasaje.assertDoesNotExist()
@@ -1212,7 +1225,7 @@ class FinanceUiTest {
         val currentName = current.month.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("es-PE"))
         compose.onNodeWithContentDescription("$currentName ${current.year}").performClick()
         compose.waitUntil(10_000) { balance.isDisplayed() }
-        compose.onNodeWithText("Sin categoría").performScrollTo().performClick()
+        openRow("Sin categoría").performClick()
         compose.waitUntil(10_000) { compose.onNodeWithText("Panadería").isDisplayed() }
         pasaje.assertDoesNotExist()
     }
@@ -1992,16 +2005,20 @@ class FinanceUiTest {
         assertTrue(message().contains("S/ 20.00"))
         val home = compose.onNodeWithText("Quedan S/ 20.00 para el mes")
         home.performClick()
-        compose.waitUntil(10_000) { compose.onNodeWithText("Disponible para hoy ·", substring = true).isDisplayed() }
+        val daily = hasText("Disponible para hoy ·", substring = true)
+        compose.waitUntil(10_000) { compose.onNodeWithText("Balance del mes").isDisplayed() }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(daily)
+        compose.onNode(daily).assertIsDisplayed()
         manager.cancel(BudgetMonitor.ID)
-        runBlocking {
-            repository.addEntry(EntryType.EXPENSE, 8500, 1, 1, "Pasajes", existing = expense)
+        val nearLimit = runBlocking {
+            val changed = requireNotNull(repository.addEntry(EntryType.EXPENSE, 8500, 1, 1, "Pasajes", existing = expense))
             kotlinx.coroutines.delay(2200)
+            changed
         }
         assertNull(manager.budgetNotice())
-        runBlocking { repository.addEntry(EntryType.EXPENSE, 10000, 1, 1, "Pasajes", existing = expense) }
+        val atLimit = runBlocking { requireNotNull(repository.addEntry(EntryType.EXPENSE, 10000, 1, 1, "Pasajes", existing = nearLimit)) }
         compose.waitUntil(10_000) { message().contains("Alcanzaste") }
-        val edited = runBlocking { requireNotNull(repository.addEntry(EntryType.EXPENSE, 11300, 1, 1, "Pasajes", existing = expense)) }
+        val edited = runBlocking { requireNotNull(repository.addEntry(EntryType.EXPENSE, 11300, 1, 1, "Pasajes", existing = atLimit)) }
         compose.waitUntil(10_000) { message().contains("S/ 13.00") }
         runBlocking { repository.deleteEntry(edited) }
         compose.waitUntil(10_000) { manager.budgetNotice() == null }

@@ -61,6 +61,7 @@ class CalendarTest {
         tap("Programar")
         ui.onNodeWithText("Concepto").performTextInput("Internet")
         tap("Importe previsto")
+        ui.waitUntil(10000) { ui.onNodeWithContentDescription("Monto").isDisplayed() }
         ui.onNodeWithContentDescription("Monto").performTextReplacement("89.90")
         tap("Aplicar importe")
         capture("evento")
@@ -69,6 +70,7 @@ class CalendarTest {
         assertTrue(runBlocking { repo.snapshot().transactions.isEmpty() })
         tap("Internet")
         tap("Importe a confirmar")
+        ui.waitUntil(10000) { ui.onNodeWithContentDescription("Monto").isDisplayed() }
         ui.onNodeWithContentDescription("Monto").performTextReplacement("40")
         tap("Aplicar importe")
         tap("Registrar pago")
@@ -94,6 +96,7 @@ class CalendarTest {
         tap("Programar")
         tap("Sueldo")
         tap("Importe previsto")
+        ui.waitUntil(10000) { ui.onNodeWithContentDescription("Monto").isDisplayed() }
         ui.onNodeWithContentDescription("Monto").performTextReplacement("3500")
         tap("Aplicar importe")
         tap("Guardar evento")

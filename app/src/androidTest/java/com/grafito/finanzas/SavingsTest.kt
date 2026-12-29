@@ -86,6 +86,7 @@ class SavingsTest {
         capture("meta-pad")
         tap("Aplicar importe")
         tap("Ahorro inicial (opcional)")
+        ui.waitUntil(10000) { ui.onNodeWithContentDescription("Monto").isDisplayed() }
         ui.onNodeWithContentDescription("Monto").performTextReplacement("400")
         tap("Aplicar importe")
         ui.onNodeWithText("Guardar meta").assertIsDisplayed()

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+{{ROBOTS}}
+<title>Política de privacidad · Franca</title>
+<style>
+:root{--bg:#f4f7fd;--paper:#fff;--ink:#132d60;--muted:#354966;--link:#1642cc;--border:#d8e1f3}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:1.05rem/1.65 system-ui,sans-serif;margin:0}
+header{background:#132d60;color:white;border-bottom:5px solid #7cefd2}
+.wrap{width:min(68rem,92%);margin:auto}
+header .wrap{padding:2.6rem 0}
+strong{font:bold 2.2rem Georgia,serif;letter-spacing:-.04em}
+h1{font-size:clamp(1.9rem,5vw,3.25rem);line-height:1.12;letter-spacing:-.04em;margin:1.8rem 0 .5rem}
+header span{color:#9cf6df}
+main{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2.5fr);gap:2rem;padding:2.5rem 0}
+nav{align-self:start;position:sticky;top:1rem}
+nav h2{font-size:1rem}
+ol{padding-left:1.5rem}
+li{margin:.5rem 0}
+a{color:var(--link);text-underline-offset:.18em}
+a:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+article{border-radius:1rem;padding:clamp(1rem,4vw,2.5rem);background:var(--paper);border:1px solid var(--border)}
+h2{font-size:1.32rem;line-height:1.28;margin:0 0 .7rem}
+p{margin:0;color:var(--muted);overflow-wrap:anywhere}
+section{border-top:1px solid var(--border);margin:1.6rem 0;padding-top:1.6rem;scroll-margin:1rem}
+section:target h2{color:var(--link)}
+@media(max-width:50rem){main{grid-template-columns:1fr;gap:1rem;padding:1.5rem 0}nav{position:static}}
+@media(prefers-color-scheme:dark){:root{--bg:#0a1427;--paper:#12213c;--ink:#f5f8ff;--muted:#d6e1f5;--link:#82eed6;--border:#354768}}
+@media print{nav,article>a{display:none}main{display:block}article{border:none;padding:0}h2{break-after:avoid}}
+</style>
+</head>
+<body>
+<header id="arriba"><div class="wrap"><strong>franca</strong>
+<h1>Política de privacidad</h1><span>{{VERSION}}</span></div></header>
+<main class="wrap">
+<nav aria-label="Contenido"><h2>En esta página</h2><ol>{{INDICE}}</ol></nav>
+<article><p>{{CONTACTO}}</p>
+{{TEXTO}}
+<a href="#arriba">Volver al inicio</a></article>
+</main>
+</body>
+</html>

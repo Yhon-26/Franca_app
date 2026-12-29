@@ -23,6 +23,7 @@ import com.grafito.finanzas.data.FinanceRepository
 import com.grafito.finanzas.data.TransactionEntity
 import com.grafito.finanzas.data.UserPreferences
 import com.grafito.finanzas.model.FinanceMath
+import com.grafito.finanzas.model.Money
 import com.grafito.finanzas.model.MovementSearch
 import java.time.YearMonth
 import java.time.ZoneId
@@ -115,15 +116,18 @@ class LargeHistoryPerformanceTest {
                     search.performTextReplacement("focolima")
                     awaitText("Compra focolima")
                 }
+                // La categoría puede quedar fuera del área visible. Esperar el total del mes.
+                fun expenses(cents: Long) = compose.onNode(hasText("Gastos") and hasText(Money.format(cents)))
+                reports.performClick()
+                compose.waitUntil(15_000) { expenses(1550).isDisplayed() }
                 measure("ui_switch_report_month", 7, before = {
-                    reports.performClick()
-                    if (compose.onNodeWithText("Comparación de gastos").isDisplayed()) {
+                    if (expenses(2040).isDisplayed()) {
                         compose.onNodeWithContentDescription("Mes siguiente").performClick()
                     }
-                    awaitText("Gastos de referencia")
+                    compose.waitUntil(15_000) { expenses(1550).isDisplayed() }
                 }) {
                     compose.onNodeWithContentDescription("Mes anterior").performClick()
-                    awaitText("Comparación de gastos")
+                    compose.waitUntil(15_000) { expenses(2040).isDisplayed() }
                 }
             }
         } finally {

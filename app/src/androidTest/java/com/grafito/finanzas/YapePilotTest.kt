@@ -580,7 +580,12 @@ class YapePilotTest {
         compose.onNodeWithText("HyperOS", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Ajustes de batería").assertDoesNotExist()
         compose.onNodeWithContentDescription("Leer notificaciones de Yape y Plin").performClick()
-        runBlocking { withTimeout(10_000) { prefs.yapeCapture.first { it.enabledSince > 0 } } }
+        assertEquals(0L, runBlocking { prefs.yapeCaptureSince() })
+        compose.onNodeWithText("Aceptar y activar").performClick()
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithContentDescription("Leer notificaciones de Yape y Plin").assertIsOn().assertIsEnabled() }.isSuccess
+        }
+        assertTrue(runBlocking { prefs.yapeCaptureSince() > 0 })
         val time = System.currentTimeMillis()
         fun publish(message: String) {
             notifications.notify(731, Notification.Builder(app, "fixture")
