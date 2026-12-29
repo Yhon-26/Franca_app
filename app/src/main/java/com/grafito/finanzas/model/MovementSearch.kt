@@ -14,6 +14,29 @@ private val decimalAmount = Regex("(?:[0-9]{1,9}|[0-9]{1,3}(?:[.,][0-9]{3})+)[.,
 
 private data class MovementSearchTerm(val text: String, val cents: Long?, val isWholeNumber: Boolean)
 
+// Append directly to the index. Keep the full Unicode normalizer for other scripts,
+// combining marks and non-ASCII separators. Terms never contain spaces.
+private fun StringBuilder.appendSearchNote(note: String) {
+    val start = length
+    for (ch in note) {
+        append(when (ch) {
+            in 'A'..'Z' -> ch.lowercaseChar()
+            in ' '..'~' -> ch
+            'á', 'Á' -> 'a'
+            'é', 'É' -> 'e'
+            'í', 'Í' -> 'i'
+            'ó', 'Ó' -> 'o'
+            'ú', 'Ú', 'ü', 'Ü' -> 'u'
+            'ñ', 'Ñ' -> 'n'
+            else -> {
+                setLength(start)
+                append(categoryNameKey(note))
+                return
+            }
+        })
+    }
+}
+
 internal class MovementSearch(
     private val transactions: List<TransactionEntity>,
     accounts: Map<Long, AccountEntity>,
@@ -78,7 +101,7 @@ internal class MovementSearch(
             buildString {
                 append(typeName)
                 append(' ')
-                if (entry.note.isNotBlank()) append(categoryNameKey(entry.note))
+                appendSearchNote(entry.note)
                 accountNames[entry.accountId]?.let { append(' '); append(it) }
                 entry.toAccountId?.let(accountNames::get)?.let { append(' '); append(it) }
                 categoryNames[entry.categoryId]?.let { append(' '); append(it) }

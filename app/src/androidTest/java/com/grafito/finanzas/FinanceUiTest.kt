@@ -14,6 +14,7 @@ import android.app.Application
 import android.app.Instrumentation.ActivityResult
 import android.content.Intent
 import android.graphics.Bitmap
+import android.view.accessibility.AccessibilityNodeInfo
 import android.net.Uri
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -2061,13 +2062,67 @@ class FinanceUiTest {
         capturePreview(app, "franca-presupuesto.png")
     }
 
+    @Test fun accessibilityFocusOpensAndDismissesRegisterWithoutSaving() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        fun control(label: String): AccessibilityNodeInfo {
+            // Compose exposes virtual descendants. Query them directly, including merged buttons.
+            fun find(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+                if (node.isVisibleToUser && node.contentDescription?.toString() == label) return node
+                for (index in 0 until node.childCount) {
+                    val child = node.getChild(index) ?: continue
+                    find(child)?.let { return it }
+                }
+                return null
+            }
+            var control: AccessibilityNodeInfo? = null
+            compose.waitUntil(10_000) {
+                val root = automation.rootInActiveWindow
+                val node = root?.takeIf { it.packageName == "com.grafito.finanzas.validation" }
+                    ?.let(::find)
+                control = generateSequence(node) { it.parent }.firstOrNull { it.isClickable && it.isEnabled }
+                control != null
+            }
+            return requireNotNull(control)
+        }
+        fun activate(label: String) {
+            val node = control(label)
+            assertTrue(label, node.isAccessibilityFocused ||
+                node.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+            assertTrue(label, node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            compose.waitForIdle()
+        }
+        val original = automation.serviceInfo
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
+            }
+            val manager = compose.activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+            compose.waitUntil(5000) { manager.isTouchExplorationEnabled }
+            activate("Registrar movimiento")
+            control("Dictar movimiento")
+            activate("Cerrar registro")
+            control("Registrar movimiento")
+            assertTrue(historyEntries().isEmpty())
+        } finally {
+            automation.serviceInfo = original
+        }
+    }
+
     @Test fun visualTourWithPopulatedAccountsAndDarkTheme() {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        val play = InstrumentationRegistry.getArguments().getString("playAssets") == "true"
+        if (play) exportPlayBrand(app)
         val prefs = UserPreferences(app)
         val original = runBlocking { prefs.darkAppearance.first() }
         val now = System.currentTimeMillis()
         val month = YearMonth.now()
         val days = month.lengthOfMonth() - LocalDate.now().dayOfMonth + 1
+        val yesterday = LocalDate.now().minusDays(1).atTime(17, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val extras = if (play && LocalDate.now().dayOfMonth > 1) listOf(
+            TransactionEntity(4, EntryType.EXPENSE, 7200, 2, categoryId = 3, note = "Mercado", occurredAt = yesterday),
+            TransactionEntity(5, EntryType.EXPENSE, 4900, 2, categoryId = 4, note = "Internet", occurredAt = yesterday - 3600000),
+            TransactionEntity(6, EntryType.EXPENSE, 2450, 2, categoryId = 1, note = "Taxi", occurredAt = yesterday - 7200000)
+        ) else emptyList()
         fun capture(name: String) {
             compose.waitForIdle()
             Thread.sleep(550)
@@ -2076,13 +2131,17 @@ class FinanceUiTest {
         try {
             runBlocking {
                 prefs.setDarkAppearance(false)
-                repository.restore(repository.snapshot().copy(
-                    transactions = listOf(
-                        TransactionEntity(1, EntryType.INCOME, 185000, 2, categoryId = 2, note = "Venta de libros", occurredAt = now - 3000),
+                val snapshot = repository.snapshot()
+                repository.restore(snapshot.copy(
+                    categories = if (!play) snapshot.categories else listOf(
+                        CategoryEntity(1, "Transporte", ""), CategoryEntity(2, "Ventas", "", EntryType.INCOME),
+                        CategoryEntity(3, "Alimentación", ""), CategoryEntity(4, "Servicios", "")),
+                    transactions = extras + listOf(
+                        TransactionEntity(1, EntryType.INCOME, 185000, 2, categoryId = 2, note = "Venta de libros", occurredAt = if (extras.isEmpty()) now - 3000 else yesterday - 10800000),
                         TransactionEntity(2, EntryType.TRANSFER, 25000, 2, toAccountId = 1, occurredAt = now - 2000),
                         TransactionEntity(3, EntryType.EXPENSE, 1850, 1, categoryId = 1, note = "Taxi al trabajo", occurredAt = now - 1000)
                     ), favorites = listOf(FavoriteEntity(1, "Pasaje", 350, 1, 1), FavoriteEntity(2, "Taxi", 1500, categoryId = 1, accountId = 2)),
-                    budgets = listOf(MonthlyBudgetEntity(month.toString(), 5500L * days))))
+                    budgets = listOf(MonthlyBudgetEntity(month.toString(), 5500L * days + extras.sumOf { it.amountCents }))))
             }
             compose.waitUntil(10000) { compose.onNodeWithText("S/ 36.50").isDisplayed() }
             capture("inicio")

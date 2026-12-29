@@ -6,7 +6,7 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val baseVersion = "0.3.5"
+val baseVersion = "0.3.6"
 val deliveryBuildId = providers.gradleProperty("franca.buildId").orNull
 val releaseCheck = providers.gradleProperty("franca.releaseCheck").orNull == "true"
 val freshInstall = providers.gradleProperty("franca.freshInstall").orNull == "true"
@@ -23,7 +23,7 @@ android {
         applicationId = "com.grafito.finanzas"
         minSdk = 26
         targetSdk = 37
-        versionCode = 77
+        versionCode = 78
         versionName = baseVersion
         manifestPlaceholders["francaBuildId"] = deliveryBuildId ?: "local"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

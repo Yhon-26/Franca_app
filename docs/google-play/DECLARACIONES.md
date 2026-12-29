@@ -1,6 +1,6 @@
 # Franca · Declaraciones para Play Console
 
-Versión 0.3.5 (77) · borrador para revisión del titular. No se ha enviado ningún formulario. Usar solo la edición pública y revisar todas las versiones activas al enviar.
+Versión 0.3.6 (78) · borrador para revisión del titular. No se ha enviado ningún formulario. Usar solo la edición pública y revisar todas las versiones activas al enviar.
 
 ## Identidad del editor y clasificación
 

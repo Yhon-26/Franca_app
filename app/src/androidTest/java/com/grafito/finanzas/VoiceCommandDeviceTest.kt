@@ -48,6 +48,26 @@ class VoiceCommandDeviceTest {
         compose.onNodeWithContentDescription("Dictar movimiento").performClick()
     }
 
+    @Test fun dictatedQuestionIncludesExpensesOnlyAndDoesNotWrite() {
+        val now = System.currentTimeMillis()
+        val rows = listOf(last.copy(occurredAt = now),
+            last.copy(id = 2, amountCents = 1800, occurredAt = now, categoryId = 2, note = "Almuerzo"),
+            last.copy(id = 3, amountCents = 5000, occurredAt = now, type = EntryType.TRANSFER, toAccountId = 2))
+        val state = data.copy(transactions = rows, accounts = data.accounts + AccountEntity(2, "Efectivo"))
+        val speech: suspend () -> String? = { "¿Cuánto gasté hoy?" }
+        val before = snapshot().transactions
+        compose.setContent {
+            FrancaTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalManualSpeech provides speech) {
+                    QuestionsDialog(state, null, {}, {})
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Dictar pregunta").assertHasClickAction().performClick()
+        compose.waitUntil(10_000) { compose.onNodeWithText("S/ 30.50").isDisplayed() }
+        assertEquals(before, snapshot().transactions)
+    }
+
     @Test fun batchConfirmationAndRollback() {
         val phrase = "Gasté 15 en almuerzo y 3 en pasaje"
         val pair = VoiceCommands.parse(phrase, data) as VoiceCommand.PairOfExpenses

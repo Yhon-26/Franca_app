@@ -1,4 +1,4 @@
-# Guía de revisión · Franca 0.3.5
+# Guía de revisión · Franca 0.3.6
 
 Texto propuesto para el equipo de revisión de Google Play. Verificar las etiquetas contra la compilación que se envíe.
 

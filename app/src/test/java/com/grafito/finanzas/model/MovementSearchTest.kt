@@ -23,6 +23,18 @@ class MovementSearchTest {
     private fun find(query: String, type: String? = null) =
         search.filter(query, type).map { it.id }
 
+    @Test fun spanishNotesAndUnicodeFallbackKeepTheSameSearchResults() {
+        val notes = listOf("ÁÉÍÓÚ Ñandú  pingüino", "a\u0301eíóú\tÑANDÚ pingüino", "🍞 café\u00a0東京", "Crème brûlée")
+        val rows = notes.mapIndexed { i, text -> entries.first().copy(id = i.toLong(), note = text) }
+        val index = MovementSearch(rows, accounts, categories)
+        repeat(2) {
+            assertEquals(rows.take(2), index.filter("nandu AEIOU PINGUINO", null))
+            assertEquals(listOf(rows[2]), index.filter("東京 CAFE 🍞", null))
+            assertEquals(listOf(rows[3]), index.filter("creme brulee", null))
+            assertEquals(emptyList<TransactionEntity>(), index.filter("nandupinguino", null))
+        }
+    }
+
     @Test fun amountsMatchWithEitherDecimalSeparator() {
         assertEquals(listOf(1L), find("12,50"))
         assertEquals(listOf(1L), find("S/ 12.50"))

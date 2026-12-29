@@ -1,4 +1,8 @@
-# Preparación de Franca 0.3.5 para Google Play
+# Preparación de Franca para Google Play
+
+**0.3.6 (78)** · [Informe de rendimiento, accesibilidad y voz](VALIDACION-0.3.6.md) · [Recursos de la ficha](FICHA.md)
+
+## Referencia histórica de la versión 0.3.5
 
 **Decisión actual — mantener en pruebas locales.** El paquete de evaluación está sin firmar y la política sigue en borrador. No se creó una ficha, no se registró una clave y no se envió ninguna declaración.
 

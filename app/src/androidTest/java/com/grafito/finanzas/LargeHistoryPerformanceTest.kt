@@ -92,6 +92,10 @@ class LargeHistoryPerformanceTest {
             measure("search_logic", 15) {
                 check(searchIndex.filter("focolima", null).single().id == 24_999L)
             }
+            measure("search_fresh_index", 5, warmup = 0) {
+                val fresh = MovementSearch(all, accountMap, categoryMap)
+                check(fresh.filter("focolima", null).single().id == 24_999L)
+            }
             measure("report_logic", 15) {
                 check(FinanceMath.monthlyReport(all, previousRange).totals.expenses == 2040L)
             }
