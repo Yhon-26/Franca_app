@@ -1,0 +1,7 @@
+<resources>
+    <string name="privacy_read">Política de privacidad</string>
+    <string name="privacy_help">Ayuda y soporte</string>
+    <string name="privacy_web">Abrir política en el navegador</string>
+    <string name="privacy_mail">Escribir a soporte</string>
+    <string name="privacy_unavailable">No se encontró una aplicación compatible.</string>
+</resources>

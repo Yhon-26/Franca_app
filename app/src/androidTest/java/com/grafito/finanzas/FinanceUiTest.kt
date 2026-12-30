@@ -981,6 +981,9 @@ class FinanceUiTest {
         compose.onNodeWithText("Política de privacidad").performScrollTo().performClick()
         compose.onNodeWithText("Copias y eliminación").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Cerrar").performClick()
+        compose.onNodeWithText("Ayuda y soporte").performScrollTo().performClick()
+        compose.onNodeWithText("¿Cómo informo de un problema?").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Cerrar").performClick()
     }
 
     @Test fun settingsBackReturnsThroughBothLevels() {
@@ -1037,20 +1040,26 @@ class FinanceUiTest {
         compose.waitUntil(10000) { compose.onNodeWithText("S/ 1,320.00").isDisplayed() }
     }
 
+    // Distintas versiones de Android usan espacios distintos antes de %.
+    private fun ringLabel(category: String, share: Double): String {
+        val percentage = NumberFormat.getPercentInstance(Locale.forLanguageTag("es-PE")).apply { maximumFractionDigits = 1 }
+        return "$category · ${percentage.format(share)}"
+    }
+
     @Test fun reportRingRespondsToTouchesAndRetainsSelection() {
         openInteractiveReport()
         val ring = compose.onNodeWithContentDescription("Distribución de gastos")
         ring.performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Comida · 50%").assertIsDisplayed()
+        compose.onNodeWithText(ringLabel("Comida", 0.50)).assertIsDisplayed()
         Thread.sleep(400)
         capturePreview(ApplicationProvider.getApplicationContext(), "reporte-categorias.png")
         ring.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .23f, height * .77f)) }
-        compose.onNodeWithText("Transporte · 25%").assertIsDisplayed()
+        compose.onNodeWithText(ringLabel("Transporte", 0.25)).assertIsDisplayed()
         compose.onNodeWithText("Ver movimientos").performClick()
         compose.waitUntil(10000) { compose.onNodeWithText("Taxi simulado").isDisplayed() }
         compose.onNodeWithText("Mercado").assertDoesNotExist()
         compose.onNodeWithContentDescription("Volver a Reportes").performClick()
-        compose.onNodeWithText("Transporte · 25%").assertIsDisplayed()
+        compose.onNodeWithText(ringLabel("Transporte", 0.25)).assertIsDisplayed()
         ring.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .40f, height * .13f)) }
         compose.onNodeWithText("Ver movimientos").performClick()
         compose.waitUntil(10000) { compose.onNodeWithText("Varios").isDisplayed() }
@@ -1089,7 +1098,9 @@ class FinanceUiTest {
             compose.onNodeWithContentDescription("Volver a Reportes").performClick()
             compose.waitUntil(10000) { compose.onNodeWithText("S/ 1,200.00").isDisplayed() }
             compose.onNodeWithText("S/ 600.00").assertIsDisplayed()
-            compose.onNodeWithText("Comida · 60%").performScrollTo().assertIsDisplayed()
+            val share = ringLabel("Comida", 0.60)
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(share))
+            compose.onNodeWithText(share).performScrollTo().assertIsDisplayed()
             compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Días 1 a 7"))
             compose.onNodeWithContentDescription("Días 1 a 7").performScrollTo().assertIsSelected()
             compose.onNodeWithContentDescription("Ver gastos de la semana").performScrollTo()

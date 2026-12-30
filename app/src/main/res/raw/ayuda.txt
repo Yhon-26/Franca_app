@@ -1,0 +1,17 @@
+¿Necesito conectar mi banco?
+No. Registra un gasto o ingreso con el botón central. Las cuentas representan saldos que tú administras. Franca no mueve dinero ni solicita claves bancarias.
+
+¿Por qué no veo un aviso de pago?
+En Ajustes, revisa Yape y Plin. Leer notificaciones y permitir que Franca muestre avisos son permisos distintos y opcionales. Si prefieres registrar a mano, revisa primero Movimientos para evitar duplicados.
+
+¿Cómo dicto sin enviar audio al proveedor?
+Pulsa el micrófono y elige «Solo en el teléfono». Si tu dispositivo no dispone de reconocimiento local para tu idioma, puedes escribir. La opción de servicio de Android puede enviar audio a su proveedor.
+
+¿Cómo recupero una copia?
+En Ajustes, abre Copias de seguridad. Conserva el archivo cifrado y su contraseña por separado. Antes de restaurar, exporta los datos actuales. La restauración los sustituye y Franca no puede recuperar una contraseña perdida.
+
+¿Qué hago si falta espacio?
+Libera espacio fuera de Franca y vuelve a comprobar el historial antes de reintentar. No borres los datos ni desinstales la app sin una copia que puedas restaurar.
+
+¿Cómo informo de un problema?
+Indica la versión de Franca, tu versión de Android y los pasos que reproducen el problema. No envíes contraseñas, comprobantes, copias de seguridad ni datos de cuentas.

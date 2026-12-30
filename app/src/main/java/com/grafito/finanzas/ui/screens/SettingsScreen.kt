@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.grafito.finanzas.BuildConfig
 import com.grafito.finanzas.data.FavoriteEntity
 import com.grafito.finanzas.data.UserPreferences
@@ -169,25 +170,46 @@ internal fun SettingsScreen(
                                 FrancaAppLockSetting()
                             }
                             val policyResources = androidx.compose.ui.platform.LocalResources.current
-                            var policyOpen by rememberSaveable { mutableStateOf(false) }
-                            TextButton(onClick = { policyOpen = true }) { Text("Política de privacidad") }
-                            if (policyOpen) {
-                                val sections = remember(policyResources) {
-                                    policyResources.openRawResource(R.raw.privacidad).bufferedReader().use { it.readText() }
+                            val context = LocalContext.current
+                            val policy = stringResource(R.string.privacy_read)
+                            val help = stringResource(R.string.privacy_help)
+                            val unavailable = stringResource(R.string.privacy_unavailable)
+                            var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+                            TextButton(onClick = { sheet = "policy" }) { Text(policy) }
+                            TextButton(onClick = { sheet = "help" }) { Text(help) }
+                            if (sheet != null) {
+                                val isPolicy = sheet == "policy"
+                                val sections = remember(policyResources, isPolicy) {
+                                    policyResources.openRawResource(if (isPolicy) R.raw.privacidad else R.raw.ayuda).bufferedReader().use { it.readText() }
                                         .replace("\r\n", "\n").trim().split("\n\n")
                                 }
+                                val links = remember(policyResources) {
+                                    PublicationLinks.fromHeader(policyResources.openRawResource(R.raw.privacidad)
+                                        .bufferedReader().use { it.readText() }.replace("\r\n", "\n").substringBefore("\n\n"))
+                                }
+                                val target = if (isPolicy) links.policy else links.support?.let { "mailto:$it" }
                                 AlertDialog(
-                                    onDismissRequest = { policyOpen = false },
-                                    title = { Text("Política de privacidad") },
+                                    onDismissRequest = { sheet = null },
+                                    title = { Text(if (isPolicy) policy else help) },
                                     text = {
                                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                             sections.forEach { section ->
-                                                Text(section.substringBefore('\n'), style = MaterialTheme.typography.titleSmall)
+                                                Text(section.substringBefore('\n'), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                                                 Text(section.substringAfter('\n'), style = MaterialTheme.typography.bodyMedium)
+                                            }
+                                            if (target != null) {
+                                                TextButton(onClick = {
+                                                    val action = if (isPolicy) android.content.Intent.ACTION_VIEW else android.content.Intent.ACTION_SENDTO
+                                                    try {
+                                                        context.startActivity(android.content.Intent(action, target.toUri()))
+                                                    } catch (_: android.content.ActivityNotFoundException) {
+                                                        android.widget.Toast.makeText(context, unavailable, android.widget.Toast.LENGTH_LONG).show()
+                                                    }
+                                                }) { Text(stringResource(if (isPolicy) R.string.privacy_web else R.string.privacy_mail)) }
                                             }
                                         }
                                     },
-                                    confirmButton = { TextButton(onClick = { policyOpen = false }) { Text("Cerrar") } }
+                                    confirmButton = { TextButton(onClick = { sheet = null }) { Text("Cerrar") } }
                                 )
                             }
                             SettingsCard(Modifier.fillMaxWidth()) {

@@ -1,6 +1,6 @@
 # Franca · Declaraciones para Play Console
 
-Versión 0.3.6 (78) · borrador para revisión del titular. No se ha enviado ningún formulario. Usar solo la edición pública y revisar todas las versiones activas al enviar.
+Versión 0.3.7 (79) · borrador para revisión del titular. No se ha enviado ningún formulario. Usar solo la edición pública y revisar todas las versiones activas al enviar.
 
 ## Identidad del editor y clasificación
 
@@ -23,6 +23,7 @@ La [guía de Google](https://support.google.com/googleplay/android-developer/ans
 | Archivos de copia y datos seleccionados | Exportación cifrada manual mediante el selector de Android. El destino puede ser un proveedor externo. | Revisar la excepción de acción específica iniciada por el usuario. Borrar una copia externa depende de su dueño. |
 | Diagnóstico, identificadores y actividad técnica | ML Kit Text Recognition 16.0.1 y componentes de Google. | Pendiente de contrastar con los avisos del SDK en Play Console y el tráfico de la versión distribuida. Si se transmiten, identificar finalidades, obligatoriedad, cifrado y destinatario según las prácticas efectivas. |
 | Autenticación | Android gestiona el bloqueo. Franca recibe el resultado. | No recibe plantillas biométricas. Comprobar que el bloqueo oculte importes en avisos y widgets. |
+| Ayuda y enlaces externos | Texto de soporte dentro de la app. Con los datos definitivos, un toque abre el navegador o el redactor de correo sin adjuntos ni información financiera prellenada. | No hay envío automático. Verificar el proveedor web, sus registros y el tratamiento de los correos antes de activar los enlaces. |
 
 **SDK revisados.** El [inventario](../seguridad/play-runtime.sha256) contiene ML Kit Common 18.11.0, Vision Common 17.3.0, Text Recognition Bundled Common 17.0.0, componentes de Play Services, DataTransport, Firebase Components y Encoders. Su presencia no acredita que se transmita un comprobante ni que se utilice Firebase Analytics. Google describe [diagnósticos de ML Kit](https://developers.google.com/ml-kit/android-data-disclosure) que incluyen modelo del dispositivo, versiones, identificadores, métricas, configuración y errores. En una compilación distribuida por Play, observar un arranque limpio y otro con OCR y voz opcional, con documentos sintéticos. Separar tráfico del UID de Franca y proveedores del sistema. Archivar resultados sin datos personales. Revisar las alertas del SDK y avisos de vulnerabilidades antes de enviar.
 

@@ -1,8 +1,44 @@
-# Franca · Ficha de Google Play en español de Perú
+# Franca 0.3.7 · Ficha de Google Play en español de Perú
 
 **Nombre propuesto** — Franca
 
 **Descripción breve** — Registra tus gastos, organiza tus cuentas y sigue tus metas de ahorro.
+
+## Descripción completa propuesta
+
+¿Cuánto gastaste hoy? ¿Cuánto te queda para la semana? Con Franca puedes anotar tus gastos e ingresos en soles y consultar tus saldos desde el teléfono. Empieza con una cuenta de efectivo y agrega las demás cuando las necesites.
+
+**Organiza tus movimientos**
+
+Registra un pasaje, el pago de un servicio o una venta. Guarda atajos para los gastos que se repiten. Si pasas dinero entre dos de tus cuentas, anótalo como transferencia para mantenerlo separado de tus gastos. Franca lleva el registro y no mueve dinero.
+
+**Consulta tu historial**
+
+Busca por importe, categoría, cuenta o nota. Revisa tus gastos por mes y descubre qué categorías representan una mayor parte de tu presupuesto. Puedes consultar tus registros por escrito o mediante el dictado opcional.
+
+**Planifica con tus propios datos**
+
+Establece un presupuesto, registra deudas, organiza próximos pagos y reserva dinero para tus metas. Los cálculos dependen de los movimientos que registres.
+
+**Elige cómo registrar**
+
+Puedes ingresar cada movimiento manualmente. Si das acceso a las notificaciones, Franca puede detectar avisos compatibles de Yape y Plin de Interbank, incluso en segundo plano. También puedes compartir comprobantes compatibles con la app. Revisa los importes y las categorías antes de confirmar. La disponibilidad depende del formato del aviso o del comprobante.
+
+**Controla tu información**
+
+Usa el registro manual sin conexión y sin crear una cuenta de usuario. Tus movimientos se guardan en una base cifrada en el teléfono. Puedes activar el bloqueo y exportar copias cifradas. Conserva el archivo y la contraseña por separado. El dictado local requiere un idioma compatible. Si eliges el servicio de Android, su proveedor puede recibir audio.
+
+Franca es una herramienta independiente de organización personal. No solicita credenciales bancarias, no concede préstamos y no ejecuta pagos.
+
+## Novedades para el canal de prueba
+
+Consulta las preguntas frecuentes desde Ajustes → Privacidad → Ayuda y soporte, incluso sin conexión. Revisa cómo registrar movimientos, usar el dictado local y conservar tus copias.
+
+## Campos por confirmar
+
+Revisar el nombre y la disponibilidad del identificador antes de registrar la aplicación. Categoría propuesta Finanzas. Seleccionar las etiquetas disponibles en consola. Quedan abiertos el titular, el correo, el sitio de soporte, la URL de privacidad, la audiencia, los territorios y el precio. Este borrador en español de Perú no restringe la distribución a Perú.
+
+Se reutilizan los ocho PNG de la 0.3.6. Las vistas representadas no cambiaron en esta entrega. Confirmar que coincidan con la versión firmada antes de enviarlas.
 
 ![Gráfico de funciones de Franca](recursos-0.3.6/grafico.png)
 

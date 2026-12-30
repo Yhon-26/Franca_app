@@ -1,4 +1,5 @@
 .gradle/
+__pycache__/
 .idea/
 .kotlin/
 **/build/
@@ -12,6 +13,13 @@ local.properties
 *.jks
 *.keystore
 *.p12
+*.pfx
+*.key
+*.apks
+*.der
+*.pkcs12
+credentials.json
+play-service-account*.json
 *.pem
 *.grafito
 *.db
