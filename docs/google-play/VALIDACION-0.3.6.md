@@ -34,7 +34,43 @@ La prueba de desplazamiento con `-e francaScrollPerf true` registró en historia
 - Accesibilidad verificada con texto al 200 % en ancho compacto, contraste de ambos temas, teclado horizontal, estado de carga, etiquetas y acciones. Mediante el árbol de Android se enfocó y activó Registrar movimiento, se localizó Dictar movimiento y se cerró el formulario sin registrar gastos.
 - Voz simulada con frases inyectadas y avisos ficticios. Se revisaron gasto, ingreso, transferencia, dos gastos, corrección, aporte, recordatorio y clasificación de avisos de Plin y Yape. La pregunta «¿Cuánto gasté hoy?» devolvió S/ 30,50 por dos gastos y excluyó una transferencia de S/ 50. Se probó por separado el consentimiento para el dictado.
 
-### Pruebas que requieren una persona y un dispositivo
+## Prueba física en Redmi 23117RA68G
+
+Se instalaron los paquetes temporales de validación e instrumentación de 0.3.6, separados de la edición personal. Se usaron registros inventados y avisos sintéticos. No se habilitó el lector de notificaciones bancarias. Los resultados corresponden a la variante de validación del commit `d31f5ee`.
+
+### Rendimiento en el teléfono
+
+La primera ejecución perdió la jerarquía de Compose durante una búsqueda. La repetición completa pasó los dos casos de rendimiento. La primera consulta lógica tardó 289 ms en el intento interrumpido y 281 ms en el completo. Los siguientes valores corresponden a la ejecución completa.
+
+| Operación con 25 000 movimientos | Muestras | Mediana | Percentil 90 |
+| --- | ---: | ---: | ---: |
+| Leer el historial desde Room | 15 | 425 ms | 429 ms |
+| Buscar con un índice nuevo en el proceso activo | 5 | 162 ms | 186 ms |
+| Buscar con el índice preparado | 15 | 35 ms | 40 ms |
+| Abrir Movimientos | 7 | 486 ms | 534 ms |
+| Buscar en pantalla | 7 | 225 ms | 262 ms |
+| Cambiar el mes del reporte | 7 | 299 ms | 339 ms |
+
+Con 6 000 movimientos, abrir Cuentas tardó 593 ms de mediana en cinco intentos. En ocho desplazamientos por pantalla, Android registró 800 fotogramas en Cuentas y 792 en Movimientos, con percentiles 95 de 11,94 ms y 17,11 ms respectivamente. No se registraron incumplimientos de plazo ni informes perdidos. Estas muestras no garantizan el rendimiento con otros equipos o cargas.
+
+### Accesibilidad y voz
+
+Pasó la prueba de foco con exploración táctil de Android. Se abrió el registro, se localizó el micrófono y se cerró sin guardar. Pasaron además 15 pruebas de interfaz, accesibilidad y entradas simuladas, entre ellas texto al 200 %, contraste, orientación horizontal, filtros, teclado, consentimiento y tres tipos de movimiento.
+
+| Caso de voz | Evidencia en el Redmi |
+| --- | --- |
+| Un gasto | El usuario confirmó el guardado y la prueba verificó un único gasto de S/ 15 en Efectivo, Transporte y una nota con «taxi». |
+| Dos gastos | El usuario confirmó ambos registros. Se verificaron S/ 15 en Alimentación y S/ 3 en Transporte con Yape. |
+| Consulta de gastos | El usuario dictó «¿Cuánto gasté hoy?». La respuesta fue S/ 30,50 por dos gastos de S/ 12,50 y S/ 18. Se excluyó la transferencia de S/ 50 y se conservaron los tres movimientos. Pasó `askWithRealVoice`. |
+| Plin simulado | El usuario dictó en el aviso ficticio de S/ 3,50. Se verificaron el gasto en Interbank, la categoría Transporte, el concepto «Taxi al trabajo» y el identificador del destinatario simulado. Tras 5,5 segundos seguía habiendo una sola operación, sin aviso pendiente. Pasó `liveVoiceOnSimulatedPayment`. |
+
+En la primera sesión vencieron los tiempos de espera de la consulta y del aviso de Plin. En la segunda se interrumpió la conexión USB durante el primer intento de consulta. Tras reconectar el teléfono, las dos pruebas se completaron con el micrófono del Redmi y la participación del usuario.
+
+**TalkBack.** Android confirmó que el lector y la exploración táctil estuvieron activos. El usuario confirmó los anuncios de «Registrar movimiento», «Dictar movimiento» y «Cerrar registro», el cierre sin guardar y la navegación por Movimientos, el gasto «Taxi al trabajo», Reportes y el regreso a Inicio. El foco volvió al botón central. En una apertura posterior del formulario se guardó otro gasto ficticio por S/ 3,50 con el título «Transporte». El total de S/ 7 correspondía a dos registros diferentes. La prueba de la notificación ya había terminado con una sola operación.
+
+Se aprobaron 22 casos instrumentados distintos en el teléfono contando las repeticiones exitosas, además del recorrido manual con TalkBack. Al cierre, Android confirmó que TalkBack y la exploración táctil estaban desactivados como al inicio. No quedaban avisos de la prueba. Se retiraron ambos paquetes temporales con sus datos. La aplicación personal siguió en 0.3.4 con la misma marca de última actualización.
+
+### Procedimiento para las pruebas con una persona
 
 La exploración táctil automatizada no comprueba la locución de TalkBack. Las frases inyectadas no atraviesan el micrófono ni el reconocedor. No se reutiliza la prueba de voz de 0.3.5 como evidencia de esta entrega.
 
