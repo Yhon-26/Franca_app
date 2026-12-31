@@ -32,8 +32,59 @@ En API 34 se comprobó la migración de una base sintética del esquema 11, el r
 - Perfil de tableta simulado en API 34, 1200 × 1600, 240 dpi y texto al 130 %. En Inicio y Registro los controles eran legibles. Memoria PSS observada de 45 555 kB en Inicio y 50 692 kB en Registro en el perfil ampliado. Los cuatro APK instalados sumaron 20 704 700 bytes. Las muestras de batería del emulador no permitieron estimar consumo real.
 - API 37, Android 17. Instalación limpia desde el AAB en un sistema con páginas de 16 384 bytes. Arranque correcto y controles del registro manual disponibles.
 
+## Pruebas físicas posteriores en Redmi 23117RA68G
+
+Android 16 (API 36), compilación 0.3.7 (79) de validación del commit `d972d17`. Datos sintéticos en paquetes separados. Esta ejecución complementa la de emuladores. No es una prueba de distribución desde Play.
+
+### Voz y accesibilidad
+
+Pasaron 14 pruebas de interfaz y accesibilidad, ocho de comandos simulados, disponibilidad de reconocimiento y consentimiento, dos de rendimiento y los cuatro casos de voz real. En total se aprobaron 28 casos instrumentados distintos en el teléfono. Los cuatro dictados completan la cobertura de los 210 casos entre dispositivos, contando las repeticiones exitosas.
+
+Se detectó español local instalado (es-US). Se indicó «Solo en el teléfono» en los cuatro recorridos. No se grabó audio de las sesiones de prueba.
+
+| Prueba | Resultado verificado |
+| --- | --- |
+| Taxi en efectivo | S/ 15, Transporte, nota con taxi, un solo registro. |
+| Almuerzo y pasaje | S/ 15 en Alimentación y S/ 3 en Transporte, ambos en Yape. |
+| Consulta de hoy | S/ 30,50, excluyendo la transferencia de S/ 50 y conservando los tres registros. |
+| Aviso simulado de Plin | S/ 3,50 en Interbank, Transporte, «Taxi al trabajo». La primera ejecución mostró el importe esperado pero faltó el informe final. La repetición independiente confirmó el destinatario simulado, una sola operación tras 5,5 segundos y la retirada del aviso. |
+
+Las pruebas automáticas cubrieron contraste, tamaño de letra, orientación, controles de edición, reordenamiento sin arrastrar, foco accesible y cierre sin guardar.
+
+Por decisión del usuario quedó pendiente escuchar TalkBack y navegar con el lector en la 0.3.7. El lector y la exploración táctil permanecieron desactivados.
+
+### Rendimiento con el cable conectado
+
+Con 25 000 movimientos se midieron medianas de 38,93 ms para buscar con índice preparado (15 mediciones), 183,50 ms con índice nuevo (5), 543,18 ms al abrir Movimientos (7) y 225,03 ms al buscar en pantalla (7). Con 6000 movimientos, abrir Cuentas tardó 598,77 ms (5).
+
+| Desplazamiento | Fotogramas | Percentil 95 | Fuera de plazo | Informes perdidos |
+| --- | ---: | ---: | ---: | ---: |
+| Cuentas | 812 | 12,15 ms | 0 | 0 |
+| Movimientos | 778 | 15,55 ms | 0 | 0 |
+
+Se observaron 303 244 kB de memoria PSS durante la prueba de historial y 343 993 kB durante la de desplazamiento. Son muestras del proceso instrumentado, no máximos del paquete optimizado. Las dos pruebas duraron 79,681 s. Mientras el teléfono cargaba, la estimación de CPU del identificador de validación creció de 0,766 a 2,63 mAh. Esta diferencia incluye instrumentación y no representa descarga de batería.
+
+### Consumo sin cable
+
+Se repitieron ambas pruebas con la pantalla encendida, sin alimentación externa y sin restablecer las estadísticas del sistema. Pasaron en 78,23 s dentro de una ventana de medición de 82 s. El indicador se mantuvo al 62 % y la temperatura de batería pasó de 35,6 a 35,8 °C.
+
+Android BatteryStats estimó para el identificador de prueba un incremento de unos 7,0 mAh (de 7,70 a 14,7 mAh acumulados). La pantalla atribuida pasó de 0,434 a 5,63 mAh y la CPU de 7,26 a 9,10 mAh. El contador bruto del teléfono pasó de 2510 a 2501. No se usó ese contador como medida exclusiva de la aplicación. Esta carga intensiva incluye la preparación de datos y automatización. No permite estimar autonomía diaria, uso en reposo o consumo de la entrega firmada.
+
+| Acción sin cable | Mediana | Percentil 90 |
+| --- | ---: | ---: |
+| Leer 25 000 movimientos | 459,30 ms | 516,00 ms |
+| Abrir Movimientos | 510,42 ms | 553,59 ms |
+| Buscar en pantalla | 219,93 ms | 262,50 ms |
+| Cambiar mes del reporte | 336,76 ms | 354,29 ms |
+
+Cuentas registró 782 fotogramas con percentil 95 de 12,67 ms y Movimientos 776 con 15,62 ms. No hubo plazos incumplidos ni informes perdidos en estas muestras.
+
+### Cierre
+
+Se retiraron los dos paquetes de validación y los archivos auxiliares del Redmi. No quedaron avisos de prueba activos. La instalación personal continuó en 0.3.4 con la misma marca de actualización, sin consultar sus movimientos. La rama familiar se mantuvo en `745a017`.
+
 ## Alcance pendiente fuera del entorno local
 
-Antes de enviar, ejecutar la matriz en el canal interno con la entrega firmada. Revisar el tratamiento de los SDK y proveedores con conectividad, la instalación desde Play, las migraciones con la firma de distribución y los informes de Play Console. Repetir el dictado con micrófono y TalkBack en equipo físico cuando se autorice. La evidencia física de la 0.3.6 se conserva en su informe y no se atribuye a la 0.3.7.
+Antes de enviar, ejecutar la matriz en el canal interno con la entrega firmada. Revisar el tratamiento de los SDK y proveedores con conectividad, la instalación desde Play, las migraciones con la firma de distribución y los informes de Play Console. Completar el recorrido con TalkBack cuando se autorice. La evidencia física de la 0.3.6 se conserva en su informe y no se atribuye a la 0.3.7.
 
 Ver [guía de publicación](PUBLICACION.md), [ficha](FICHA.md), [declaraciones](DECLARACIONES.md), [instrucciones de revisión](REVISION.md) y [matriz de pruebas](PRUEBAS.csv).
