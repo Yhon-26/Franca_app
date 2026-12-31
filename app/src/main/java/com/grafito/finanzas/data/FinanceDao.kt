@@ -3,6 +3,19 @@ package com.grafito.finanzas.data
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
+data class AccountBalance(val id: Long, val balance: Long)
+data class CategoryCount(val categoryId: Long, val count: Int)
+
+private const val BALANCES = """
+    SELECT id, openingBalanceCents +
+    COALESCE((SELECT SUM(CASE type WHEN 'INCOME' THEN amountCents
+        WHEN 'EXPENSE' THEN -amountCents WHEN 'TRANSFER' THEN -amountCents ELSE 0 END)
+        FROM transactions WHERE accountId = accounts.id), 0) +
+    COALESCE((SELECT SUM(amountCents) FROM transactions
+        WHERE toAccountId = accounts.id AND accountId != accounts.id AND type = 'TRANSFER'), 0)
+    AS balance FROM accounts
+"""
+
 @Dao
 interface FinanceDao {
     @Query("SELECT * FROM debts ORDER BY created DESC, id") fun debts(): Flow<List<Debt>>
@@ -67,7 +80,50 @@ interface FinanceDao {
 
     @Query("SELECT * FROM accounts ORDER BY id") suspend fun allAccounts(): List<AccountEntity>
     @Query("SELECT * FROM categories ORDER BY id") suspend fun allCategories(): List<CategoryEntity>
-    @Query("SELECT * FROM transactions ORDER BY occurredAt DESC, id DESC") suspend fun allTransactions(): List<TransactionEntity>
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    suspend fun linkedEntries(ids: List<Long>): List<TransactionEntity>
+
+    suspend fun calendarEntries(events: List<CalendarEvent>): List<TransactionEntity> =
+        events.flatMap { it.ids() }.distinct().chunked(500).flatMap { linkedEntries(it) }
+
+    @Query(BALANCES)
+    suspend fun balances(): List<AccountBalance>
+
+    @Query(BALANCES + " WHERE accounts.id = :id")
+    suspend fun balanceFor(id: Long): AccountBalance
+
+    @Query("""SELECT COALESCE(SUM(CASE WHEN type='INCOME' THEN amountCents ELSE 0 END),0) AS income,
+        COALESCE(SUM(CASE WHEN type='EXPENSE' THEN amountCents ELSE 0 END),0) AS expenses
+        FROM transactions WHERE occurredAt BETWEEN :start AND :end""")
+    suspend fun totals(start: Long, end: Long): com.grafito.finanzas.model.MonthlyTotals
+
+    @Query("""SELECT categoryId, COUNT(*) AS count FROM transactions
+        WHERE type=:type AND categoryId IS NOT NULL GROUP BY categoryId""")
+    suspend fun frequencies(type: String): List<CategoryCount>
+
+    @Query("""SELECT categoryId FROM transactions WHERE type=:type AND amountCents=:amount
+        AND categoryId IS NOT NULL ORDER BY occurredAt DESC, id DESC LIMIT 1""")
+    suspend fun suggestion(type: String, amount: Long): Long?
+
+    @Query("""SELECT * FROM transactions WHERE occurredAt BETWEEN :start AND :end
+        AND (:before IS NULL OR occurredAt < :end OR id < :before)
+        ORDER BY occurredAt DESC, id DESC LIMIT :size""")
+    suspend fun page(start: Long, end: Long, before: Long?, size: Int): List<TransactionEntity>
+
+    @Insert suspend fun insertBatch(rows: List<TransactionEntity>)
+
+    @Transaction
+    suspend fun periodEntries(start: Long, end: Long): List<TransactionEntity> {
+        val rows = ArrayList<TransactionEntity>()
+        do {
+            val last = rows.lastOrNull()
+            val batch = page(start, last?.occurredAt ?: end, last?.id, 1500)
+            rows.addAll(batch)
+        } while (batch.size == 1500)
+        return rows
+    }
+
+    suspend fun allTransactions(): List<TransactionEntity> = periodEntries(Long.MIN_VALUE, Long.MAX_VALUE)
     @Query("SELECT * FROM favorites ORDER BY id DESC") suspend fun allFavorites(): List<FavoriteEntity>
     @Query("SELECT * FROM settings WHERE id = 1") suspend fun currentSettings(): SettingsEntity?
     @Query("SELECT * FROM transactions WHERE id = :id") suspend fun transaction(id: Long): TransactionEntity?

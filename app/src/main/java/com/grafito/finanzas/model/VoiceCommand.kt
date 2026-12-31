@@ -27,7 +27,7 @@ internal object VoiceCommands {
         if (verb in listOf("corrige", "cambia", "modifica", "ajusta")) {
             val amount = correction.matchEntire(text)?.groupValues?.get(1)?.let(ManualVoice::savingsAmount)
                 ?: return invalid
-            val last = data.transactions.asSequence().filter { it.type == EntryType.EXPENSE }
+            val last = data.lastExpense ?: data.transactions.asSequence().filter { it.type == EntryType.EXPENSE }
                 .maxWithOrNull(compareBy<TransactionEntity> { it.occurredAt }.thenBy { it.id })
                 ?: return VoiceCommand.Guidance("Todavía no hay gastos para corregir.")
             if (last.amountCents == amount) return VoiceCommand.Guidance("El último gasto ya tiene ese importe.")

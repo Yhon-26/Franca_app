@@ -38,7 +38,7 @@ fun forecast(data: FinanceState, today: LocalDate, month: YearMonth): Forecast {
     val start = today.toEpochDay()
     val end = maxOf(start, month.atEndOfMonth().toEpochDay())
     val earliest = data.events.minOfOrNull { it.day } ?: start
-    val pending = occurrences(data.events, data.transactions.associateBy { it.id }, minOf(start, earliest), maxOf(end, start + 90), data.goals)
+    val pending = occurrences(data.events, (data.calendarEntries ?: data.transactions).associateBy { it.id }, minOf(start, earliest), maxOf(end, start + 90), data.goals)
         .filter { it.left > 0 }
     val through = pending.filter { it.event.day <= end }
     val overdue = through.filter { it.event.day < start && !it.event.income }.sumOf { it.left }

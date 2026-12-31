@@ -1,6 +1,7 @@
 package com.grafito.finanzas.model
 
 import android.app.Application
+import androidx.room.withTransaction
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.grafito.finanzas.data.*
@@ -28,14 +29,19 @@ data class FinanceState(
     val homeExpenses: Long = 0,
     val goals: List<Goal> = emptyList(),
     val events: List<CalendarEvent> = emptyList(),
-    val debts: List<Debt> = emptyList()
+    val debts: List<Debt> = emptyList(),
+    val archive: FinanceDao? = null,
+    val revision: Long = 0,
+    val lastExpense: TransactionEntity? = null,
+    val calendarEntries: List<TransactionEntity>? = null
 )
 
 val FinanceState.available get() = balances.values.sum() - goals.sumOf { it.reserved }
 
 private data class LedgerOverview(
     val accounts: List<AccountEntity>, val entries: List<TransactionEntity>,
-    val balances: Map<Long, Long>, val month: YearMonth, val zone: ZoneId, val totals: MonthlyTotals
+    val balances: Map<Long, Long>, val month: YearMonth, val zone: ZoneId, val totals: MonthlyTotals,
+    val paged: Boolean = false, val lastExpense: TransactionEntity? = null
 )
 
 class FinanceViewModel(application: Application) : AndroidViewModel(application) {
@@ -65,15 +71,28 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope, SharingStarted.Eagerly, null
     )
 
+    private val revisions = java.util.concurrent.atomic.AtomicLong()
+    val dashboard = observe(true)
+    val state = observe(false)
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val state = refresh.flatMapLatest {
-        val ledger = combine(dao.accounts(), dao.transactions()) { accounts, entries ->
-            withContext(Dispatchers.Default) {
+    private fun observe(compact: Boolean) = refresh.flatMapLatest {
+        val ledger = database.invalidationTracker.createFlow("accounts", "transactions").mapLatest {
+            database.withTransaction {
                 val zone = ZoneId.systemDefault()
                 val month = YearMonth.now(zone)
-                LedgerOverview(
+                val range = FinanceMath.monthRange(month, zone)
+                val accounts = dao.allAccounts()
+                val entries = if (compact) dao.page(Long.MIN_VALUE, Long.MAX_VALUE, null, 51)
+                    else dao.allTransactions()
+                if (compact && entries.size > 50) {
+                    LedgerOverview(
+                        accounts, entries.take(50), dao.balances().associate { it.id to it.balance },
+                        month, zone, dao.totals(range.first, range.last), true, dao.latestExpense()
+                    )
+                } else LedgerOverview(
                     accounts, entries, FinanceMath.accountBalances(accounts, entries), month, zone,
-                    FinanceMath.monthlyTotals(entries, FinanceMath.monthRange(month, zone))
+                    FinanceMath.monthlyTotals(entries, range)
                 )
             }
         }
@@ -82,15 +101,22 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 current.accounts, current.entries, categories, favorites,
                 defaultAccountId = settings?.defaultAccountId ?: current.accounts.firstOrNull()?.id,
                 balances = current.balances, homeMonth = current.month, homeZone = current.zone,
+                archive = dao.takeIf { current.paged }, lastExpense = current.lastExpense,
+                revision = if (current.paged) revisions.incrementAndGet() else 0,
                 goals = goals, homeIncome = current.totals.income, homeExpenses = current.totals.expenses
             )
-        }.combine(dao.events()) { data, events -> data.copy(events = events) }
+        }.combine(dao.events()) { data, events ->
+            val linked = if (data.archive == null) null else dao.calendarEntries(events)
+            data.copy(events = events, calendarEntries = linked)
+        }
             .combine(dao.debts()) { data, debts -> data.copy(debts = debts) }
             .catch { loadError.value = true }
     }.combine(initialized) { data, ready -> data.copy(isLoaded = ready) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FinanceState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, 0), FinanceState())
 
     init { retryInitialization() }
+
+    fun refreshPeriod() { refresh.value += 1 }
 
     fun retryInitialization() { viewModelScope.launch {
         loadError.value = false

@@ -48,7 +48,7 @@ internal suspend fun FinanceDao.applyCalendar(change: CalendarChange) {
                 require(goal.accountId == item.account && !goal.paused && !goal.archived && match == null)
                 val paid = goal.history.filter { it.at in item.ids() }.sumOf { it.cents.coerceAtLeast(0) }
                 require(paid == before.paid && payment <= item.cents - paid)
-                val balance = com.grafito.finanzas.model.FinanceMath.accountBalances(allAccounts(), allTransactions()).getValue(item.account)
+                val balance = balanceFor(item.account).balance
                 require(payment <= balance - goals.filter { it.accountId == item.account }.sumOf { it.reserved })
                 val stamp = maxOf(System.currentTimeMillis(), (goal.history.maxOfOrNull { it.at } ?: 0) + 1)
                 val updated = goal.copy(history = goal.history + Contribution(payment, stamp))

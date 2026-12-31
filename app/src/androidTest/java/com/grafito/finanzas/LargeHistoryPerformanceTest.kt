@@ -3,6 +3,8 @@ package com.grafito.finanzas
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -63,12 +65,12 @@ class LargeHistoryPerformanceTest {
             CategoryEntity(103, "Historial de prueba", "", EntryType.EXPENSE)
         )
         val total = InstrumentationRegistry.getArguments().getString("historySize", "25000")!!.toInt()
-        require(total in setOf(25_000, 50_000, 100_000))
+        require(total in setOf(1_000, 10_000, 25_000, 50_000, 100_000))
         Log.i("FrancaHistoryPerf", "history_size=$total")
         val entries = List(total - 2) { index ->
             val month = current.minusMonths(2L + index / 800)
             TransactionEntity(index + 1L, EntryType.EXPENSE, 1250L, index % 2 + 1L, categoryId = 103,
-                note = "Consumo archivado número $index",
+                note = if (index == (total - 3) / 800 * 800) "Archivo remoto quetzal" else "Consumo archivado número $index",
                 occurredAt = FinanceMath.monthRange(month, zone).first + index % 800 * 60_000L)
         } + listOf(
             TransactionEntity(total - 1L, EntryType.EXPENSE, 2040, 1, categoryId = 102,
@@ -85,6 +87,19 @@ class LargeHistoryPerformanceTest {
             val dao = database.dao()
             val all = runBlocking { dao.allTransactions() }
             assertEquals(total, all.size)
+            runBlocking {
+                assertEquals(FinanceMath.accountBalances(accounts, all), dao.balances().associate { it.id to it.balance })
+                assertEquals(FinanceMath.monthlyTotals(all, currentRange), dao.totals(currentRange.first, currentRange.last))
+                assertEquals(entries.map { it.id }.sorted(), all.map { it.id }.sorted())
+            }
+            measure("room_dashboard", 15) {
+                runBlocking {
+                    check(dao.page(Long.MIN_VALUE, Long.MAX_VALUE, null, 51).size == 51)
+                    dao.balances()
+                    dao.totals(currentRange.first, currentRange.last)
+                    dao.latestExpense()
+                }
+            }
             val accountMap = accounts.associateBy { it.id }
             val categoryMap = categories.associateBy { it.id }
             measure("room_read_all", 15) { check(runBlocking { dao.allTransactions() }.size == all.size) }
@@ -116,12 +131,23 @@ class LargeHistoryPerformanceTest {
                     history.performClick()
                     awaitText("Movimiento reciente de prueba")
                 }
+                val list = compose.onNode(hasScrollToIndexAction())
+                list.performScrollToIndex(52)
+                compose.waitUntil(15_000) {
+                    list.performScrollToIndex(60)
+                    compose.onNodeWithText("Consumo archivado número 745").isDisplayed()
+                }
+                list.performScrollToIndex(0)
                 measure("ui_search", 7, before = {
                     search.performTextReplacement("")
                     awaitText("Movimiento reciente de prueba")
                 }) {
                     search.performTextReplacement("focolima")
                     awaitText("Compra focolima")
+                }
+                measure("ui_search_archive", 1, warmup = 0) {
+                    search.performTextReplacement("quetzal")
+                    awaitText("Archivo remoto quetzal")
                 }
                 // La categoría puede quedar fuera del área visible. Esperar el total del mes.
                 fun expenses(cents: Long) = compose.onNode(hasText("Gastos") and hasText(Money.format(cents)))

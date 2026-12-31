@@ -55,7 +55,7 @@ class CalendarWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val due = db.withTransaction {
                 val rules = db.dao().allEvents()
                 if (rules.none { it.lead >= 0 }) emptyList() else
-                    occurrences(rules, db.dao().allTransactions().associateBy { it.id }, day - 1, day + rules.maxOf { it.lead }, db.dao().allGoals())
+                    occurrences(rules, db.dao().calendarEntries(rules).associateBy { it.id }, day - 1, day + rules.maxOf { it.lead }, db.dao().allGoals())
             }
             val seen = context.getSharedPreferences(CHANNEL, Context.MODE_PRIVATE)
             val active = mutableSetOf<String>()

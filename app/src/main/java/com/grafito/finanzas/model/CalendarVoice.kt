@@ -31,7 +31,7 @@ internal fun calendarPhrase(phrase: String, data: FinanceState, today: LocalDate
     if ("esta semana" in text || "suscripciones" in text) {
         val subs = "suscripciones" in text
         val until = today.plusDays(if (subs) 90 else 7L - today.dayOfWeek.value)
-        val due = occurrences(data.events, data.transactions.associateBy { it.id }, today.toEpochDay(), until.toEpochDay(), data.goals)
+        val due = occurrences(data.events, (data.calendarEntries ?: data.transactions).associateBy { it.id }, today.toEpochDay(), until.toEpochDay(), data.goals)
             .filter { !it.event.income && it.left > 0 && (!subs || it.event.parent != null) }
         return CalendarReply("Pendiente · ${Money.format(due.sumOf { it.left })}\n" + due.take(6).joinToString("\n") {
             "${it.event.title} · ${Money.format(it.left)}"

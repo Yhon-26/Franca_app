@@ -8,7 +8,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-internal data class MonthlyTotals(val income: Long, val expenses: Long)
+data class MonthlyTotals(val income: Long, val expenses: Long)
 internal data class MonthlyReport(val totals: MonthlyTotals, val expensesByCategory: List<CategorySpending>)
 internal data class SpendingWeek(val firstDay: Int, val lastDay: Int, val cents: Long)
 internal data class SpendingTrend(

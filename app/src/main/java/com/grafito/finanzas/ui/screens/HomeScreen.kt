@@ -118,7 +118,7 @@ internal fun HomeScreen(
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val month = YearMonth.from(today)
-        val (incomes, expenses) = if (month == data.homeMonth && zone == data.homeZone) {
+        val (incomes, expenses) = if (data.archive != null || (month == data.homeMonth && zone == data.homeZone)) {
             data.homeIncome to data.homeExpenses
         } else {
             // Only a month or timezone change while Franca is open can make the overview older.

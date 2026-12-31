@@ -194,17 +194,17 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
         vm.budgets.refreshDate()
         onPauseOrDispose { }
     }
-    val data by vm.state.collectAsStateWithLifecycle()
+    val preview by vm.dashboard.collectAsStateWithLifecycle()
     val pendingYape by yape.pending.collectAsStateWithLifecycle()
     val homeLayout by vm.homeLayout.collectAsStateWithLifecycle()
     var homeEvent by remember { mutableStateOf<Intent?>(null) }
     var calendarOpen by rememberSaveable { mutableStateOf(false) }
     val calendarContext = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(data.events, data.isLoaded) {
-        if (data.isLoaded) CalendarWorker.schedule(calendarContext, data.events.any { it.lead >= 0 })
+    LaunchedEffect(preview.events, preview.isLoaded) {
+        if (preview.isLoaded) CalendarWorker.schedule(calendarContext, preview.events.any { it.lead >= 0 })
     }
-    LaunchedEffect(calendarRequest, data.isLoaded) {
-        if (calendarRequest != null && data.isLoaded) calendarOpen = true
+    LaunchedEffect(calendarRequest, preview.isLoaded) {
+        if (calendarRequest != null && preview.isLoaded) calendarOpen = true
     }
     var calendarDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var reconcileId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -258,22 +258,39 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
     var yapeReviewId by rememberSaveable { mutableStateOf<String?>(null) }
     var showYapeInbox by rememberSaveable { mutableStateOf(false) }
     var highlightedEntryId by remember { mutableStateOf<Long?>(null) }
+    var dailyDialog by rememberSaveable { mutableStateOf<Long?>(null) }
+    val zone = java.time.ZoneId.systemDefault()
+    LaunchedEffect(preview.isLoaded, preview.homeMonth, preview.homeZone, zone, java.time.YearMonth.now(zone)) {
+        if (preview.isLoaded && (preview.homeMonth != java.time.YearMonth.now(zone) || preview.homeZone != zone)) {
+            vm.refreshPeriod()
+        }
+    }
+    val needsFull = currentTab == Tab.SETTINGS || calendarOpen || reconcileId != null ||
+        questionsOpen || insightsOpen || dailyDialog != null || yapeReviewId != null ||
+        showYapeInbox || editing != null || transferId != null || repeatId != null
+    val data = if (preview.archive != null && needsFull && !loadError) {
+        val full by vm.state.collectAsStateWithLifecycle()
+        if (!full.isLoaded) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return
+        }
+        full
+    } else preview
     val repeated = repeatId?.let { id -> data.transactions.find { it.id == id } }
     val staleEdit = remember(editing, data.transactions, data.isLoaded) {
         data.isLoaded && editing?.let { original -> data.transactions.none { it == original } } == true
     }
     val sourceShortcut = sourceShortcutId?.let { id -> remember(data.favorites, id) { data.favorites.find { it.id == id } } }
     val transferSelected = transferId?.let { id -> remember(data.transactions, id) { data.transactions.find { it.id == id } } }
-    val historyCache = remember(data.transactions, data.accounts, data.categories) {
+    val historyCache = remember(data.revision, data.transactions, data.accounts, data.categories) {
         HistoryCache(data)
     }
-    val reportCache = remember(data.transactions) { ScreenResultCache<ReportRequest, ReportOverview>() }
+    val reportCache = remember(data.revision, data.transactions) { ScreenResultCache<ReportRequest, ReportOverview>() }
     var notice by remember { mutableStateOf<MovementNotice?>(null) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val playSound = LocalFrancaSounds.current
     var checkedLaunch by rememberSaveable { mutableStateOf(false) }
-    var dailyDialog by rememberSaveable { mutableStateOf<Long?>(null) }
     var weeklyDialog by rememberSaveable { mutableStateOf<Int?>(null) }
     var historyCutoff by rememberSaveable { mutableStateOf<Int?>(null) }
     var historyEnd by rememberSaveable { mutableStateOf<Long?>(null) }

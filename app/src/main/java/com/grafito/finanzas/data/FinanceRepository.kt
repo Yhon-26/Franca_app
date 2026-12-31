@@ -236,9 +236,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
                 return@withTransaction "Revisa el objetivo y el saldo de cada aporte."
             val previous = before?.takeIf { it.accountId == after.accountId }?.reserved ?: 0L
             if (after.reserved > previous) {
-                val balance = com.grafito.finanzas.model.FinanceMath.accountBalances(
-                    dao.allAccounts(), dao.allTransactions()
-                ).getValue(after.accountId)
+                val balance = dao.balanceFor(after.accountId).balance
                 val other = goals.filter { it.accountId == after.accountId && it.id != after.id }.sumOf { it.reserved }
                 if (after.reserved > balance - other) return@withTransaction "Saldo disponible insuficiente en esta cuenta."
             }
@@ -288,7 +286,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
             dao.clearTransactions(); dao.clearFavorites(); dao.clearSettings(); dao.clearCategories(); dao.clearAccounts()
             snapshot.accounts.forEach { dao.insertAccount(it) }
             snapshot.categories.forEach { dao.insertCategory(it) }
-            snapshot.transactions.forEach { dao.insertTransaction(it) }
+            snapshot.transactions.asSequence().chunked(1000).forEach { dao.insertBatch(it) }
             snapshot.favorites.forEach { dao.insertFavorite(it) }
             dao.setSettings(SettingsEntity(defaultAccountId = snapshot.defaultAccountId))
             snapshot.events.forEach { dao.saveEvent(it) }

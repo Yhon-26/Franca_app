@@ -22,3 +22,7 @@ caso,canal,datos_simulados,resultado_esperado,version_equipo,resultado,incidenci
 21,interna,Dispositivo en reposo durante ocho horas,Comparar consumo y tareas con y sin avisos opcionales,,,
 22,interna,Pantalla compacta y tableta con letra grande,Registro y ayuda legibles sin perder acciones,,,
 23,cerrada,Uso continuado durante una semana,Anotar problemas y volver a probar las correcciones,,,
+24,interna,Historial de cien mil movimientos,Buscar el último registro y volver al mes anterior sin alterar los totales,,,
+25,interna,Movimientos con hora idéntica,Desplazar varias páginas sin saltos ni duplicados y repetir una operación antigua,,,
+26,interna,Transferencias simultáneas y cambios masivos,Conservar el saldo global al restaurar la copia cifrada,,,
+27,interna,Actualizar desde la edición anterior,Conservar metas y movimientos simulados al abrir la nueva versión,,,

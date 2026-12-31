@@ -1,6 +1,6 @@
-# Probar Franca 0.3.8
+# Probar Franca 0.3.9
 
-Usa la invitación del canal de prueba cuando esté disponible. Comprueba en Ajustes la versión 0.3.8. Haz el recorrido con datos inventados en una instalación de pruebas vacía. No uses tu banco, tus comprobantes ni tus copias reales. Si ya tienes datos en esa instalación, no la borres y consulta al responsable del canal.
+Usa la invitación del canal de prueba cuando esté disponible. Comprueba en Ajustes la versión 0.3.9. Haz el recorrido con datos inventados en una instalación de pruebas vacía. No uses tu banco, tus comprobantes ni tus copias reales. Si ya tienes datos en esa instalación, no la borres y consulta al responsable del canal.
 
 ## Primera sesión
 

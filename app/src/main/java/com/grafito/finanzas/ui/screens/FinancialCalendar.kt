@@ -42,7 +42,7 @@ private val markers = mapOf(EntryType.INCOME to Color(0xFF009C70), EntryType.EXP
 
 @Composable
 internal fun Upcoming(data: FinanceState, today: LocalDate, open: (CalendarEvent?) -> Unit) {
-    val list = remember(data.transactions, data.events, data.goals, today) {
+    val list = remember(data.calendarEntries, data.transactions, data.events, data.goals, today) {
         if (data.events.isEmpty()) emptyList() else forecast(data, today, YearMonth.from(today)).next
     }
     val start = today.toEpochDay()

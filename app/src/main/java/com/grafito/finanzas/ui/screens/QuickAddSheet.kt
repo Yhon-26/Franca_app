@@ -146,11 +146,25 @@ internal fun QuickAddSheet(
         ?: data.accounts.find { it.id == data.defaultAccountId } ?: data.accounts.firstOrNull()
     val categories = remember(data.categories, type) { data.categories.filter { it.type == type } }
     val category = categories.find { it.id == categoryId }
-    val suggestion = remember(data.transactions, categories, cents, type, categoryId, editing) {
+    val suggestion = if (data.archive != null && categoryId == null && editing == null && cents != null) {
+        key(data.revision, type, cents, categories) {
+            produceState<CategoryEntity?>(null) {
+                val id = data.archive.suggestion(type, cents)
+                value = categories.find { it.id == id }
+            }.value
+        }
+    } else remember(data.transactions, categories, cents, type, categoryId, editing) {
         if (editing != null || categoryId != null) null
         else suggestCategory(data.transactions, categories, type, cents)
     }
-    val frequent = remember(data.transactions, categories, type) {
+    val frequent = if (data.archive != null) {
+        key(data.revision, type, categories) {
+            produceState<List<CategoryEntity>>(emptyList()) {
+                val counts = data.archive.frequencies(type).associate { it.categoryId to it.count }
+                value = categories.filter { it.id in counts }.sortedByDescending { counts.getValue(it.id) }.take(4)
+            }.value
+        }
+    } else remember(data.transactions, categories, type) {
         val counts = data.transactions.asSequence().filter { it.type == type }
             .mapNotNull { it.categoryId }.groupingBy { it }.eachCount()
         categories.filter { it.id in counts }.sortedByDescending { counts.getValue(it.id) }.take(4)

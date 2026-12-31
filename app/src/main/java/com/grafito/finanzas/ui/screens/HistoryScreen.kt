@@ -101,7 +101,7 @@ internal fun HistoryScreen(
     var endDay by rememberSaveable { mutableStateOf(initialEndDay) }
     var panel by rememberSaveable { mutableStateOf<HistoryFilterPanel?>(null) }
     val focus = LocalFocusManager.current
-    val history = navigationCache ?: remember(data.transactions, data.accounts, data.categories) { HistoryCache(data) }
+    val history = navigationCache ?: remember(data.revision, data.transactions, data.accounts, data.categories) { HistoryCache(data) }
     val accounts = history.accounts
     val categories = history.categories
     val zone = ZoneId.systemDefault()
@@ -126,13 +126,55 @@ internal fun HistoryScreen(
         endDay = null
     }
     val settledQuery by produceState(query, query) {
-        if (query.isNotBlank()) delay(120)
+        if (query.isNotBlank()) delay(80)
         value = query
     }
     val cache = history.results
     val request = HistoryRequest(settledQuery, type, selectedAccount?.id, period, zone, reportSelection)
     // Small, unfiltered histories fit in the first frame. Keep searches and large lists off the UI thread.
-    val grouped = if (data.transactions.size <= 64 && settledQuery.isBlank() && type == null &&
+    var limit by rememberSaveable(request) { mutableIntStateOf(50) }
+    var more by remember(cache, request) { mutableStateOf(false) }
+    val grouped = if (data.archive != null) key(cache, request) {
+        val plain = request.query.isBlank() && request.type == null && request.accountId == null &&
+            request.report == null && request.period == null
+        val initial = remember {
+            if (plain) data.transactions.groupBy { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() }
+            else null
+        }
+        produceState<Map<LocalDate, List<TransactionEntity>>?>(initial) {
+            val bounds = request.report?.let { FinanceMath.monthRange(it.month, zone) }
+                ?: request.period ?: Long.MIN_VALUE..Long.MAX_VALUE
+            val matches = ArrayList<TransactionEntity>()
+            if (plain) matches.addAll(data.transactions)
+            var cursor = matches.lastOrNull()
+            var done = false
+            snapshotFlow { limit }.collect { target ->
+                withContext(Dispatchers.Default) {
+                    if (plain && target == data.transactions.size) {
+                        more = true
+                        return@withContext
+                    }
+                    while (!done && matches.size <= target) {
+                        ensureActive()
+                        val count = if (request.query.isBlank() && request.type == null &&
+                            request.accountId == null && request.report == null) 51 else 750
+                        val batch = data.archive.page(bounds.first, cursor?.occurredAt ?: bounds.last, cursor?.id, count)
+                        cursor = batch.lastOrNull()
+                        done = batch.size < count
+                        val rows = request.report?.let { FinanceMath.reportEntries(batch, it, zone) } ?: batch
+                        matches += MovementSearch(rows, accounts, categories).filter(
+                            request.query, request.type, request.accountId, request.period
+                        ) { ensureActive() }
+                        if (matches.isNotEmpty() && value == null) {
+                            value = matches.take(target).groupBy { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() }
+                        }
+                    }
+                    value = matches.take(target).groupBy { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() }
+                    more = matches.size > target
+                }
+            }
+        }
+    }.value else if (data.transactions.size <= 64 && settledQuery.isBlank() && type == null &&
         selectedAccount == null && period == null && reportSelection == null) {
         remember(cache, request) {
             cache[request] ?: data.transactions.groupBy {
@@ -328,6 +370,10 @@ internal fun HistoryScreen(
                     }
                 }
             }
+        }
+        if (more) item(key = "load-more-$limit") {
+            LaunchedEffect(Unit) { more = false; limit += 50 }
+            androidx.compose.material3.CircularProgressIndicator()
         }
     }
 

@@ -139,15 +139,19 @@ internal fun ReportsScreen(
         }
 
         val categories = remember(data.categories) { data.categories.associateBy { it.id } }
-        val cache = navigationCache ?: remember(data.transactions) { ScreenResultCache() }
+        val cache = navigationCache ?: remember(data.revision, data.transactions) { ScreenResultCache() }
         val request = ReportRequest(month, zone, today)
         val overview = key(cache, request) {
             produceState(cache[request]) {
                 if (value == null) {
                     value = withContext(Dispatchers.Default) {
+                        val rows = data.archive?.periodEntries(
+                            FinanceMath.monthRange(month.minusMonths(1), zone).first,
+                            FinanceMath.monthRange(month, zone).last
+                        ) ?: data.transactions
                         ReportOverview(
-                            FinanceMath.monthlyReport(data.transactions, FinanceMath.monthRange(month, zone)),
-                            FinanceMath.spendingTrend(data.transactions, month, zone, today)
+                            FinanceMath.monthlyReport(rows, FinanceMath.monthRange(month, zone)),
+                            FinanceMath.spendingTrend(rows, month, zone, today)
                         )
                     }.also { cache.put(request, it) }
                 }
