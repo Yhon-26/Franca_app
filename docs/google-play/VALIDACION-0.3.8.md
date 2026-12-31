@@ -50,8 +50,54 @@ La imagen ficticia de la prueba contiene S/ 12,50. Con conectividad y el módulo
 
 Se comprobó la conectividad de Android y se forzó la actualización de las estadísticas por UID antes y después del OCR. Apareció el estado de primer plano del paquete público, sin registros de bytes atribuidos a ese UID en las muestras. No aparecieron el concepto, el importe ni la referencia sintética buscados en el registro de ese proceso. Esto no equivale a captura completa de tráfico ni permite atribuir diagnósticos del proveedor. Verificar por separado servicios de reconocimiento externo, ML Kit y copias a proveedores durante la prueba interna antes de completar Seguridad de datos.
 
+## Validación física posterior en Redmi 23117RA68G
+
+Android 16, API 36. Aplicación de validación 0.3.8 (80) de la revisión `c3eb720` y paquete de instrumentación independientes de la instalación personal. Se utilizaron exclusivamente datos simulados. Las cifras incluyen instrumentación y no representan una entrega de producción instalada desde Play.
+
+### Historial con 100 000 movimientos
+
+El caso de prueba restaura 99 998 operaciones antiguas y dos registros de control. Comprueba el recuento completo, que la búsqueda encuentre exactamente el registro esperado y que los gastos de los dos meses sean S/ 15,50 y S/ 20,40. La primera ejecución, con USB, pasó en 242,573 s con las repeticiones incluidas. En muestras del proceso instrumentado se observaron 217 097 kB de memoria PSS al preparar datos y hasta 374 892 kB en la fase de interfaz. Son observaciones puntuales y no una prueba de ausencia de fugas. El estado térmico de Android fue 2 durante las muestras con cable.
+
+| Medición | Muestras | Mediana USB | Mediana segunda ejecución | P90 segunda ejecución |
+| --- | ---: | ---: | ---: | ---: |
+| Leer todas las filas de Room | 15 | 8738 ms | 7807 ms | 8647 ms |
+| Primera búsqueda | 1 | 1029 ms | 902 ms | — |
+| Buscar con índice preparado | 15 | 160 ms | 135 ms | 145 ms |
+| Crear índice y buscar | 5 | 749 ms | 623 ms | 634 ms |
+| Calcular reporte | 15 | 38 ms | 34 ms | 35 ms |
+| Abrir Movimientos con datos cargados | 7 | 530 ms | 487 ms | 570 ms |
+| Buscar en pantalla | 7 | 235 ms | 230 ms | 239 ms |
+| Cambiar mes | 7 | 362 ms | 369 ms | 377 ms |
+
+La segunda ejecución pasó en 213,46 s. Empezó con USB para confirmar el avance y continuó en batería. La lectura de Room no equivale al tiempo de apertura de una pantalla. La primera fase hace varias lecturas completas seguidas y puede permanecer minutos sin mostrar cambios. Priorizar consultas acotadas por fecha y paginación, conservando los totales y la búsqueda sobre todo el historial.
+
+En un ensayo separado de 38,265 s con 6000 movimientos y 120 cuentas, abrir Cuentas tardó 697 ms de mediana. Al desplazar Cuentas se midieron 822 fotogramas con P95 de 13,54 ms. En Movimientos fueron 748 con P95 de 18,51 ms. No hubo incumplimientos de plazo ni informes perdidos en estas muestras.
+
+### Integridad y estabilidad
+
+- Se forzó el cierre de la instalación temporal después de insertar una segunda cuenta dentro de una transacción sin confirmar. El fin anormal de esa escritura fue intencional. La verificación posterior recuperó únicamente la cuenta Control con S/ 123,45.
+- La cuota de páginas de la base cifrada produjo un error de espacio sin perder las cuentas ni los movimientos. No se llenó el almacenamiento del teléfono.
+- Pasaron la conservación del borrador, la navegación y los filtros tras recrear la pantalla, el guardado y deshacer, el reintento de una transferencia fallida y la confirmación simultánea sin duplicados.
+- La restauración de una copia cifrada y la nueva apertura conservaron S/ 400 en la meta Viaje. El caso de copia se repitió antes de la reapertura.
+- Tras la segunda ronda de rendimiento se volvió a verificar la meta de S/ 400. No se observaron cierres espontáneos ni ANR en los casos revisados. En total pasaron 11 casos instrumentados distintos, contando una sola vez las repeticiones.
+
+### Batería y límites de la muestra
+
+El primer intento de iniciar el trabajo tras desconectar el cable quedó en espera y se descartó. En la repetición, el inicio de la medición de descarga fue posterior al arranque del ensayo. Los cinco puntos desde inicio hasta fin se registraron antes de reconectar el USB. Se restaron las estimaciones acumuladas de BatteryStats para el identificador de validación sin reiniciar las estadísticas del teléfono.
+
+| Tramo sin carga | Tiempo | Estimación atribuida a la prueba |
+| --- | ---: | ---: |
+| Parte restante del ensayo de 100 000 | 174 s | 10,0 mAh |
+| Desplazamiento y transición | 42 s | 2,3 mAh |
+| Reapertura y paso a segundo plano | 14 s | 0,6 mAh |
+| Proceso en caché con pantalla encendida | 121 s | Sin incremento visible a resolución de 0,1 mAh |
+
+Los 216 s de carga intensiva representaron aproximadamente 12,3 mAh, incluidos 7,27 mAh de pantalla y 5,00 mAh de CPU. En los 351 s completos la atribución pasó de 16,0 a 28,9 mAh, el indicador permaneció al 66 % y la temperatura de la batería pasó de 35,9 a 35,5 °C. No es una medición de autonomía diaria ni de reposo nocturno. El registro auxiliar indicó un retorno de carro no reconocido después del marcador final, sin afectar a las muestras ni a los dos resultados de instrumentación.
+
+Se desinstalaron ambos paquetes temporales y se eliminó el directorio auxiliar del teléfono. La instalación personal conservó la versión 0.3.4 y la fecha de última actualización. La rama familiar permaneció en `745a017`.
+
 ## Pendientes antes de distribuir
 
-Confirmar el titular, tipo de cuenta, nombre, identificador, correo, alojamiento, audiencia, precio, países y firma. Faltan la verificación de servicios externos, las pruebas con la firma de Play, el informe previo y el envío de formularios. En equipo físico quedan el uso prolongado y la medición en reposo. El recorrido manual con TalkBack sigue aplazado por decisión del titular. Los ensayos de voz de la 0.3.7 no se contabilizan en esta entrega.
+Confirmar el titular, tipo de cuenta, nombre, identificador, correo, alojamiento, audiencia, precio, países y firma. Faltan la verificación de servicios externos, las pruebas con la firma de Play, el informe previo y el envío de formularios. La matriz del canal interno incluye uso prolongado y reposo de ocho horas con y sin avisos. El recorrido manual con TalkBack sigue aplazado por decisión del titular. Los ensayos de voz de la 0.3.7 no se contabilizan en esta entrega.
 
 Ver [Consola](CONSOLA.md), [declaraciones](DECLARACIONES.md), [guía de publicación](PUBLICACION.md), [matriz](PRUEBAS.csv) y [guía de participantes](PARTICIPANTES.md).
