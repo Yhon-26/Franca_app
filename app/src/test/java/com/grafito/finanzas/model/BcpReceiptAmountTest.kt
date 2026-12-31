@@ -11,6 +11,15 @@ class BcpReceiptAmountTest {
         assertEquals(1250L, BcpReceiptAmount.parse("Pago exitoso S/ 12.50\nOperación 123456"))
     }
 
+    @Test fun preservesCentsSeparatedByOcrSpacing() {
+        for (raw in listOf("12. 50", "12 .50", "12 , 50", "12,\u00a050", "12.\u202f50")) {
+            assertEquals(raw, 1250L, BcpReceiptAmount.parse("Monto pagado\nS/ $raw"))
+        }
+        for (raw in listOf("12. 5O", "12. 345", "12 . 5 0", "12.\n50", "12. OO", "12 .")) {
+            assertNull(raw, BcpReceiptAmount.parse("Monto pagado\nS/ $raw"))
+        }
+    }
+
     @Test fun acceptsUnambiguousGroupingWithBothConventions() {
         assertEquals(123456L, BcpReceiptAmount.parse("Monto: S/ 1.234,56"))
         assertEquals(123456L, BcpReceiptAmount.parse("Total pagado: S/ 1,234.56"))

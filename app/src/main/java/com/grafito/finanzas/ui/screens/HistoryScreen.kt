@@ -268,7 +268,7 @@ internal fun HistoryScreen(
                 HistoryMessage(
                     icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                     title = "Aún no tienes movimientos",
-                    description = "Toca + para registrar tu primer gasto o ingreso.",
+                    description = "Toca + para registrar un gasto o ingreso en soles. Aquí podrás revisarlo y corregirlo.",
                     actionLabel = null,
                     onAction = null
                 )

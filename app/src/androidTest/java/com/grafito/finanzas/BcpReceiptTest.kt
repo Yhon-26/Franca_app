@@ -119,6 +119,19 @@ class BcpReceiptTest {
         }
     }
 
+    @Test fun syntheticCentavosAreNeverTruncated() {
+        val file = fixtureFile("centavos.png")
+        try {
+            InstrumentationRegistry.getInstrumentation().context.assets.open("constancia-sintetica.png").use {
+                input -> file.outputStream().use { output -> input.copyTo(output) }
+            }
+            val parsed = runBlocking { SharedReceiptReader(app).read(shareFile(file, "image/png")) }
+            assertTrue("Importe incorrecto: ${parsed.suggestedCents}", parsed.suggestedCents in listOf(null, 1250L))
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun bankImageRequiresConfirmationAndSavesOnlyOnce() {
         val file = fixtureFile("receipt.png")
         try {

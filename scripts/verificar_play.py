@@ -68,6 +68,20 @@ def check_identity(policy, approved):
                 "Dominio de ejemplo o no válido")
 
 
+def compare_payload(original, signed):
+    # La verificación criptográfica la realiza jarsigner -strict antes de este paso.
+    def contents(path):
+        with ZipFile(path) as archive:
+            names = archive.namelist()
+            require(len(names) == len(set(names)), "Entradas duplicadas")
+            return {n: hashlib.sha256(archive.read(n)).digest() for n in names
+                    if not re.fullmatch(r"META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))", n, re.I)}
+    with ZipFile(signed) as archive:
+        require(any(re.fullmatch(r"META-INF/[^/]+\.(RSA|DSA|EC)", n, re.I)
+                    for n in archive.namelist()), "Sin bloque de firma")
+    require(contents(original) == contents(signed), "Contenido firmado diferente al aprobado")
+
+
 def check_bundle(path, final):
     build = (APP / "build.gradle.kts").read_text("utf-8")
     version = re.search(r'val baseVersion = "([^"]+)"', build)[1]
@@ -87,6 +101,9 @@ def check_bundle(path, final):
                     f"Índice web incompleto en {title}")
     faq = (APP / "src/main/res/raw/ayuda.txt").read_text("utf-8")
     support = (ROOT / "build/play/soporte.html").read_text("utf-8-sig")
+    for html, link in ((page, "soporte.html"), (support, "privacidad.html")):
+        require(f'href="{link}"' in html and "default-src 'none'" in html
+                and "{{" not in html, "Revisar navegación y aislamiento de las páginas")
     require(draft == ('content="noindex,nofollow"' in support), "Revisar la visibilidad de soporte")
     for section in faq.strip().split("\n\n"):
         title, body = section.split("\n", 1)
@@ -135,10 +152,13 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--final", action="store_true")
     mode.add_argument("--preflight", action="store_true")
+    mode.add_argument("--signed", type=Path)
     parser.add_argument("--bundle", type=Path, default=BUNDLE)
     args = parser.parse_args()
     check_repository()
-    if args.preflight:
+    if args.signed:
+        compare_payload(args.bundle, args.signed)
+    elif args.preflight:
         check_identity((APP / "src/main/res/raw/privacidad.txt").read_text("utf-8"), os.getenv("FRANCA_PLAY_PACKAGE"))
     else:
         check_bundle(args.bundle, args.final)

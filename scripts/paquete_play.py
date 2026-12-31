@@ -1,6 +1,7 @@
 """Export a local review kit, never a signed production release."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
+import csv
 import hashlib
 import re
 import struct
@@ -25,9 +26,19 @@ def main():
         "tecnico/dependencias.sha256": APP / "build/reports/play-runtime.sha256",
     }
     for name in ("FICHA.md", "DECLARACIONES.md", "REVISION.md", "PUBLICACION.md",
-                 "PRUEBAS.csv", f"VALIDACION-{version}.md"):
+                 "PRUEBAS.csv", "CONSOLA.md", "PARTICIPANTES.md", f"VALIDACION-{version}.md"):
         files[name] = docs / name
     listing = files["FICHA.md"].read_text("utf-8")
+    with files["PRUEBAS.csv"].open(encoding="utf-8-sig", newline="") as handle:
+        header, *cases = csv.reader(handle)
+    require(len(header) == 7 and cases and all(len(row) == len(header) and all(row[:4])
+            and row[1] in {"interna", "cerrada"} for row in cases), "Revisar matriz de pruebas")
+    require(len(set(row[0] for row in cases)) == len(cases), "Caso duplicado en la matriz")
+    for name in ("FICHA.md", "DECLARACIONES.md", "REVISION.md", "PUBLICACION.md",
+                 "CONSOLA.md", "PARTICIPANTES.md", f"VALIDACION-{version}.md"):
+        header = "\n".join(files[name].read_text("utf-8").splitlines()[:3])
+        require(version in header,
+                f"Revisar versión en {name}")
     require(len(re.search(r"Descripción breve\*\* — (.+)", listing)[1]) <= 80, "Resumen demasiado largo")
     description = listing.split("## Descripción completa propuesta\n")[1].split("## Novedades")[0].strip()
     require(0 < len(description) <= 4000, "Revisar longitud de la ficha")
@@ -45,6 +56,10 @@ def main():
         hashes = []
         for name, source in files.items():
             data = source.read_bytes()
+            if name.endswith(".md"):
+                data = data.replace(b"](../seguridad/play-runtime.sha256)", b"](tecnico/dependencias.sha256)")
+                for link in re.findall(r"\]\(([^)]+)\)", data.decode("utf-8")):
+                    require(link.startswith("https://") or link in files, f"Enlace roto en {name}: {link}")
             archive.writestr(name, data)
             hashes.append(f"{hashlib.sha256(data).hexdigest()}  {name}")
         archive.writestr("SHA256SUMS.txt", "\n".join(hashes) + "\n")

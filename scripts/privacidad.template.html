@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 {{ROBOTS}}
@@ -40,7 +42,7 @@ section:target h2{color:var(--link)}
 <nav aria-label="Contenido"><h2>En esta página</h2><ol>{{INDICE}}</ol></nav>
 <article><p>{{CONTACTO}}</p>
 {{TEXTO}}
-<a href="#arriba">Volver al inicio</a></article>
+<a href="#arriba">Volver al inicio</a> · {{OTRA_PAGINA}}</article>
 </main>
 </body>
 </html>

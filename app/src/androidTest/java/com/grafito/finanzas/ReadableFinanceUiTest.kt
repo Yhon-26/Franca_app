@@ -261,6 +261,26 @@ class ReadableFinanceUiTest {
         assertNull(saved.last().categoryId)
     }
 
+    @Test fun compactPortraitKeepsDecimalRowVisible() {
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 350.dp))) {
+                FrancaTheme(darkTheme = false) {
+                    Column(Modifier.requiredSize(320.dp, 350.dp)) {
+                        RegisterBody(true, amountAtEnd("12"), true, onKey = {}) {
+                            Column(Modifier.weight(1f)) { androidx.compose.material3.Text("Monto") }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Monto").assertIsDisplayed()
+        val first = compose.onNodeWithContentDescription("1").assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+        for (key in listOf("Separador decimal", "0", "Borrar dígito")) {
+            val last = compose.onNodeWithContentDescription(key).assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+            assertTrue("Key $key has height ${last.height} vs ${first.height}", last.height >= first.height - 1f)
+        }
+    }
+
     @Test fun landscapePadLeavesFormAndSaveAccessible() {
         var pressed = ""
         compose.setContent {

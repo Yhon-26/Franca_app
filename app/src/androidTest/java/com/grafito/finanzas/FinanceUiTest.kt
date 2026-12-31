@@ -982,6 +982,8 @@ class FinanceUiTest {
         compose.onNodeWithText("Copias y eliminación").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Cerrar").performClick()
         compose.onNodeWithText("Ayuda y soporte").performScrollTo().performClick()
+        compose.onNodeWithText("¿Cómo empiezo?").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("¿Cómo borro mis datos?").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("¿Cómo informo de un problema?").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Cerrar").performClick()
     }

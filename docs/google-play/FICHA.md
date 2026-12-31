@@ -1,4 +1,4 @@
-# Franca 0.3.7 · Ficha de Google Play en español de Perú
+# Franca 0.3.8 · Ficha de Google Play en español de Perú
 
 **Nombre propuesto** — Franca
 
@@ -32,7 +32,7 @@ Franca es una herramienta independiente de organización personal. No solicita c
 
 ## Novedades para el canal de prueba
 
-Consulta las preguntas frecuentes desde Ajustes → Privacidad → Ayuda y soporte, incluso sin conexión. Revisa cómo registrar movimientos, usar el dictado local y conservar tus copias.
+Al registrar tu primer movimiento verás cómo usar las cuentas y anotar importes en soles. Ajustamos el teclado en pantallas pequeñas y corregimos la lectura de céntimos separados por espacios en comprobantes. Revisa siempre el monto antes de guardar. La ayuda sin conexión explica cómo empezar, registrar transferencias y borrar datos.
 
 ## Campos por confirmar
 

@@ -30,11 +30,18 @@ try {
         $html = Get-Content "$PSScriptRoot/privacidad.template.html" -Raw -Encoding UTF8
         $html = $html.Replace('{{ROBOTS}}', $robots).Replace('{{VERSION}}', $items[0].Title).Replace('{{CONTACTO}}', $items[0].Body)
         $html = $html.Replace('{{INDICE}}', ($links -join [Environment]::NewLine)).Replace('{{TEXTO}}', ($blocks -join [Environment]::NewLine))
-        if ($page -eq 'soporte') { $html = $html.Replace('Política de privacidad', 'Ayuda y soporte') }
+        if ($page -eq 'soporte') {
+            $html = $html.Replace('Política de privacidad', 'Ayuda y soporte')
+            $html = $html.Replace('{{OTRA_PAGINA}}', '<a href="privacidad.html">Política de privacidad</a>')
+        } else {
+            $html = $html.Replace('{{OTRA_PAGINA}}', '<a href="soporte.html">Ayuda y soporte</a>')
+        }
         $html | Set-Content "$output/$page.html" -Encoding UTF8
         Write-Output "Vista web local creada en build/play/$page.html"
     }
     if (!$Firmar) { return }
+    & python "$PSScriptRoot/privacidad_play.py"
+    if ($LASTEXITCODE) { throw 'Revisar registros de diagnóstico.' }
     & python "$PSScriptRoot/verificar_play.py" --preflight
     if ($LASTEXITCODE) { throw 'Firma detenida. Revisa la identidad, el contacto y la URL aprobada.' }
     foreach ($key in 'FRANCA_PLAY_KEYSTORE','FRANCA_PLAY_ALIAS','FRANCA_PLAY_STORE_PASSWORD','FRANCA_PLAY_KEY_PASSWORD') {
@@ -61,6 +68,8 @@ try {
     if ($LASTEXITCODE) { throw 'Falló la firma.' }
     & jarsigner -verify -keystore $store -storepass:env FRANCA_PLAY_STORE_PASSWORD -strict $pending $env:FRANCA_PLAY_ALIAS
     if ($LASTEXITCODE) { throw 'No se pudo verificar la firma.' }
+    & python "$PSScriptRoot/verificar_play.py" --signed $pending
+    if ($LASTEXITCODE) { throw 'El contenido cambió durante la firma.' }
     Move-Item -LiteralPath $pending -Destination $target
     Get-FileHash $target
 } finally {

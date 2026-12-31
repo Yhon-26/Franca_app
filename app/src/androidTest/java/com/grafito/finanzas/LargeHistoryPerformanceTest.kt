@@ -40,7 +40,7 @@ import kotlin.math.ceil
 class LargeHistoryPerformanceTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun openSearchAndChangeMonthWithTwentyFiveThousandMovements() {
+    @Test fun openSearchAndChangeMonthWithLargeHistory() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("francaLargeHistory") == "true")
         val context = ApplicationProvider.getApplicationContext<Context>()
         check(context.packageName == "com.grafito.finanzas.validation")
@@ -62,15 +62,18 @@ class LargeHistoryPerformanceTest {
             CategoryEntity(102, "Comparación de gastos", "", EntryType.EXPENSE),
             CategoryEntity(103, "Historial de prueba", "", EntryType.EXPENSE)
         )
-        val entries = List(24_998) { index ->
+        val total = InstrumentationRegistry.getArguments().getString("historySize", "25000")!!.toInt()
+        require(total in setOf(25_000, 50_000, 100_000))
+        Log.i("FrancaHistoryPerf", "history_size=$total")
+        val entries = List(total - 2) { index ->
             val month = current.minusMonths(2L + index / 800)
             TransactionEntity(index + 1L, EntryType.EXPENSE, 1250L, index % 2 + 1L, categoryId = 103,
                 note = "Consumo archivado número $index",
                 occurredAt = FinanceMath.monthRange(month, zone).first + index % 800 * 60_000L)
         } + listOf(
-            TransactionEntity(24_999, EntryType.EXPENSE, 2040, 1, categoryId = 102,
+            TransactionEntity(total - 1L, EntryType.EXPENSE, 2040, 1, categoryId = 102,
                 note = "Compra focolima", occurredAt = previousRange.first + 60_000),
-            TransactionEntity(25_000, EntryType.EXPENSE, 1550, 2, categoryId = 101,
+            TransactionEntity(total.toLong(), EntryType.EXPENSE, 1550, 2, categoryId = 101,
                 note = "Movimiento reciente de prueba", occurredAt = currentRange.first + 60_000)
         )
 
@@ -81,20 +84,20 @@ class LargeHistoryPerformanceTest {
             }
             val dao = database.dao()
             val all = runBlocking { dao.allTransactions() }
-            assertEquals(25_000, all.size)
+            assertEquals(total, all.size)
             val accountMap = accounts.associateBy { it.id }
             val categoryMap = categories.associateBy { it.id }
             measure("room_read_all", 15) { check(runBlocking { dao.allTransactions() }.size == all.size) }
             val searchIndex = MovementSearch(all, accountMap, categoryMap)
             measure("search_first", 1, warmup = 0) {
-                check(searchIndex.filter("focolima", null).single().id == 24_999L)
+                check(searchIndex.filter("focolima", null).single().id == total - 1L)
             }
             measure("search_logic", 15) {
-                check(searchIndex.filter("focolima", null).single().id == 24_999L)
+                check(searchIndex.filter("focolima", null).single().id == total - 1L)
             }
             measure("search_fresh_index", 5, warmup = 0) {
                 val fresh = MovementSearch(all, accountMap, categoryMap)
-                check(fresh.filter("focolima", null).single().id == 24_999L)
+                check(fresh.filter("focolima", null).single().id == total - 1L)
             }
             measure("report_logic", 15) {
                 check(FinanceMath.monthlyReport(all, previousRange).totals.expenses == 2040L)
@@ -104,7 +107,7 @@ class LargeHistoryPerformanceTest {
                 val reports = compose.onNodeWithContentDescription("Reportes")
                 val home = compose.onNodeWithContentDescription("Inicio")
                 val search = compose.onNode(hasSetTextAction() and hasText("Buscar movimiento"))
-                fun awaitText(text: String) = compose.waitUntil(15_000) { compose.onNodeWithText(text).isDisplayed() }
+                fun awaitText(text: String) = compose.waitUntil(45_000) { compose.onNodeWithText(text).isDisplayed() }
                 awaitText("Saldo total")
                 measure("ui_open_history", 7, before = {
                     home.performClick()
@@ -123,15 +126,15 @@ class LargeHistoryPerformanceTest {
                 // La categoría puede quedar fuera del área visible. Esperar el total del mes.
                 fun expenses(cents: Long) = compose.onNode(hasText("Gastos") and hasText(Money.format(cents)))
                 reports.performClick()
-                compose.waitUntil(15_000) { expenses(1550).isDisplayed() }
+                compose.waitUntil(45_000) { expenses(1550).isDisplayed() }
                 measure("ui_switch_report_month", 7, before = {
                     if (expenses(2040).isDisplayed()) {
                         compose.onNodeWithContentDescription("Mes siguiente").performClick()
                     }
-                    compose.waitUntil(15_000) { expenses(1550).isDisplayed() }
+                    compose.waitUntil(45_000) { expenses(1550).isDisplayed() }
                 }) {
                     compose.onNodeWithContentDescription("Mes anterior").performClick()
-                    compose.waitUntil(15_000) { expenses(2040).isDisplayed() }
+                    compose.waitUntil(45_000) { expenses(2040).isDisplayed() }
                 }
             }
         } finally {

@@ -314,6 +314,11 @@ internal fun QuickAddSheet(
                         enabled = !saving && data.accounts.isNotEmpty(),
                         onClick = { openPicker(RegisterPicker.ACCOUNT) }
                     )
+                    if (!transfer && !favoriteOnly && initialEntry == null && sourceShortcut == null &&
+                        data.transactions.isEmpty() && amount.text.isBlank()) {
+                        Text("Usa soles (S/). La cuenta solo identifica dónde registras tu dinero.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (transfer) RegisterRow(
                         title = target?.let { "A ${it.name}" } ?: "Elegir destino",
                         icon = Icons.Outlined.AccountBalanceWallet,

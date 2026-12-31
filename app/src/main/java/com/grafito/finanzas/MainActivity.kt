@@ -752,7 +752,7 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
                     }
                         finally { saving = false }
                     if (entry == null) {
-                        notice = MovementNotice("No se pudo guardar el movimiento", error = true)
+                        notice = MovementNotice("No se pudo guardar. Revisa la cuenta y el espacio disponible antes de reintentar.", error = true)
                     } else {
                         closeRegister()
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)

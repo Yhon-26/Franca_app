@@ -44,3 +44,5 @@ jobs:
           ./scripts/preparar-play.ps1
           python3 -m unittest discover -s scripts -p 'test_play*.py'
           python3 scripts/verificar_play.py
+          python3 scripts/privacidad_play.py
+          python3 scripts/paquete_play.py

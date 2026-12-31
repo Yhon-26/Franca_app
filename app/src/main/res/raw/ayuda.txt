@@ -1,3 +1,12 @@
+¿Cómo empiezo?
+Pulsa +, elige Gasto o Ingreso y escribe el monto en soles (S/). Elige la cuenta y revisa el importe antes de guardar. En Movimientos puedes comprobar el registro y corregirlo. No necesitas activar el micrófono ni leer notificaciones.
+
+¿Cómo registro una transferencia?
+Mantén pulsado + y elige Transferencia. Selecciona dos cuentas distintas. Esto solo actualiza tus saldos en Franca. No hay conversión entre monedas.
+
+¿Cómo borro mis datos?
+Para eliminar un registro, ábrelo en Movimientos y confirma su eliminación. Para borrar toda la información local, comprueba primero que elegiste la aplicación correcta en Ajustes de Android, Aplicaciones, Franca, Almacenamiento. Borrar datos es irreversible. Las copias que hayas exportado se eliminan por separado.
+
 ¿Necesito conectar mi banco?
 No. Registra un gasto o ingreso con el botón central. Las cuentas representan saldos que tú administras. Franca no mueve dinero ni solicita claves bancarias.
 

@@ -4,7 +4,12 @@ import com.grafito.finanzas.model.Money
 import java.util.Locale
 
 internal object BcpReceiptAmount {
-    private val soles = Regex("\\bs\\s*/\\.?\\s*([0-9]+(?:[.,][0-9]+)*)(?![\\p{L}\\p{N}]|[.,][0-9]|\\s+[0-9])", RegexOption.IGNORE_CASE)
+    // OCR can insert horizontal spaces around decimal separators. Never accept an integer prefix.
+    private val soles = Regex(
+        """\bs\s*/\.?\s*([0-9]+(?:[\p{Zs}\t]*[.,][\p{Zs}\t]*[0-9]+)*)(?![\p{L}\p{N}]|[\p{Zs}\t]*[.,]|\s+[0-9])""",
+        RegexOption.IGNORE_CASE
+    )
+    private val horizontal = Regex("""[\p{Zs}\t]""")
     private val usd = Regex("\\busd\\b|\\bus\\s*\\$|\\bd[oó]lares\\b|\\$\\s*[0-9]", RegexOption.IGNORE_CASE)
     private val label = Regex("^(?:monto(?: pagado| total| transferido)?|importe(?: pagado)?|total pagado)(?:\\s*[:.]|\\s+|$)", RegexOption.IGNORE_CASE)
     private val englishGrouping = Regex("[1-9][0-9]{0,2}(?:,[0-9]{3})+\\.[0-9]{1,2}")
@@ -22,7 +27,7 @@ internal object BcpReceiptAmount {
     }
 
     private fun amountsIn(text: String): List<Long?> = soles.findAll(text).map {
-        val number = it.groupValues[1]
+        val number = it.groupValues[1].replace(horizontal, "")
         Money.parse(when {
             englishGrouping.matches(number) -> number.replace(",", "")
             spanishGrouping.matches(number) -> number.replace(".", "")

@@ -59,7 +59,8 @@ internal fun ColumnScope.RegisterBody(
     form: @Composable ColumnScope.() -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-        val padHeight = maxHeight * .52f
+        // Give the last row room whenever the amount can still fit above the pad.
+        val padHeight = maxOf(maxHeight * .52f, maxHeight - 104.dp)
         if (maxWidth >= 530.dp && maxWidth > maxHeight) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f), content = form)
