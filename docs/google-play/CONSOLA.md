@@ -1,4 +1,4 @@
-# Franca 0.3.9 (81) · Preparación de Play Console
+# Franca 0.3.10 (82) · Preparación de Play Console
 
 Estado local. No se ha creado una aplicación en nombre del titular ni se ha enviado ningún formulario en esta revisión.
 

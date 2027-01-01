@@ -10,7 +10,7 @@ internal fun Due.matches(data: FinanceState): List<TransactionEntity> {
     val rejected = event.rejected.split(',').toSet()
     val prior = data.events.filter { categoryNameKey(it.title) == categoryNameKey(event.title) }
         .flatMap { it.ids() }.toSet()
-    val recipients = data.transactions.filter { it.id in prior }.mapNotNull { it.recipientKey }.toSet()
+    val recipients = (data.calendarEntries ?: data.transactions).filter { it.id in prior }.mapNotNull { it.recipientKey }.toSet()
     val type = if (event.income) EntryType.INCOME else EntryType.EXPENSE
     val title = categoryNameKey(event.title)
     return data.transactions.asSequence().filter {

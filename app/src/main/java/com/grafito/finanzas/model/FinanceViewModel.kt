@@ -77,6 +77,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observe(compact: Boolean) = refresh.flatMapLatest {
+        // Avoid racing the first dashboard query against catalog initialization.
+        initialized.first { it }
         val ledger = database.invalidationTracker.createFlow("accounts", "transactions").mapLatest {
             database.withTransaction {
                 val zone = ZoneId.systemDefault()

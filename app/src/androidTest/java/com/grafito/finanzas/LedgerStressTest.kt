@@ -7,6 +7,7 @@ import com.grafito.finanzas.data.*
 import com.grafito.finanzas.model.FinanceMath
 import kotlinx.coroutines.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LedgerStressTest {
@@ -47,6 +48,8 @@ class LedgerStressTest {
             }
             repo.restore(BackupSnapshot(accounts, emptyList(), rows, emptyList(), 1))
             assertEquals(rows.reversed(), dao.periodEntries(5000, 5000))
+            assertEquals(rows.reversed(), dao.accountEntries(2))
+            assertTrue(dao.accountEntries(999).isEmpty())
             check(dao.periodEntries(0, 4999).isEmpty())
             val first = dao.page(0, 5000, null, 50)
             assertEquals(rows.reversed().drop(50).take(50), dao.page(0, 5000, first.last().id, 50))

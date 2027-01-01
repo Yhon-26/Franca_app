@@ -82,7 +82,7 @@ internal fun Upcoming(data: FinanceState, today: LocalDate, open: (CalendarEvent
 
 @Composable
 internal fun ForecastPanel(data: FinanceState, month: YearMonth, today: LocalDate) {
-    val result = remember(data.events, data.transactions, data.goals, data.balances, month, today) {
+    val result = remember(data.revision, data.events, data.transactions, data.goals, data.balances, month, today) {
         forecast(data, today, month)
     }
     val values = result.days.values.toList()
@@ -139,7 +139,8 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
     var editing by remember { mutableStateOf<Due?>(null) }
     var reply by remember { mutableStateOf<CalendarReply?>(null) }
     var draft by remember { mutableStateOf<CalendarEvent?>(null) }
-    val ledger = remember(data.transactions) { data.transactions.associateBy { it.id } }
+    val linked = data.calendarEntries ?: data.transactions
+    val ledger = remember(linked) { linked.associateBy { it.id } }
     val markerLabels = listOf("Ingreso", "Gasto", "Transferencia", "Ahorro", "Pendiente", "Estimado")
     val planned = remember(data.events, ledger, month, data.goals) {
         occurrences(data.events, ledger, month.atDay(1).minusDays(7).toEpochDay(),
@@ -160,13 +161,25 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
             clearRequest()
         }
     }
-    val entries = remember(data.transactions) { data.transactions.groupBy { it.occurredAt.localDay() } }
+    val zone = ZoneId.systemDefault()
+    val visible = if (data.archive == null) data.transactions else key(month, zone, data.revision) {
+        produceState<List<TransactionEntity>?>(null) {
+            val start = month.atDay(1).minusDays(7).atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = month.atEndOfMonth().plusDays(8).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+            value = data.archive.periodEntries(start, end)
+        }.value
+    }
+    if (visible == null) {
+        Dialog(close) { CircularProgressIndicator() }
+        return
+    }
+    val entries = remember(visible, zone) { visible.groupBy { it.occurredAt.localDay() } }
     val savings = remember(data.goals) {
         data.goals.flatMap { goal -> goal.history.map { it.at.localDay() to (goal.name to it.cents) } }
             .groupBy({ it.first }, { it.second })
     }
-    val totals = remember(data.transactions, month) {
-        FinanceMath.monthlyTotals(data.transactions, FinanceMath.monthRange(month, ZoneId.systemDefault()))
+    val totals = remember(visible, month, zone) {
+        FinanceMath.monthlyTotals(visible, FinanceMath.monthRange(month, ZoneId.systemDefault()))
     }
     val accounts = remember(data.accounts) { data.accounts.associateBy { it.id } }
     val categories = remember(data.categories) { data.categories.associateBy { it.id } }
@@ -232,7 +245,11 @@ internal fun FinancialCalendar(data: FinanceState, submit: suspend (CalendarChan
                             }
                             if (enabled) {
                                 val tips by produceState<List<Insight>>(emptyList(), data, today) {
-                                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { calendarInsights(data, today) }
+                                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                        val since = today.minusMonths(6).atStartOfDay(zone).toInstant().toEpochMilli()
+                                        val rows = data.archive?.periodEntries(since, Long.MAX_VALUE) ?: data.transactions
+                                        calendarInsights(data.copy(transactions = rows), today)
+                                    }
                                 }
                                 tips.take(20).forEach { tip ->
                                     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {

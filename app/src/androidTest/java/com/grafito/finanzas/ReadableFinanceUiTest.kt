@@ -56,11 +56,15 @@ class ReadableFinanceUiTest {
     private val account = AccountEntity(1, "Ahorros para gastos familiares y emergencias")
     private val amount = Money.MAX_CENTS
 
-    @Test fun largeTypeFitsHomeBalanceAndSectionAction() {
+    @Test fun largeTypeFitsHomeBalanceAndSectionAction() = balanceAt(320, 640, 2f)
+    @Test fun tabletBalanceAndSectionAction() = balanceAt(800, 1100, 1.5f)
+    @Test fun phoneBalanceAtOneAndHalf() = balanceAt(360, 720, 1.5f)
+
+    private fun balanceAt(width: Int, height: Int, scale: Float) {
         compose.setContent {
             DeviceConfigurationOverride(
-                DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 640.dp)) then
-                    DeviceConfigurationOverride.FontScale(2f)
+                DeviceConfigurationOverride.ForcedSize(DpSize(width.dp, height.dp)) then
+                    DeviceConfigurationOverride.FontScale(scale)
             ) {
                 FrancaTheme {
                     Column(Modifier.padding(horizontal = 20.dp)) {

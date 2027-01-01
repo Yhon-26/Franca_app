@@ -19,8 +19,8 @@ data class BackupSnapshot(
 ) {
     fun validate() {
         fun ids(values: List<Long>): Set<Long> {
-            require(values.size <= 100_000 && values.all { it in 1 until Long.MAX_VALUE } && values.toSet().size == values.size)
-            return values.toSet()
+            require(values.size <= 100_000 && values.all { it in 1 until Long.MAX_VALUE })
+            return values.toSet().also { require(it.size == values.size) }
         }
         require(accounts.isNotEmpty() && accounts.size <= 1_000 && categories.size <= MAX_BACKUP_CATEGORIES && createdAt >= 0)
         val accountIds = ids(accounts.map { it.id })
@@ -81,7 +81,7 @@ data class BackupSnapshot(
 
     companion object {
         fun decode(bytes: ByteArray): BackupSnapshot {
-            require(bytes.size <= BackupCipher.MAX_BYTES)
+            require(bytes.size <= 16 * 1024 * 1024)
             val root = JSONObject(String(bytes, Charsets.UTF_8))
             fun JSONObject.number(key: String): Long {
                 val value = get(key)

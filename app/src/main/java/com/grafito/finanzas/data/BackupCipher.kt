@@ -9,9 +9,10 @@ import javax.crypto.spec.SecretKeySpec
 
 /** Portable authenticated backup: magic/version + random salt + random nonce + AES-GCM payload. */
 object BackupCipher {
-    const val MAX_BYTES = 16 * 1024 * 1024
+    const val MAX_BYTES = 32 * 1024 * 1024
     private val magic = "GRAFITO1".toByteArray(Charsets.US_ASCII)
     private const val HEADER_SIZE = 8 + 16 + 12
+    internal const val MAX_PAYLOAD = MAX_BYTES - HEADER_SIZE - 16
 
     private fun key(password: CharArray, salt: ByteArray): SecretKeySpec {
         require(password.size in 12..256) { "Usa una contraseña de 12 a 256 caracteres." }
@@ -23,7 +24,7 @@ object BackupCipher {
     }
 
     fun encrypt(plain: ByteArray, password: CharArray): ByteArray {
-        require(plain.size <= MAX_BYTES - HEADER_SIZE - 16) { "La copia supera el límite de 16 MB." }
+        require(plain.size <= MAX_PAYLOAD) { "La copia supera el límite de 32 MiB." }
         val random = SecureRandom()
         val salt = ByteArray(16).also(random::nextBytes)
         val nonce = ByteArray(12).also(random::nextBytes)

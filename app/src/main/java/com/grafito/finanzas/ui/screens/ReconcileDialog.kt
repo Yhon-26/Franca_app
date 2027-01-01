@@ -60,9 +60,9 @@ internal fun ReconcileDialog(account: AccountEntity, data: FinanceState, onEdit:
             finally { reading = false }
         }
     }
-    val result by key(account.id, data.transactions, rows) {
+    val result by key(data.revision, account.id, data.transactions, rows) {
         produceState<Review?>(null) {
-            value = withContext(Dispatchers.Default) { reconcile(account.id, data.transactions, rows) }
+            value = withContext(Dispatchers.Default) { reconcile(account.id, data.archive?.accountEntries(account.id) ?: data.transactions, rows) }
         }
     }
     Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false)) {

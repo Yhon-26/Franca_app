@@ -18,7 +18,7 @@ def main():
     docs = ROOT / "docs/google-play"
     out = ROOT / "build/play"
     kit = out / f"Franca-{version}-{code}-REVISION-LOCAL.zip"
-    assets = docs / "recursos-0.3.6"
+    assets = docs / f"recursos-{version}"
     files = {
         f"NO-SUBIR/Franca-{version}-{code}-SIN-FIRMA.aab": BUNDLE,
         "web/privacidad.html": out / "privacidad.html",

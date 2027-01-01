@@ -1,4 +1,4 @@
-# Franca 0.3.9 · Ficha de Google Play en español de Perú
+# Franca 0.3.10 · Ficha de Google Play en español de Perú
 
 **Nombre propuesto** — Franca
 
@@ -32,28 +32,28 @@ Franca es una herramienta independiente de organización personal. No solicita c
 
 ## Novedades para el canal de prueba
 
-Franca muestra primero los movimientos recientes y carga los anteriores al desplazarte. Los saldos incluyen todo el historial. Puedes buscar una operación antigua por su nota, cuenta o importe y comparar tus gastos con los del mes anterior.
+Ahora las copias de seguridad se comprimen antes del cifrado. Puedes restaurar las copias anteriores. Para abrir las nuevas, usa Franca 0.3.10 o posterior. Mejoramos la búsqueda por nota y la navegación en historiales largos.
 
 ## Campos por confirmar
 
 Revisar el nombre y la disponibilidad del identificador antes de registrar la aplicación. Categoría propuesta Finanzas. Seleccionar las etiquetas disponibles en consola. Quedan abiertos el titular, el correo, el sitio de soporte, la URL de privacidad, la audiencia, los territorios y el precio. Este borrador en español de Perú no restringe la distribución a Perú.
 
-Se reutilizan los ocho PNG de la 0.3.6. Las vistas representadas no cambiaron en esta entrega. Confirmar que coincidan con la versión firmada antes de enviarlas.
+Los ocho PNG se generaron con la 0.3.10 en un emulador y muestran datos simulados. Confirmar que coincidan con la versión firmada antes de enviarlas.
 
-![Gráfico de funciones de Franca](recursos-0.3.6/grafico.png)
+![Gráfico de funciones de Franca](recursos-0.3.10/grafico.png)
 
 ## Texto alternativo y orden sugerido
 
 | Archivo | Texto alternativo |
 | --- | --- |
-| [Icono](recursos-0.3.6/icono.png) | Arco blanco con la F de Franca y nudos oscuros sobre fondo azul. |
-| [Gráfico](recursos-0.3.6/grafico.png) | Franca. Cuentas claras, hogar firme. |
-| [01 Inicio](recursos-0.3.6/01-inicio.png) | Saldo total, ingresos, gastos, presupuesto disponible para hoy y atajos. |
-| [02 Registro](recursos-0.3.6/02-registro.png) | Registro de un gasto de S/ 19,50 con teclado numérico, categorías y botón de dictado. |
-| [03 Reportes](recursos-0.3.6/03-reportes.png) | Balance mensual y distribución de los gastos entre alimentación, servicios y transporte. |
-| [04 Historial](recursos-0.3.6/04-historial.png) | Movimientos por día con búsqueda y filtros de fecha, cuenta y tipo. |
-| [05 Cuentas](recursos-0.3.6/05-cuentas.png) | Saldos de Yape y efectivo registrados en la app, con accesos al historial y la conciliación. |
-| [06 Tema oscuro](recursos-0.3.6/06-oscuro.png) | Vista de Inicio en modo oscuro con el presupuesto diario y los atajos. |
+| [Icono](recursos-0.3.10/icono.png) | Arco blanco con la F de Franca y nudos oscuros sobre fondo azul. |
+| [Gráfico](recursos-0.3.10/grafico.png) | Franca. Cuentas claras, hogar firme. |
+| [01 Inicio](recursos-0.3.10/01-inicio.png) | Saldo total, ingresos, gastos, presupuesto disponible para hoy y atajos. |
+| [02 Registro](recursos-0.3.10/02-registro.png) | Registro de un gasto de S/ 19,50 con teclado numérico, categorías y botón de dictado. |
+| [03 Reportes](recursos-0.3.10/03-reportes.png) | Balance mensual y distribución de los gastos entre alimentación, servicios y transporte. |
+| [04 Historial](recursos-0.3.10/04-historial.png) | Movimientos por día con búsqueda y filtros de fecha, cuenta y tipo. |
+| [05 Cuentas](recursos-0.3.10/05-cuentas.png) | Saldos de Yape y efectivo registrados en la app, con accesos al historial y la conciliación. |
+| [06 Tema oscuro](recursos-0.3.10/06-oscuro.png) | Vista de Inicio en modo oscuro con el presupuesto diario y los atajos. |
 
 ## Cómo reproducir los recursos
 

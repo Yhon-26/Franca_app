@@ -1,6 +1,6 @@
 # Franca · Declaraciones para Play Console
 
-Versión 0.3.9 (81) · borrador para revisión del titular. No se ha enviado ningún formulario. Usar solo la edición pública y revisar todas las versiones activas al enviar.
+Versión 0.3.10 (82) · borrador para revisión del titular. No se ha enviado ningún formulario. Usar solo la edición pública y revisar todas las versiones activas al enviar.
 
 ## Identidad del editor y clasificación
 
@@ -29,9 +29,9 @@ La [guía de Google](https://support.google.com/googleplay/android-developer/ans
 
 **Retención y eliminación.** Las sugerencias vencidas se depuran cuando vuelve a ejecutarse la aplicación. Los movimientos se conservan hasta borrarlos o restaurar una copia. La política explica cómo borrar los datos de la edición correcta. Franca no crea perfiles remotos. Si se incorpora registro de usuarios, volver a revisar los requisitos de eliminación de cuentas. Ver [Datos de usuario](https://support.google.com/googleplay/android-developer/answer/10144311?hl=es).
 
-## Evidencia de la candidata 0.3.9
+## Evidencia de la candidata 0.3.10
 
-Se revisaron las 119 coordenadas de la edición pública mediante OSV y se verificó el inventario SHA-256. El análisis de registros directos del código principal solo admite un aviso genérico de actualización de widgets. Este control no inspecciona todas las rutas de error ni el código interno de proveedores. Consultar el alcance de la observación de tráfico en [el informe de pruebas](VALIDACION-0.3.9.md). La decisión sobre diagnósticos de Google, reconocimiento externo y proveedores de copias permanece pendiente de la prueba distribuida y del titular.
+Se revisaron las 119 coordenadas de la edición pública mediante OSV y se verificó el inventario SHA-256. El análisis de registros directos del código principal solo admite un aviso genérico de actualización de widgets. Este control no inspecciona todas las rutas de error ni el código interno de proveedores. Consultar el alcance de la observación de tráfico en [el informe de pruebas](VALIDACION-0.3.10.md). La decisión sobre diagnósticos de Google, reconocimiento externo y proveedores de copias permanece pendiente de la prueba distribuida y del titular.
 
 ## Contenido de la aplicación
 

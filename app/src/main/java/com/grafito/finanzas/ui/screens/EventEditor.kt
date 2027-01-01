@@ -84,7 +84,16 @@ internal fun EventEditor(data: FinanceState, before: Due?, seed: CalendarEvent,
                 if (error) Text("Revisa los datos o vuelve a abrir el evento.", color = MaterialTheme.colorScheme.error)
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (before != null && before.left > 0) {
-                        val matches = remember(before, data.transactions, data.events) { before.matches(data) }
+                        val matches = key(before, data.revision, data.events, data.transactions) {
+                            produceState<List<com.grafito.finanzas.data.TransactionEntity>>(emptyList()) {
+                                val zone = java.time.ZoneId.systemDefault()
+                                val date = LocalDate.ofEpochDay(before.event.day)
+                                val start = date.minusDays(14).atStartOfDay(zone).toInstant().toEpochMilli()
+                                val end = date.plusDays(15).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+                                val rows = data.archive?.periodEntries(start, end) ?: data.transactions
+                                value = before.matches(data.copy(transactions = rows))
+                            }.value
+                        }
                         matches.forEach { row ->
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp)) {

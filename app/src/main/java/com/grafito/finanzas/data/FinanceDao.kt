@@ -110,6 +110,29 @@ interface FinanceDao {
         ORDER BY occurredAt DESC, id DESC LIMIT :size""")
     suspend fun page(start: Long, end: Long, before: Long?, size: Int): List<TransactionEntity>
 
+    // Only skip notes whose alphabet is fully covered by the search pattern.
+    @Query("""SELECT * FROM transactions WHERE occurredAt BETWEEN :start AND :end
+        AND (:before IS NULL OR occurredAt < :end OR id < :before)
+        AND (note GLOB :pattern OR note GLOB '*[^ -~áéíóúüñÁÉÍÓÚÜÑ]*' OR instr(note, char(0)) > 0)
+        ORDER BY occurredAt DESC, id DESC LIMIT 750""")
+    suspend fun noteCandidates(start: Long, end: Long, before: Long?, pattern: String): List<TransactionEntity>
+
+    @Query("""SELECT * FROM transactions WHERE (accountId = :account OR toAccountId = :account)
+        AND occurredAt <= :end AND (:before IS NULL OR occurredAt < :end OR id < :before)
+        ORDER BY occurredAt DESC, id DESC LIMIT 1000""")
+    suspend fun accountPage(account: Long, end: Long, before: Long?): List<TransactionEntity>
+
+    @Transaction
+    suspend fun accountEntries(account: Long): List<TransactionEntity> {
+        val rows = ArrayList<TransactionEntity>()
+        do {
+            val last = rows.lastOrNull()
+            val batch = accountPage(account, last?.occurredAt ?: Long.MAX_VALUE, last?.id)
+            rows.addAll(batch)
+        } while (batch.size == 1000)
+        return rows
+    }
+
     @Insert suspend fun insertBatch(rows: List<TransactionEntity>)
 
     @Transaction

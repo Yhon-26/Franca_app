@@ -193,7 +193,13 @@ class CalendarTest {
         capture("analisis")
         tap("Revisar propuesta")
         tap("Guardar evento")
-        ui.waitUntil(6000) { runBlocking { repo.snapshot().events.singleOrNull()?.monthly == true } }
+        // Let the Compose clock drive the save before acquiring the repository mutex.
+        ui.waitUntil(15_000) {
+            ui.onAllNodesWithText("Guardar evento").fetchSemanticsNodes().isEmpty()
+        }
+        val saved = runBlocking { kotlinx.coroutines.withTimeout(10_000) { repo.snapshot().events.single() } }
+        assertEquals("Luz", saved.title)
+        assertTrue(saved.monthly)
     }
     @Test fun voice() {
         val data = FinanceState(defaultAccountId = 1, events = listOf(sample()))

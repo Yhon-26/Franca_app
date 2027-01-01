@@ -46,6 +46,32 @@ internal class MovementSearch(
     private val accountNames by lazy { accounts.mapValues { categoryNameKey(it.value.name) } }
     private val categoryNames by lazy { categories.mapValues { categoryNameKey(it.value.name) } }
 
+    // A word absent from all other searchable fields has to occur in the note.
+    fun notePattern(query: String): String? {
+        val word = categoryNameKey(query).split(' ').filter {
+            it.length in 3..32 && it.all { ch -> ch in 'a'..'z' }
+        }.maxByOrNull { it.length } ?: return null
+        if (word in "ingreso gasto transferencia" || accountNames.values.any { word in it } ||
+            categoryNames.values.any { word in it }) return null
+        return buildString {
+            append('*')
+            word.forEach { ch ->
+                append('[').append(ch).append(ch.uppercaseChar())
+                append(when (ch) {
+                    'a' -> "áÁ"
+                    'e' -> "éÉ"
+                    'i' -> "íÍ"
+                    'o' -> "óÓ"
+                    'u' -> "úÚüÜ"
+                    'n' -> "ñÑ"
+                    else -> ""
+                })
+                append(']')
+            }
+            append('*')
+        }
+    }
+
     fun filter(
         query: String,
         type: String?,

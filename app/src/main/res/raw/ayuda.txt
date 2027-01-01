@@ -17,7 +17,7 @@ En Ajustes, revisa Yape y Plin. Leer notificaciones y permitir que Franca muestr
 Pulsa el micrófono y elige «Solo en el teléfono». Si tu dispositivo no dispone de reconocimiento local para tu idioma, puedes escribir. La opción de servicio de Android puede enviar audio a su proveedor.
 
 ¿Cómo recupero una copia?
-En Ajustes, abre Copias de seguridad. Conserva el archivo cifrado y su contraseña por separado. Antes de restaurar, exporta los datos actuales. La restauración los sustituye y Franca no puede recuperar una contraseña perdida.
+En Ajustes, abre Copias de seguridad. Conserva el archivo cifrado y su contraseña por separado. Antes de restaurar, exporta los datos actuales. La restauración los sustituye y Franca no puede recuperar una contraseña perdida. Desde la versión 0.3.10, Franca comprime las copias antes de cifrarlas. Puedes abrir las copias anteriores. Para leer una copia nueva utiliza Franca 0.3.10 o posterior. El archivo cifrado admite hasta 32 MiB.
 
 ¿Qué hago si falta espacio?
 Libera espacio fuera de Franca y vuelve a comprobar el historial antes de reintentar. No borres los datos ni desinstales la app sin una copia que puedas restaurar.

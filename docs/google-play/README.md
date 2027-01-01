@@ -1,10 +1,10 @@
 # Preparación de Franca para Google Play
 
-**0.3.9 (81) · Revisión local** — [Guía de publicación](PUBLICACION.md) · [Validación](VALIDACION-0.3.9.md) · [Matriz para testers](PRUEBAS.csv) · [Ficha](FICHA.md)
+**0.3.10 (82) · Revisión local** — [Guía de publicación](PUBLICACION.md) · [Validación](VALIDACION-0.3.10.md) · [Matriz para testers](PRUEBAS.csv) · [Ficha](FICHA.md)
 
-Los procedimientos de firma de las versiones anteriores son históricos. Para la entrega actual seguir la guía de publicación de 0.3.9.
+Los procedimientos de firma de las versiones anteriores son históricos. Para la entrega actual seguir la guía de publicación de 0.3.10.
 
-[Pruebas de 0.3.8](VALIDACION-0.3.8.md) · [Pruebas de 0.3.7](VALIDACION-0.3.7.md) · [Guía de pruebas de 0.3.9](PARTICIPANTES.md) · [Preparación de consola](CONSOLA.md)
+[Pruebas de 0.3.9](VALIDACION-0.3.9.md) · [Pruebas de 0.3.8](VALIDACION-0.3.8.md) · [Pruebas de 0.3.7](VALIDACION-0.3.7.md) · [Guía de pruebas de 0.3.10](PARTICIPANTES.md) · [Preparación de consola](CONSOLA.md)
 
 **0.3.6 (78)** · [Informe de rendimiento, accesibilidad y voz](VALIDACION-0.3.6.md) · [Recursos de la ficha](FICHA.md)
 

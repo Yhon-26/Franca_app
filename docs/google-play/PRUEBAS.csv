@@ -26,3 +26,7 @@ caso,canal,datos_simulados,resultado_esperado,version_equipo,resultado,incidenci
 25,interna,Movimientos con hora idéntica,Desplazar varias páginas sin saltos ni duplicados y repetir una operación antigua,,,
 26,interna,Transferencias simultáneas y cambios masivos,Conservar el saldo global al restaurar la copia cifrada,,,
 27,interna,Actualizar desde la edición anterior,Conservar metas y movimientos simulados al abrir la nueva versión,,,
+28,interna,Restaurar copia antigua y crear una nueva,Respetar saldos y avisar de la versión mínima para abrir una copia nueva,,,
+29,interna,Historial de cien mil con notas y transferencias,Reabrir la copia y comparar los importes y los registros individuales,,,
+30,interna,Contraseña incorrecta y archivo incompleto,Rechazar antes de reemplazar datos y permitir reintento,,,
+31,interna,Buscar café con o sin acentos y retroceder tras 200 registros,Encontrar las mismas notas y recuperar la ventana anterior,,,

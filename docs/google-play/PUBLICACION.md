@@ -1,4 +1,4 @@
-# Franca 0.3.9 · Guía de publicación
+# Franca 0.3.10 · Guía de publicación
 
 **Estado de salida — revisión local.** No hay autorización de producción. El archivo de revisión contiene un AAB sin firma. No se debe cargar el ZIP ni el archivo de la carpeta NO-SUBIR en Play Console.
 
@@ -44,7 +44,7 @@ El paquete de revisión se genera en `build/play`. Revisar su manifiesto SHA-256
 ### Firma una vez aprobada
 
 1. Crear una clave exclusiva de carga fuera del árbol de trabajo, sin reutilizar claves personales ni de depuración. Guardar dos copias cifradas en ubicaciones diferentes. Probar la apertura de la copia con `keytool -list -v` y comparar el alias y la huella con el registro del titular.
-2. Con un gestor de secretos inyectar en el proceso local `FRANCA_PLAY_KEYSTORE`, `FRANCA_PLAY_ALIAS`, `FRANCA_PLAY_STORE_PASSWORD` y `FRANCA_PLAY_KEY_PASSWORD`. No escribir secretos en el terminal ni en archivos del proyecto. Indicar el paquete confirmado en `FRANCA_PLAY_PACKAGE`, la aprobación de esta entrega en `FRANCA_PLAY_APPROVED_VERSION` con el valor `0.3.9/81` y la huella SHA-256 de carga en `FRANCA_PLAY_UPLOAD_SHA256`.
+2. Con un gestor de secretos inyectar en el proceso local `FRANCA_PLAY_KEYSTORE`, `FRANCA_PLAY_ALIAS`, `FRANCA_PLAY_STORE_PASSWORD` y `FRANCA_PLAY_KEY_PASSWORD`. No escribir secretos en el terminal ni en archivos del proyecto. Indicar el paquete confirmado en `FRANCA_PLAY_PACKAGE`, la aprobación de esta entrega en `FRANCA_PLAY_APPROVED_VERSION` con el valor `0.3.10/82` y la huella SHA-256 de carga en `FRANCA_PLAY_UPLOAD_SHA256`.
 3. Ejecutar `.\scripts\preparar-play.ps1 -Firmar`. El script revisa identidad y política antes de usar la clave y comprueba la huella, compilación, manifiesto, dependencias y paquete antes de firmar. Solo usar el archivo de nombre único que haya pasado la verificación estricta. Nunca distribuir un archivo parcial. Conservar el hash, commit, versión, certificado y archivo de desofuscación de R8 en almacenamiento privado.
 4. En [Play App Signing](https://developer.android.com/studio/publish/app-signing?hl=es-419), registrar por separado la huella de la clave de firma y la de carga. En caso de pérdida o exposición, restringir el acceso, solicitar el restablecimiento de la clave de carga en Play Console, actualizar el registro y ensayar en el canal interno. No cambiar de paquete para resolver la pérdida de la clave.
 

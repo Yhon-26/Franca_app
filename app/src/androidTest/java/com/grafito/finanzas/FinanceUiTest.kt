@@ -1293,6 +1293,22 @@ class FinanceUiTest {
         assertEquals(entries, historyEntries())
     }
 
+    @Test fun historyWindowsAllowGoingBackWithoutLosingRows() {
+        val original = gestureHistory(250)
+        val list = compose.onNode(hasScrollToIndexAction())
+        for (index in listOf(51, 101, 151, 201)) {
+            compose.waitUntil(15_000) {
+                list.performScrollToIndex(index)
+                compose.onNodeWithText("Pasaje ${index - 5}").isDisplayed()
+            }
+        }
+        compose.onNodeWithText("Ver movimientos anteriores").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onNodeWithText("Pasaje 197").isDisplayed() }
+        compose.onNodeWithText("Ver movimientos más recientes").performClick()
+        compose.waitUntil(10_000) { compose.onNodeWithText("Taxi de prueba").isDisplayed() }
+        assertEquals(original, historyEntries())
+    }
+
     @Test fun searchLargeHistoryAcrossTabs() {
         val original = gestureHistory(4997)
         val snapshot = runBlocking { repository.snapshot() }

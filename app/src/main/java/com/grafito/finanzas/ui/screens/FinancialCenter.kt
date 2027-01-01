@@ -39,9 +39,15 @@ private val monthName = DateTimeFormatter.ofPattern("MMMM", Locale.forLanguageTa
 internal fun FinancialCenter(data: FinanceState, budget: SmartBudget?, close: () -> Unit) {
     val today = LocalDate.now()
     val limit = budget?.takeIf { it.today == today }?.limit
-    val insights by key(data.transactions, data.goals, data.categories, data.events, today, limit) {
+    val insights by key(data.revision, data.transactions, data.goals, data.categories, data.events, today, limit) {
         produceState<FinancialInsights?>(null) {
-            value = withContext(Dispatchers.Default) { financialInsights(data, limit, today) }
+            value = withContext(Dispatchers.Default) {
+                val zone = java.time.ZoneId.systemDefault()
+                val start = today.withDayOfMonth(1).minusMonths(3).atStartOfDay(zone).toInstant().toEpochMilli()
+                val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+                val rows = data.archive?.periodEntries(start, end) ?: data.transactions
+                financialInsights(data.copy(transactions = rows), limit, today, zone)
+            }
         }
     }
     Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false)) {

@@ -132,11 +132,21 @@ internal fun HistoryScreen(
     val cache = history.results
     val request = HistoryRequest(settledQuery, type, selectedAccount?.id, period, zone, reportSelection)
     // Small, unfiltered histories fit in the first frame. Keep searches and large lists off the UI thread.
-    var limit by rememberSaveable(request) { mutableIntStateOf(50) }
-    var more by remember(cache, request) { mutableStateOf(false) }
-    val grouped = if (data.archive != null) key(cache, request) {
+    // Retain only the keyset boundaries of earlier windows, never their full rows.
+    var anchors by rememberSaveable(request, cache) { mutableStateOf(longArrayOf()) }
+    var limit by rememberSaveable(request, anchors) { mutableIntStateOf(50) }
+    var more by remember(cache, request, anchors) { mutableStateOf(false) }
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    var resetScroll by remember { mutableStateOf(false) }
+    LaunchedEffect(anchors) {
+        if (resetScroll) {
+            scroll.scrollToItem(0)
+            resetScroll = false
+        }
+    }
+    val grouped = if (data.archive != null) key(cache, request, anchors) {
         val plain = request.query.isBlank() && request.type == null && request.accountId == null &&
-            request.report == null && request.period == null
+            request.report == null && request.period == null && anchors.isEmpty()
         val initial = remember {
             if (plain) data.transactions.groupBy { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() }
             else null
@@ -145,6 +155,9 @@ internal fun HistoryScreen(
             val bounds = request.report?.let { FinanceMath.monthRange(it.month, zone) }
                 ?: request.period ?: Long.MIN_VALUE..Long.MAX_VALUE
             val matches = ArrayList<TransactionEntity>()
+            val pattern = history.search.notePattern(request.query)
+            val anchorTime = anchors.getOrNull(anchors.size - 2)
+            val anchorId = anchors.lastOrNull()
             if (plain) matches.addAll(data.transactions)
             var cursor = matches.lastOrNull()
             var done = false
@@ -158,7 +171,10 @@ internal fun HistoryScreen(
                         ensureActive()
                         val count = if (request.query.isBlank() && request.type == null &&
                             request.accountId == null && request.report == null) 51 else 750
-                        val batch = data.archive.page(bounds.first, cursor?.occurredAt ?: bounds.last, cursor?.id, count)
+                        val end = cursor?.occurredAt ?: anchorTime ?: bounds.last
+                        val before = cursor?.id ?: anchorId
+                        val batch = if (pattern == null) data.archive.page(bounds.first, end, before, count)
+                            else data.archive.noteCandidates(bounds.first, end, before, pattern)
                         cursor = batch.lastOrNull()
                         done = batch.size < count
                         val rows = request.report?.let { FinanceMath.reportEntries(batch, it, zone) } ?: batch
@@ -234,11 +250,17 @@ internal fun HistoryScreen(
     }
 
     LazyColumn(
-        modifier.fillMaxSize().imePadding(),
+        modifier.fillMaxSize().imePadding(), state = scroll,
         contentPadding = PaddingValues(start = FrancaSize.gutter, end = FrancaSize.gutter, top = 18.dp, bottom = 24.dp)
     ) {
         item(key = "controls", contentType = "controls") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (anchors.isNotEmpty()) {
+                    TextButton(onClick = {
+                        resetScroll = true
+                        anchors = anchors.copyOf(anchors.size - 2)
+                    }) { Text("Ver movimientos más recientes") }
+                }
                 if (reportSelection == null) {
                     ScreenTitle(stringResource(R.string.nav_movements))
                 } else {
@@ -371,7 +393,13 @@ internal fun HistoryScreen(
                 }
             }
         }
-        if (more) item(key = "load-more-$limit") {
+        if (more && limit >= 200 && grouped != null) item(key = "older") {
+            TextButton(onClick = {
+                val last = grouped.values.last().last()
+                resetScroll = true
+                anchors = anchors + longArrayOf(last.occurredAt, last.id)
+            }) { Text("Ver movimientos anteriores") }
+        } else if (more) item(key = "load-more-$limit") {
             LaunchedEffect(Unit) { more = false; limit += 50 }
             androidx.compose.material3.CircularProgressIndicator()
         }

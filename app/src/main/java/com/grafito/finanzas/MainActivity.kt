@@ -265,8 +265,8 @@ private fun MainApp(vm: FinanceViewModel, yape: YapePaymentsViewModel, introVisi
             vm.refreshPeriod()
         }
     }
-    val needsFull = currentTab == Tab.SETTINGS || calendarOpen || reconcileId != null ||
-        questionsOpen || insightsOpen || dailyDialog != null || yapeReviewId != null ||
+    val needsFull = currentTab == Tab.SETTINGS ||
+        questionsOpen || dailyDialog != null || yapeReviewId != null ||
         showYapeInbox || editing != null || transferId != null || repeatId != null
     val data = if (preview.archive != null && needsFull && !loadError) {
         val full by vm.state.collectAsStateWithLifecycle()
